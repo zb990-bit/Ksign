@@ -93,19 +93,7 @@ extension Storage {
 
 
 	func addBuiltInSources() {
-		let builtInSourceURLs = [
-            "https://raw.githubusercontent.com/Nyasami/Ksign/refs/heads/main/repo.json",
-            "https://community-apps.sidestore.io/sidecommunity.json",
-            "https://xitrix.github.io/iTorrent/AltStore.json",
-			"https://repository.apptesters.org",
-            "https://github.com/LiveContainer/LiveContainer/releases/download/1.0/apps.json",
-			"https://ipa.cypwn.xyz/cypwn.json",
-            "https://alt.crystall1ne.dev"
-		]
-		
-		for urlString in builtInSourceURLs {
-			FR.handleSource(urlString) { }
-		}
+		// Built-in sources removed: avoid network prompts / blocked remote repos on first launch.
 	}
 
 	func deleteSource(for source: AltSource) {

@@ -34,7 +34,7 @@ struct InstallPreviewView: View {
         let method = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
 		let viewModel = InstallerStatusViewModel(isIdevice: method == 1)
 		self._viewModel = StateObject(wrappedValue: viewModel)
-		self._installer = StateObject(wrappedValue: try! ServerInstaller(app: app, viewModel: viewModel))
+		self._installer = StateObject(wrappedValue: ServerInstaller(app: app, viewModel: viewModel))
 	}
 	
 	// MARK: Body
@@ -53,16 +53,18 @@ struct InstallPreviewView: View {
 		.onReceive(viewModel.$status) { newStatus in
 			if case .ready = newStatus {
 				if _serverMethod == 0 {
-					UIApplication.shared.open(URL(string: installer.iTunesLink)!)
+					if let url = URL(string: installer.iTunesLink) {
+						UIApplication.shared.open(url)
+					}
 				} else if _serverMethod == 1 {
 					_isWebviewPresenting = true
 				}
 			}
             
             if case .installing = newStatus {
-                if progressTask == nil {
+                if progressTask == nil, let bundleID = app.identifier {
                     progressTask = startInstallProgressPolling(
-                        bundleID: app.identifier!,
+                        bundleID: bundleID,
                         viewModel: viewModel
                     )
                 }
@@ -124,9 +126,9 @@ struct InstallPreviewView: View {
                             viewModel.status = .ready
                         }
                         
-                        if case .installing = await viewModel.status {
+                        if case .installing = await viewModel.status, let bundleID = app.identifier {
                             let task = await startInstallProgressPolling(
-                                bundleID: app.identifier!,
+                                bundleID: bundleID,
                                 viewModel: viewModel
                             )
 

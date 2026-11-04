@@ -25,14 +25,22 @@ class ServerInstaller: Identifiable, ObservableObject {
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	private let _server: Application
 
-	init(app: AppInfoPresentable, viewModel: InstallerStatusViewModel) throws {
+	init(app: AppInfoPresentable, viewModel: InstallerStatusViewModel) {
 		self.app = app
 		self.viewModel = viewModel
-		self._server = try Self.setupApp(port: port)
 		
-		try _configureRoutes()
-		try _server.server.start()
-		_needsShutdown = true
+		do {
+			self._server = try Self.setupApp(port: port)
+			try _configureRoutes()
+			try _server.server.start()
+			_needsShutdown = true
+		} catch {
+			// Avoid crashing install sheets when TLS/certs/port setup fails.
+			self._server = Application(.production)
+			DispatchQueue.main.async {
+				viewModel.status = .broken(error)
+			}
+		}
 	}
 	
 	deinit {

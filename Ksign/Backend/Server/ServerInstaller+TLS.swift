@@ -17,9 +17,13 @@ import SystemConfiguration.CaptiveNetwork
 extension ServerInstaller {
 	// MARK: Setup
 	private static let env: Environment = {
-		var env = try! Environment.detect()
-		try! LoggingSystem.bootstrap(from: &env)
-		return env
+		do {
+			var env = try Environment.detect()
+			try LoggingSystem.bootstrap(from: &env)
+			return env
+		} catch {
+			return .production
+		}
 	}()
 	
 	static func setupApp(port: Int) throws -> Application {
@@ -27,7 +31,7 @@ extension ServerInstaller {
 		app.threadPool = .init(numberOfThreads: 1)
 		
 		if ServerInstaller.getServerMethod() != 1 {
-			if let tls = try Self.tls() {
+			if let tls = Self.tls() {
 				app.http.server.configuration.tlsConfiguration = tls
 			}
 		}
@@ -55,7 +59,7 @@ extension ServerInstaller {
 		}
 	}()
 	
-	static func tls() throws -> TLSConfiguration? {
+	static func tls() -> TLSConfiguration? {
 		guard
 			let crt = getUrl("server", ext: "crt"),
 			let pem = getUrl("server", ext: "pem")
@@ -63,14 +67,19 @@ extension ServerInstaller {
 			return nil
 		}
 		
-		return try TLSConfiguration.makeServerConfiguration(
-			certificateChain: NIOSSLCertificate.fromPEMFile(crt.path).map {
-				NIOSSLCertificateSource.certificate($0)
-			},
-			privateKey: .privateKey(
-				try NIOSSLPrivateKey(file: pem.path, format: .pem)
+		do {
+			return try TLSConfiguration.makeServerConfiguration(
+				certificateChain: NIOSSLCertificate.fromPEMFile(crt.path).map {
+					NIOSSLCertificateSource.certificate($0)
+				},
+				privateKey: .privateKey(
+					try NIOSSLPrivateKey(file: pem.path, format: .pem)
+				)
 			)
-		)
+		} catch {
+			print("TLS configuration failed: \(error)")
+			return nil
+		}
 	}
 	
 	static func readCommonName() -> String? {
