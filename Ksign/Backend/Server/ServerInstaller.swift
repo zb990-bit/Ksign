@@ -29,14 +29,24 @@ class ServerInstaller: Identifiable, ObservableObject {
 		self.app = app
 		self.viewModel = viewModel
 		
+		let server: Application
 		do {
-			self._server = try Self.setupApp(port: port)
+			server = try Self.setupApp(port: port)
+		} catch {
+			// Avoid crashing install sheets when TLS/certs/port setup fails.
+			self._server = Application(.production)
+			DispatchQueue.main.async {
+				viewModel.status = .broken(error)
+			}
+			return
+		}
+		
+		self._server = server
+		do {
 			try _configureRoutes()
 			try _server.server.start()
 			_needsShutdown = true
 		} catch {
-			// Avoid crashing install sheets when TLS/certs/port setup fails.
-			self._server = Application(.production)
 			DispatchQueue.main.async {
 				viewModel.status = .broken(error)
 			}
