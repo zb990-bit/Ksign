@@ -1,0 +1,98 @@
+name: Build IPA
+
+# 云端出包：
+# 1) macOS + 稳定版 Xcode
+# 2) make → packages/Ksign.ipa
+# 3) 推到 build-artifacts，并上传 artifact
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: 选择 Xcode（避开会 SPM 崩溃的最新 26.6）
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          CANDIDATES=(
+            /Applications/Xcode_16.4.app
+            /Applications/Xcode_16.3.app
+            /Applications/Xcode_16.2.app
+            /Applications/Xcode_26.3.app
+            /Applications/Xcode_26.3.0.app
+            /Applications/Xcode_26.4.app
+            /Applications/Xcode_26.5.app
+            /Applications/Xcode.app
+          )
+          SELECTED=""
+          for c in "${CANDIDATES[@]}"; do
+            if [ -d "$c" ]; then SELECTED="$c"; break; fi
+          done
+          if [ -z "$SELECTED" ]; then
+            SELECTED=$(ls -d /Applications/Xcode*.app | grep -viE 'beta|rc|26\.6' | sort -V | tail -1 || true)
+          fi
+          if [ -z "$SELECTED" ]; then SELECTED=/Applications/Xcode.app; fi
+          echo "使用：$SELECTED"
+          sudo xcode-select -s "$SELECTED"
+          xcodebuild -version
+          swift --version || true
+
+      - name: 构建 IPA
+        run: |
+          make
+          test -f packages/Ksign.ipa
+          ls -lh packages/Ksign.ipa
+
+      - name: 发布 IPA 到 build-artifacts 分支
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cp "packages/Ksign.ipa" "/tmp/Ksign-${SOURCE_SHA}.ipa"
+          cp "packages/Ksign.ipa" "/tmp/Ksign-latest.ipa"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin build-artifacts >/dev/null 2>&1; then
+            git fetch origin build-artifacts
+            git checkout -B build-artifacts origin/build-artifacts
+          else
+            git checkout --orphan build-artifacts
+          fi
+
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          mkdir -p artifacts
+          cp "/tmp/Ksign-${SOURCE_SHA}.ipa" "artifacts/Ksign-${SOURCE_SHA}.ipa"
+          cp "/tmp/Ksign-latest.ipa" "artifacts/Ksign-latest.ipa"
+          printf '%s\n' "${SOURCE_SHA}" > "artifacts/latest-sha.txt"
+          date -u +'%Y-%m-%dT%H:%M:%SZ' > "artifacts/built-at.txt"
+
+          git add artifacts
+          git commit -m "Update IPA for ${SOURCE_SHA}" || echo "No artifact changes to commit"
+          git push origin build-artifacts
+
+      - name: 上传 IPA 产物
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ksign-IPA
+          path: /tmp/Ksign-latest.ipa
+          if-no-files-found: warn
+          retention-days: 14
