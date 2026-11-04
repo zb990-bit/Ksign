@@ -17,7 +17,7 @@ struct BulkInstallProgressView: View {
     @AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
     @AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
     @StateObject var installer: ServerInstaller
-    @State private var _isWebviewPresenting = false
+    @State private var _triggerInstallWebView = false
     @State private var progressTask: Task<Void, Never>?
     
     init(app: AppInfoPresentable) {
@@ -29,21 +29,21 @@ struct BulkInstallProgressView: View {
     }
     
     var body: some View {
-        VStack {
+        ZStack {
             InstallProgressView(app: app, viewModel: viewModel)
-        }
-        .sheet(isPresented: $_isWebviewPresenting) {
-            SafariRepresentableView(url: installer.pageEndpoint).ignoresSafeArea()
+
+            InstallTriggerWebView(
+                html: installer.html,
+                baseURL: installer.pageEndpoint,
+                isActive: _triggerInstallWebView
+            )
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
         }
         .onReceive(viewModel.$status) { newStatus in
             if case .ready = newStatus {
-                if _serverMethod == 0 {
-                    if let url = URL(string: installer.iTunesLink) {
-                        UIApplication.shared.open(url)
-                    }
-                } else if _serverMethod == 1 {
-                    _isWebviewPresenting = true
-                }
+                _triggerInstallWebView = true
             }
             
             if case .installing = newStatus {
@@ -53,10 +53,6 @@ struct BulkInstallProgressView: View {
                         viewModel: viewModel
                     )
                 }
-            }
-            
-            if case .sendingPayload = newStatus, _serverMethod == 1 {
-                _isWebviewPresenting = false
             }
             
             switch newStatus {

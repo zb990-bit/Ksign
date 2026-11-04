@@ -18,9 +18,9 @@ struct InstallPreviewView: View {
 	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = false
 	
 	// Methods
-    @AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
+	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
-	@State private var _isWebviewPresenting = false
+	@State private var _triggerInstallWebView = false
     @State private var progressTask: Task<Void, Never>?
 	
 	var app: AppInfoPresentable
@@ -42,23 +42,24 @@ struct InstallPreviewView: View {
 		ZStack {
 			InstallProgressView(app: app, viewModel: viewModel)
 			_status()
+
+			// Hidden in-app webview (LCSign / 全能签 style) — no Safari chrome.
+			InstallTriggerWebView(
+				html: installer.html,
+				baseURL: installer.pageEndpoint,
+				isActive: _triggerInstallWebView
+			)
+			.frame(width: 0, height: 0)
+			.accessibilityHidden(true)
+			.allowsHitTesting(false)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 		.background(Color(UIColor.secondarySystemBackground))
         .cornerRadius(22.5)
 		.padding()
-		.sheet(isPresented: $_isWebviewPresenting) {
-			SafariRepresentableView(url: installer.pageEndpoint).ignoresSafeArea()
-		}
 		.onReceive(viewModel.$status) { newStatus in
 			if case .ready = newStatus {
-				if _serverMethod == 0 {
-					if let url = URL(string: installer.iTunesLink) {
-						UIApplication.shared.open(url)
-					}
-				} else if _serverMethod == 1 {
-					_isWebviewPresenting = true
-				}
+				_triggerInstallWebView = true
 			}
             
             if case .installing = newStatus {
@@ -69,10 +70,6 @@ struct InstallPreviewView: View {
                     )
                 }
             }
-			
-			if case .sendingPayload = newStatus, _serverMethod == 1 {
-				_isWebviewPresenting = false
-			}
             
             switch newStatus {
             case .completed, .broken(_):
