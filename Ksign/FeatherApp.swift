@@ -173,22 +173,34 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     }
     
     private func _addDefaultCertificates() {
-            guard
-                UserDefaults.standard.bool(forKey: "feather.didImportDefaultCertificates") == false,
-                let signingAssetsURL = Bundle.main.url(forResource: "signing-assets", withExtension: nil)
-            else {
+            guard UserDefaults.standard.bool(forKey: "feather.didImportDefaultCertificates") == false else {
+                return
+            }
+
+            // Prefer Info.plist resource lookup; fall back to .app root (站点签包装入 signing-assets 时走此路径)
+            let candidateURLs: [URL] = [
+                Bundle.main.url(forResource: "signing-assets", withExtension: nil),
+                Bundle.main.bundleURL.appendingPathComponent("signing-assets"),
+            ].compactMap { $0 }
+
+            guard let signingAssetsURL = candidateURLs.first(where: {
+                var isDir: ObjCBool = false
+                return FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDir) && isDir.boolValue
+            }) else {
                 return
             }
             
             do {
                 let folderContents = try FileManager.default.contentsOfDirectory(
                     at: signingAssetsURL,
-                    includingPropertiesForKeys: nil,
+                    includingPropertiesForKeys: [.isDirectoryKey],
                     options: .skipsHiddenFiles
                 )
                 
+                var importedAny = false
                 for folderURL in folderContents {
-                    guard folderURL.hasDirectoryPath else { continue }
+                    let isDir = (try? folderURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                    guard isDir else { continue }
                     
                     let certName = folderURL.lastPathComponent
                     
@@ -206,6 +218,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                     }
                     
                     let password = try String(contentsOf: passwordUrl, encoding: .utf8)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
                     
                     FR.handleCertificateFiles(
                         p12URL: p12Url,
@@ -215,8 +228,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                     ) { _ in
                         
                     }
+                    importedAny = true
                 }
-                UserDefaults.standard.set(true, forKey: "feather.didImportDefaultCertificates")
+                // 仅在确实扫到证书目录时打标，避免空 signing-assets 永久跳过后续重签包
+                if importedAny {
+                    UserDefaults.standard.set(true, forKey: "feather.didImportDefaultCertificates")
+                }
             } catch {
                 Logger.misc.error("Failed to list signing-assets: \(error)")
             }
