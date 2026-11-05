@@ -45,16 +45,43 @@ struct FeatherApp: App {
 	}
 	
 	private func _handleURL(_ url: URL) {
-		if url.scheme == "ksign" {
+		let scheme = (url.scheme ?? "").lowercased()
+		if scheme == "playablesign" || scheme == "ksign" {
+			// PlayableSign://addsource?url=https://...
+			if let sourceURL = url.queryValue(for: "url"),
+			   (url.host?.lowercased() == "addsource"
+				|| url.path.lowercased().contains("addsource")) {
+				FR.handleSource(sourceURL) { }
+				return
+			}
+
+			// PlayableSign://install?url=https://.../app.ipa
+			let isInstallHost = (url.host?.lowercased() == "install")
+				|| url.path.lowercased().hasPrefix("/install")
+			if isInstallHost,
+			   let installURLString = url.queryValue(for: "url"),
+			   let downloadURL = URL(string: installURLString) {
+				_ = DownloadManager.shared.startDownload(
+					from: downloadURL,
+					id: "FeatherManualDownload_\(UUID().uuidString)"
+				)
+				return
+			}
+
+			// PlayableSign://source/https://...
 			if let fullPath = url.validatedScheme(after: "/source/") {
 				FR.handleSource(fullPath) { }
 			}
-			
+
+			// PlayableSign://install/https://...
 			if
 				let fullPath = url.validatedScheme(after: "/install/"),
 				let downloadURL = URL(string: fullPath)
 			{
-				_ = DownloadManager.shared.startDownload(from: downloadURL, id: "FeatherManualDownload_\(UUID().uuidString)")
+				_ = DownloadManager.shared.startDownload(
+					from: downloadURL,
+					id: "FeatherManualDownload_\(UUID().uuidString)"
+				)
 			}
 		} else {
 			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {

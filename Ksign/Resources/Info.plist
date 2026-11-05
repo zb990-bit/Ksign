@@ -114,9 +114,11 @@
 			<key>CFBundleURLIconFile</key>
 			<string>ksign_extension</string>
 			<key>CFBundleURLName</key>
-			<string>nya.asami.ksign</string>
+			<string>cn.kyzsalist.PlayableSign</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>PlayableSign</string>
+				<string>playablesign</string>
 				<string>ksign</string>
 			</array>
 		</dict>

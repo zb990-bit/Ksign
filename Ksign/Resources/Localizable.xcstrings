@@ -3415,8 +3415,15 @@
             "state": "translated",
             "value": "完成"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
         }
-      }
+      },
+      "extractionState": "manual"
     },
     "Download LocalDevVPN": {
       "comment": "StosVPN was taken down from the AppStore, here i'm referring to SideStore's alternative VPN",
@@ -5794,6 +5801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "获取"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get"
           }
         }
       }

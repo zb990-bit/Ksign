@@ -62,6 +62,9 @@ class DownloadManager: NSObject, ObservableObject {
 	static let shared = DownloadManager()
 	
     @Published var downloads: [Download] = []
+	/// Source app ids that finished download+import (show 「完成」)
+	@Published private(set) var completedIds: Set<String> = []
+	private let _completedIdsKey = "Feather.completedSourceDownloadIds"
 	
 	var manualDownloads: [Download] {
 		downloads.filter { isManualDownload($0.id) }
@@ -83,12 +86,36 @@ class DownloadManager: NSObject, ObservableObject {
         super.init()
         let configuration = URLSessionConfiguration.default
         _session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+		if let saved = UserDefaults.standard.array(forKey: _completedIdsKey) as? [String] {
+			completedIds = Set(saved)
+		}
     }
+
+	func isCompleted(id: String) -> Bool {
+		completedIds.contains(id)
+	}
+
+	func markCompleted(id: String) {
+		DispatchQueue.main.async {
+			self.completedIds.insert(id)
+			UserDefaults.standard.set(Array(self.completedIds), forKey: self._completedIdsKey)
+			self.objectWillChange.send()
+		}
+	}
+
+	func clearCompleted(id: String) {
+		DispatchQueue.main.async {
+			self.completedIds.remove(id)
+			UserDefaults.standard.set(Array(self.completedIds), forKey: self._completedIdsKey)
+			self.objectWillChange.send()
+		}
+	}
     
     func startDownload(
 		from url: URL,
 		id: String = UUID().uuidString
 	) -> Download {
+        clearCompleted(id: id)
         if let existingDownload = downloads.first(where: { $0.url == url }) {
             resumeDownload(existingDownload)
             return existingDownload
@@ -193,6 +220,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
 					DownloadManager.shared.downloads.remove(at: index)
 				}
 				if err == nil {
+					if let dl = dl {
+						self.markCompleted(id: dl.id)
+					}
 					self._notifyDownloadCompleted(fileName: url.lastPathComponent)
 				}
 				completion(err)

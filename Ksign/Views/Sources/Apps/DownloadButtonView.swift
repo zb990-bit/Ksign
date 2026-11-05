@@ -19,6 +19,10 @@ struct DownloadButtonView: View {
 	@State private var cancellable: AnyCancellable?
 	@State private var _showNoURLAlert = false
 
+	/// Keep Get / progress / Done the same footprint so the control stays centered.
+	private let controlWidth: CGFloat = 76
+	private let controlHeight: CGFloat = 32
+
 	var body: some View {
 		ZStack {
 			if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
@@ -27,13 +31,14 @@ struct DownloadButtonView: View {
 						.trim(from: 0, to: downloadProgress)
 						.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
 						.rotationEffect(.degrees(-90))
-						.frame(width: 31, height: 31)
+						.frame(width: 27, height: 27)
 						.animation(.smooth, value: downloadProgress)
 
 					Image(systemName: downloadProgress >= 0.75 ? "archivebox" : "square.fill")
 						.foregroundStyle(.tint)
-						.font(.footnote).bold()
+						.font(.caption2).bold()
 				}
+				.frame(width: controlWidth, height: controlHeight)
 				.contentShape(Rectangle())
 				.onTapGesture {
 					if downloadProgress <= 0.75 {
@@ -41,26 +46,37 @@ struct DownloadButtonView: View {
 					}
 				}
 				.compatTransition()
-			} else {
-				Text(.localized("Get"))
-					.lineLimit(0)
+			} else if downloadManager.isCompleted(id: app.currentUniqueId) {
+				Text(.localized("Done"))
+					.lineLimit(1)
 					.font(.headline.bold())
 					.foregroundStyle(Color.accentColor)
-					.padding(.horizontal, 24)
-					.padding(.vertical, 6)
+					.frame(width: controlWidth, height: controlHeight)
 					.background(Color(uiColor: .quaternarySystemFill))
 					.clipShape(Capsule())
 					.contentShape(Capsule())
-					// UIHostingConfiguration 内用 Button 易被 cell 手势吞掉；改用 tap
+					.onTapGesture(perform: _startDownload)
+					.compatTransition()
+			} else {
+				Text(.localized("Get"))
+					.lineLimit(1)
+					.font(.headline.bold())
+					.foregroundStyle(Color.accentColor)
+					.frame(width: controlWidth, height: controlHeight)
+					.background(Color(uiColor: .quaternarySystemFill))
+					.clipShape(Capsule())
+					.contentShape(Capsule())
 					.onTapGesture(perform: _startDownload)
 					.compatTransition()
 			}
 		}
+		.frame(width: controlWidth, height: controlHeight)
 		.onAppear(perform: setupObserver)
 		.onDisappear { cancellable?.cancel() }
 		.onChange(of: downloadManager.downloads.description) { _ in
 			setupObserver()
 		}
+		.onChange(of: downloadManager.completedIds) { _ in }
 		.animation(.easeInOut(duration: 0.3), value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
 		.alert(.localized("Unable to Download"), isPresented: $_showNoURLAlert) {
 			Button(.localized("OK"), role: .cancel) {}
