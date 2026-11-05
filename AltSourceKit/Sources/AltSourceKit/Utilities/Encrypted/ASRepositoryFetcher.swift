@@ -8,7 +8,8 @@
 import Foundation
 
 public enum ASRepositoryFetcher {
-	public static func fetch(from url: URL, session: URLSession = ASSourceHTTP.session) async throws -> ASRepository {
+	public static func fetch(from url: URL, session: URLSession? = nil) async throws -> ASRepository {
+		let session = session ?? ASSourceHTTP.session
 		let (data, response) = try await session.data(from: url)
 		if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
 			throw URLError(.badServerResponse)
@@ -17,7 +18,7 @@ public enum ASRepositoryFetcher {
 		return try decodeRepository(from: plain)
 	}
 
-	public static func fetch(from urlString: String, session: URLSession = ASSourceHTTP.session) async throws -> ASRepository {
+	public static func fetch(from urlString: String, session: URLSession? = nil) async throws -> ASRepository {
 		guard let url = URL(string: urlString) else {
 			throw URLError(.badURL)
 		}

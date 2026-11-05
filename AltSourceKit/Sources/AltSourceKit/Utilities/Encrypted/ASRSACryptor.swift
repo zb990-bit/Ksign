@@ -20,7 +20,7 @@ enum ASRSACryptor {
 			.replacingOccurrences(of: "\n", with: "")
 			.replacingOccurrences(of: " ", with: "")
 
-		guard let der = Data(base64Encoded: stripped) else {
+		guard let der = Data(base64Encoded: stripped, options: .ignoreUnknownCharacters) else {
 			throw ASEncryptedSourceError.rsaFailure("PEM Base64 decode failed")
 		}
 
