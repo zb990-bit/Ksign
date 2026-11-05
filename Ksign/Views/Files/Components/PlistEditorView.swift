@@ -38,7 +38,7 @@ struct PlistEditorView: View {
                 _saveEditedValue()
             }
         } message: { item in
-            Text(.localized("Edit value for key: %@", arguments: item.key))
+            Text(verbatim: String.localized("Edit value for key: %@", arguments: item.key))
         }
     }
     
@@ -102,7 +102,7 @@ struct PlistEditorView: View {
                         .font(.headline)
                         .fontWeight(.semibold)
                     
-                    Text(.localized("%lld item(s)", arguments: viewModel.plistItems.count))
+                    Text(verbatim: String.localized("%lld item(s)", arguments: viewModel.plistItems.count))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
