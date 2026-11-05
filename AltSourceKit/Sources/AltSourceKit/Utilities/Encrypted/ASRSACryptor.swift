@@ -2,7 +2,8 @@
 //  ASRSACryptor.swift
 //  AltSourceKit
 //
-//  RSA PKCS#1 v1.5 decrypt via Security.framework (PKCS#1 / PKCS#8 PEM).
+//  RSA PKCS#1 v1.5 decrypt via Security.framework.
+//  iOS SecKeyCreateWithData expects RSA private keys in PKCS#1 form.
 //
 
 import Foundation
@@ -23,14 +24,23 @@ enum ASRSACryptor {
 			throw ASEncryptedSourceError.rsaFailure("PEM Base64 decode failed")
 		}
 
-		// PKCS#8 (BEGIN PRIVATE KEY) can be imported directly.
-		if pem.contains("BEGIN PRIVATE KEY") {
+		// `BEGIN RSA PRIVATE KEY` → PKCS#1 DER (what SecKey wants on iOS).
+		if pem.contains("BEGIN RSA PRIVATE KEY") {
 			return try createPrivateKey(der: der)
 		}
 
-		// PKCS#1 (BEGIN RSA PRIVATE KEY) → wrap as PKCS#8 PrivateKeyInfo.
-		let pkcs8 = wrapPKCS1ToPKCS8(der)
-		return try createPrivateKey(der: pkcs8)
+		// `BEGIN PRIVATE KEY` → PKCS#8; try as-is, then unwrap to PKCS#1.
+		if pem.contains("BEGIN PRIVATE KEY") {
+			if let key = try? createPrivateKey(der: der) {
+				return key
+			}
+			return try createPrivateKey(der: try unwrapPKCS8ToPKCS1(der))
+		}
+
+		if let key = try? createPrivateKey(der: der) {
+			return key
+		}
+		return try createPrivateKey(der: try unwrapPKCS8ToPKCS1(der))
 	}
 
 	static func decryptPKCS1(data: Data, privateKey: SecKey) throws -> Data {
@@ -88,10 +98,10 @@ enum ASRSACryptor {
 	}
 
 	private static func createPrivateKey(der: Data) throws -> SecKey {
+		// Do not force key size — mismatched bits yield OSStatus -50.
 		let attrs: [String: Any] = [
 			kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-			kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
-			kSecAttrKeySizeInBits as String: 2048
+			kSecAttrKeyClass as String: kSecAttrKeyClassPrivate
 		]
 		var error: Unmanaged<CFError>?
 		guard let key = SecKeyCreateWithData(der as CFData, attrs as CFDictionary, &error) else {
@@ -101,45 +111,60 @@ enum ASRSACryptor {
 		return key
 	}
 
-	/// Minimal PKCS#8 wrap for PKCS#1 RSAPrivateKey DER.
-	private static func wrapPKCS1ToPKCS8(_ pkcs1: Data) -> Data {
-		// PrivateKeyInfo ::= SEQUENCE {
-		//   version Version,
-		//   privateKeyAlgorithm AlgorithmIdentifier,
-		//   privateKey OCTET STRING
-		// }
-		let rsaOID: [UInt8] = [
-			0x30, 0x0d,
-			0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01,
-			0x05, 0x00
-		]
-		var inner = Data([0x02, 0x01, 0x00]) // version
-		inner.append(contentsOf: rsaOID)
-		inner.append(asn1OctetString(pkcs1))
-		return asn1Sequence(inner)
-	}
-
-	private static func asn1Length(_ length: Int) -> Data {
-		if length < 0x80 {
-			return Data([UInt8(length)])
-		} else if length <= 0xff {
-			return Data([0x81, UInt8(length)])
-		} else {
-			return Data([0x82, UInt8((length >> 8) & 0xff), UInt8(length & 0xff)])
+	/// Extract RSAPrivateKey OCTET STRING from PKCS#8 PrivateKeyInfo.
+	private static func unwrapPKCS8ToPKCS1(_ pkcs8: Data) throws -> Data {
+		guard pkcs8.first == 0x30 else {
+			throw ASEncryptedSourceError.rsaFailure("PKCS#8 is not a SEQUENCE")
 		}
+		var idx = 1
+		_ = try readASN1Length(pkcs8, index: &idx)
+
+		// version INTEGER
+		guard pkcs8[idx] == 0x02 else {
+			throw ASEncryptedSourceError.rsaFailure("PKCS#8 missing version")
+		}
+		idx += 1
+		let verLen = try readASN1Length(pkcs8, index: &idx)
+		idx += verLen
+
+		// AlgorithmIdentifier SEQUENCE
+		guard pkcs8[idx] == 0x30 else {
+			throw ASEncryptedSourceError.rsaFailure("PKCS#8 missing algorithm")
+		}
+		idx += 1
+		let algLen = try readASN1Length(pkcs8, index: &idx)
+		idx += algLen
+
+		// privateKey OCTET STRING
+		guard pkcs8[idx] == 0x04 else {
+			throw ASEncryptedSourceError.rsaFailure("PKCS#8 missing privateKey OCTET STRING")
+		}
+		idx += 1
+		let keyLen = try readASN1Length(pkcs8, index: &idx)
+		guard idx + keyLen <= pkcs8.count else {
+			throw ASEncryptedSourceError.rsaFailure("PKCS#8 privateKey truncated")
+		}
+		return pkcs8.subdata(in: idx..<(idx + keyLen))
 	}
 
-	private static func asn1OctetString(_ data: Data) -> Data {
-		var out = Data([0x04])
-		out.append(asn1Length(data.count))
-		out.append(data)
-		return out
-	}
-
-	private static func asn1Sequence(_ data: Data) -> Data {
-		var out = Data([0x30])
-		out.append(asn1Length(data.count))
-		out.append(data)
-		return out
+	private static func readASN1Length(_ data: Data, index: inout Int) throws -> Int {
+		guard index < data.count else {
+			throw ASEncryptedSourceError.rsaFailure("ASN.1 length overflow")
+		}
+		let first = Int(data[index])
+		index += 1
+		if first & 0x80 == 0 {
+			return first
+		}
+		let count = first & 0x7f
+		guard count > 0, count <= 3, index + count <= data.count else {
+			throw ASEncryptedSourceError.rsaFailure("ASN.1 length invalid")
+		}
+		var value = 0
+		for _ in 0..<count {
+			value = (value << 8) | Int(data[index])
+			index += 1
+		}
+		return value
 	}
 }

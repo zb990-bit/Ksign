@@ -101,7 +101,7 @@ public final class ASNuosikeKeyStore: @unchecked Sendable {
 
 	private func data(from url: URL) async throws -> Data {
 		do {
-			let (data, response) = try await URLSession.shared.data(from: url)
+			let (data, response) = try await ASSourceHTTP.session.data(from: url)
 			if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
 				throw ASEncryptedSourceError.remoteKeyFailure("HTTP \(http.statusCode) for \(url.host ?? "")")
 			}
