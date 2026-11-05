@@ -25,11 +25,12 @@ struct DownloadButtonView: View {
 	private let controlWidth: CGFloat = 76
 	private let controlHeight: CGFloat = 32
 
-	/// lock=1，或无下载地址且源配置了购买/解锁地址（卡密到期常见）
+	/// 有 downloadURL →「获取」；无地址且源需解锁/购买 →「解锁」
+	///（ios.kyzspage 卡密有效时仍返回 lock=1，但会带下载链）
 	private var needsUnlock: Bool {
-		if app.needsUnlock { return true }
-		if app.currentDownloadUrl == nil,
-		   (source.currentPayURL != nil || source.unlockURL != nil || source.hasLockedApps) {
+		if app.currentDownloadUrl != nil { return false }
+		if app.isLocked { return true }
+		if source.currentPayURL != nil || source.unlockURL != nil || source.hasLockedApps {
 			return true
 		}
 		return false

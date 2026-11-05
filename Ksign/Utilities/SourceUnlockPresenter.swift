@@ -100,7 +100,7 @@ enum SourceUnlockPresenter {
 
 		let unlocked = SourcesViewModel.shared.sources.values.contains { repo in
 			repo.apps.contains { candidate in
-				candidate.name == app.name && !candidate.needsUnlock && candidate.currentDownloadUrl != nil
+				candidate.name == app.name && candidate.currentDownloadUrl != nil
 			}
 		}
 

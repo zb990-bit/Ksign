@@ -285,8 +285,12 @@ extension ASRepository {
             return v == "1" || v == "true" || v == "yes" || v == "locked"
         }
 
-        /// 卡密到期 / 未解锁（中文源 lock=1；lock 缺失但明确标记锁定字符串也算）
-        public var needsUnlock: Bool { isLocked }
+        /// 需要解锁：中文源常年 `lock=1`；卡密有效时仍带 lock=1，但会下发 downloadURL。
+        /// 因此「有下载地址 = 已解锁可获取」；仅 lock 且无地址才弹解锁。
+        public var needsUnlock: Bool {
+            if currentDownloadUrl != nil { return false }
+            return isLocked
+        }
 
         public struct Screenshots: Decodable, Hashable, Sendable {
             public var iPhone: [URL]?
