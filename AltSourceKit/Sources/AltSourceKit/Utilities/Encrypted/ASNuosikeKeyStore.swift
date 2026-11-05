@@ -78,12 +78,15 @@ public final class ASNuosikeKeyStore: @unchecked Sendable {
 		let update = try JSONDecoder().decode(RulePayload.self, from: updateBytes)
 		let keyPayload = try JSONDecoder().decode(RulePayload.self, from: keyBytes)
 
-		guard let pemData = Data(base64Encoded: update.rule),
-			  let pem = String(data: pemData, encoding: .utf8)
+		guard let pemData = Data(base64Encoded: update.rule, options: .ignoreUnknownCharacters),
+			  let pem = String(data: pemData, encoding: .utf8),
+			  pem.contains("PRIVATE KEY")
 		else {
 			throw ASEncryptedSourceError.remoteKeyFailure("update.json.rule is not valid Base64 PEM")
 		}
-		guard let encryptedKey = Data(base64Encoded: keyPayload.rule) else {
+		guard let encryptedKey = Data(base64Encoded: keyPayload.rule, options: .ignoreUnknownCharacters),
+			  !encryptedKey.isEmpty
+		else {
 			throw ASEncryptedSourceError.remoteKeyFailure("key.json.rule is not valid Base64")
 		}
 

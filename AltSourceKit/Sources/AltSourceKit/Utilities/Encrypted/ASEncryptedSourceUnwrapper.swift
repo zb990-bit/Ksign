@@ -3,6 +3,7 @@
 //  AltSourceKit
 //
 //  Unwraps NSKSign-compatible encrypted source envelopes into plaintext JSON Data.
+//  Order (per analysis doc): appstore_v1 → appstore_v2 → appstore → plain.
 //
 
 import Foundation
@@ -18,12 +19,13 @@ public enum ASEncryptedSourceUnwrapper {
 			return data
 		}
 
-		if let v2 = object["appstore_v2"] as? String, !v2.isEmpty {
-			throw ASEncryptedSourceError.unsupportedFormat("appstore_v2")
-		}
-
+		// Prefer the most specific encrypted field present.
 		if let v1 = object["appstore_v1"] as? String, !v1.isEmpty {
 			return try decryptV1(v1)
+		}
+
+		if let v2 = object["appstore_v2"] as? String, !v2.isEmpty {
+			throw ASEncryptedSourceError.unsupportedFormat("appstore_v2")
 		}
 
 		if let legacy = object["appstore"] as? String, !legacy.isEmpty {
@@ -34,7 +36,7 @@ public enum ASEncryptedSourceUnwrapper {
 	}
 
 	private static func decryptLegacyAppstore(_ encoded: String) async throws -> Data {
-		guard let ciphertext = Data(base64Encoded: encoded) else {
+		guard let ciphertext = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters) else {
 			throw ASEncryptedSourceError.invalidBase64
 		}
 
@@ -52,13 +54,14 @@ public enum ASEncryptedSourceUnwrapper {
 			let key = try await ASNuosikeKeyStore.shared.rc4Key()
 			return try decrypt(with: key)
 		} catch {
+			// Doc: refresh remote akey/bkey once if RSA/RC4/JSON validation fails.
 			let key = try await ASNuosikeKeyStore.shared.rc4Key(forceRefresh: true)
 			return try decrypt(with: key)
 		}
 	}
 
 	private static func decryptV1(_ encoded: String) throws -> Data {
-		guard let ciphertext = Data(base64Encoded: encoded) else {
+		guard let ciphertext = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters) else {
 			throw ASEncryptedSourceError.invalidBase64
 		}
 		let key = try v1Key()
@@ -80,6 +83,7 @@ public enum ASEncryptedSourceUnwrapper {
 		else {
 			throw ASEncryptedSourceError.rsaFailure("Missing AppStoreV1PrivateKey.pem resource")
 		}
+		// v1 key is PKCS#8 PEM — must NOT reuse remote akey.
 		let key = try ASRSACryptor.privateKey(fromPEM: pem)
 		v1PrivateKey = key
 		return key
