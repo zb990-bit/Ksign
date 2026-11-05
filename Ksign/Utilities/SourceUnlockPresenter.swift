@@ -34,14 +34,16 @@ enum SourceUnlockPresenter {
 			return
 		}
 
+		// 仅标题「解锁软件源」（系统 alert 标题默认居中）；不展示免责说明文案
 		let alert = UIAlertController(
 			title: .localized("Unlock Source"),
-			message: .localized("Unlock is unrelated to ESign. Verify the source is legitimate and do not add illegal sources."),
+			message: nil,
 			preferredStyle: .alert
 		)
 
 		alert.addTextField { field in
 			field.placeholder = .localized("Enter unlock code")
+			field.textAlignment = .center
 			field.autocapitalizationType = .none
 			field.autocorrectionType = .no
 			field.clearButtonMode = .whileEditing
