@@ -197,11 +197,11 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
             _sortedSectionTitles = []
             return sortAscending ? filtered : filtered.reversed()
         case .date:
-            // ascending=true：新→旧（更新日期排序默认）
+            // ascending=false（默认）：新→旧；true：旧→新
             let sorted = filtered.sorted {
                 let d1 = $0.app.currentDate?.date ?? .distantPast
                 let d2 = $1.app.currentDate?.date ?? .distantPast
-                return sortAscending ? (d1 > d2) : (d1 < d2)
+                return sortAscending ? (d1 < d2) : (d1 > d2)
             }
             
             let formatter = DateFormatter()
@@ -211,7 +211,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
                 $0.app.currentDate?.date.stripTime() ?? .distantPast
             }
             
-            let sortedDates = grouped.keys.sorted(by: { sortAscending ? $0 > $1 : $0 < $1 })
+            let sortedDates = grouped.keys.sorted(by: { sortAscending ? $0 < $1 : $0 > $1 })
             
             _groupedAppsByDate = grouped.reduce(into: [:]) { result, pair in
                 let key = formatter.string(from: pair.key)
