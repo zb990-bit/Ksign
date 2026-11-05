@@ -14,7 +14,7 @@ import CoreData
 struct ResetView: View {
 	// MARK: Body
     var body: some View {
-		NBList( ("Reset")) {
+		NBList(.localized("Reset")) {
 			_cache()
 			_coredata()
 			_all()
@@ -35,7 +35,7 @@ struct ResetView: View {
 		action: @escaping () -> Void
 	) {
 		let action = UIAlertAction(
-			title:  ("Proceed"),
+			title: .localized("Proceed"),
 			style: .destructive
 		) { _ in
 			action()
@@ -48,7 +48,7 @@ struct ResetView: View {
 		
 		var msg = ""
 		if !message.isEmpty { msg = message + "\n" }
-		msg.append( ("This action cannot be undone. Would you like to proceed?"))
+		msg.append(.localized("This action cannot be undone. Would you like to proceed?"))
 	
 		UIAlertController.showAlertWithCancel(
 			title: title,
@@ -64,15 +64,15 @@ extension ResetView {
 	@ViewBuilder
 	private func _cache() -> some View {
 		Section {
-			Button("Reset Work Cache", systemImage: "xmark.rectangle.portrait") {
-				Self.resetAlert(title: "Reset Work Cache") {
+			Button(.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
+				Self.resetAlert(title: .localized("Reset Work Cache")) {
 					Self.clearWorkCache()
 				}
 			}
 			
-			Button("Reset Network Cache", systemImage: "xmark.rectangle.portrait") {
+			Button(.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
 				Self.resetAlert(
-					title: "Reset Network Cache",
+					title: .localized("Reset Network Cache"),
 					message: _cacheSize()
 				) {
 					Self.clearNetworkCache()
@@ -84,36 +84,36 @@ extension ResetView {
 	@ViewBuilder
 	private func _coredata() -> some View {
 		Section {
-			Button("Reset Sources", systemImage: "xmark.circle") {
+			Button(.localized("Reset Sources"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: "Reset Signed Apps",
+					title: .localized("Reset Sources"),
 					message: Storage.shared.countContent(for: AltSource.self)
 				) {
 					Self.resetSources()
 				}
 			}
 			
-			Button("Reset Signed Apps", systemImage: "xmark.circle") {
+			Button(.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: "Reset Signed Apps",
+					title: .localized("Reset Signed Apps"),
 					message: Storage.shared.countContent(for: Signed.self)
 				) {
 					Self.deleteSignedApps()
 				}
 			}
 			
-			Button("Reset Imported Apps", systemImage: "xmark.circle") {
+			Button(.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: "Reset Imported Apps",
+					title: .localized("Reset Imported Apps"),
 					message: Storage.shared.countContent(for: Imported.self)
 				) {
 					Self.deleteImportedApps()
 				}
 			}
 			
-			Button("Reset Certificates", systemImage: "xmark.circle") {
+			Button(.localized("Reset Certificates"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: "Reset Certificates",
+					title: .localized("Reset Certificates"),
 					message: Storage.shared.countContent(for: CertificatePair.self)
 				) {
 					Self.resetCertificates()
@@ -125,14 +125,14 @@ extension ResetView {
 	@ViewBuilder
 	private func _all() -> some View {
 		Section {
-			Button("Reset Settings", systemImage: "xmark.octagon") {
-				Self.resetAlert(title: "Reset Settings") {
+			Button(.localized("Reset Settings"), systemImage: "xmark.octagon") {
+				Self.resetAlert(title: .localized("Reset Settings")) {
 					Self.resetUserDefaults()
 				}
 			}
 			
-			Button("Reset All", systemImage: "xmark.octagon") {
-				Self.resetAlert(title: "Reset All") {
+			Button(.localized("Reset All"), systemImage: "xmark.octagon") {
+				Self.resetAlert(title: .localized("Reset All")) {
 					Self.resetAll()
 				}
 			}

@@ -72,7 +72,7 @@ struct SourcesView: View {
                             Button {
                                 _isAddingPresenting = true
                             } label: {
-                                Text("Add Source").bg()
+                                Text(.localized("Add Source")).bg()
                             }
                         }
                     }

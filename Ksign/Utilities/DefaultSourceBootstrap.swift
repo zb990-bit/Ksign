@@ -85,7 +85,7 @@ enum DefaultSourceBootstrap {
 	private static func fetchConfiguredURL(from configURL: URL) async -> String? {
 		var request = URLRequest(url: configURL)
 		request.timeoutInterval = 12
-		request.setValue("Ksign/1.6", forHTTPHeaderField: "User-Agent")
+		request.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
 		request.cachePolicy = .reloadIgnoringLocalCacheData
 		do {
 			let (data, response) = try await URLSession.shared.data(for: request)

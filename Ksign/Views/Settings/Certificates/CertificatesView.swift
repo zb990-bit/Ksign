@@ -53,7 +53,7 @@ struct CertificatesView: View {
                         Button {
                             _isAddingPresenting = true
                         } label: {
-							Text("Import").bg()
+							Text(.localized("Import")).bg()
                         }
                     }
                 }

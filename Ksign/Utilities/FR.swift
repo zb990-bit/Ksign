@@ -217,7 +217,10 @@ enum FR {
 						}
 					} else {
 						if !silent {
-							UIAlertController.showAlertWithOk(title: "Error", message: "Repository already added.")
+							UIAlertController.showAlertWithOk(
+								title: .localized("Error"),
+								message: .localized("Repository already added.")
+							)
 						}
 						competion()
 					}
@@ -225,7 +228,10 @@ enum FR {
 			} catch {
 				await MainActor.run {
 					if !silent {
-						UIAlertController.showAlertWithOk(title: "Error", message: error.localizedDescription)
+						UIAlertController.showAlertWithOk(
+							title: .localized("Error"),
+							message: error.localizedDescription
+						)
 					}
 					competion()
 				}

@@ -39,17 +39,17 @@ struct HexEditorView: View {
         .onAppear {
             viewModel.loadFile(fileURL)
         }
-        .alert("Unsaved Changes", isPresented: $showingUnsavedAlert) {
-            Button("Save") {
+        .alert(.localized("Unsaved Changes"), isPresented: $showingUnsavedAlert) {
+            Button(.localized("Save")) {
                 viewModel.saveChanges()
                 dismiss()
             }
-            Button("Discard", role: .destructive) {
+            Button(.localized("Discard"), role: .destructive) {
                 dismiss()
             }
-            Button("Cancel", role: .cancel) { }
+            Button(.localized("Cancel"), role: .cancel) { }
         } message: {
-            Text("You have unsaved changes. Do you want to save them before closing?")
+            Text(.localized("You have unsaved changes. Do you want to save them before closing?"))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))
@@ -133,7 +133,7 @@ struct HexEditorView: View {
             .cornerRadius(8)
             
             if viewModel.hasSearchResults {
-                Button("Next") {
+                Button(.localized("Next")) {
                     viewModel.nextSearchMatch()
                 }
                 .font(.caption)
@@ -207,7 +207,7 @@ struct HexEditorView: View {
     
     private var stringView: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("String representation:")
+            Text(.localized("String representation:"))
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 16)

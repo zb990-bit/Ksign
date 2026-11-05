@@ -92,7 +92,7 @@ enum SourceUnlockPresenter {
 			presentAgain(
 				source: source,
 				app: app,
-				message: .localized("Please enter an unlock code"),
+				message: .localized("Please enter an unlock code."),
 				onUnlocked: onUnlocked
 			)
 			return

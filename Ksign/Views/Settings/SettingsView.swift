@@ -136,8 +136,10 @@ struct SettingsView: View {
                         Label(.localized("Reset"), systemImage: "trash")
                     }
                 } footer: {
-                    Text("Reset the applications sources, certificates, apps, and general contents.")
+                    Text(.localized("Reset the applications sources, certificates, apps, and general contents."))
                 }
+
+				_appVersionCard()
 
             }
         }
@@ -196,5 +198,44 @@ extension SettingsView {
 		} footer: {
 			Text(.localized("All of Ksign files except certificates are contained in the documents directory, here are some quick links to these."))
 		}
+	}
+
+	/// 设置页最底部：左侧图标+工具名，右侧版本号（一排）
+	@ViewBuilder
+	private func _appVersionCard() -> some View {
+		Section {
+			HStack(spacing: 12) {
+				Image(uiImage: Self._currentAppIcon())
+					.appIconStyle(size: 36)
+
+				Text(Bundle.main.name)
+					.font(.body.weight(.semibold))
+					.foregroundStyle(.primary)
+					.lineLimit(1)
+
+				Spacer(minLength: 8)
+
+				Text(Bundle.main.version)
+					.font(.subheadline.monospacedDigit())
+					.foregroundStyle(.secondary)
+			}
+			.padding(.vertical, 4)
+			.accessibilityElement(children: .combine)
+			.accessibilityLabel("\(Bundle.main.name) \(Bundle.main.version)")
+		}
+	}
+
+	private static func _currentAppIcon() -> UIImage {
+		if let alt = UIApplication.shared.alternateIconName,
+		   let image = UIImage(named: alt) {
+			return image
+		}
+		if let name = Bundle.main.iconFileName,
+		   let image = UIImage(named: name) {
+			return image
+		}
+		return UIImage(named: "AppIcon")
+			?? UIImage(named: "App_Unknown")
+			?? UIImage()
 	}
 }

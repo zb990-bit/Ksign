@@ -16,7 +16,7 @@ struct AppFeaturesView: View {
         NBList(.localized("App Features")) {
             Section {
                 Toggle(isOn: $_optionsManager.options.backgroundAudio) {
-                    Label(.localized("Keep app running in background"), systemImage: "arrow.trianglehead.2.clockwise")
+                    Label(.localized("Keep app running in background"), systemImage: "arrow.triangle.2.circlepath")
                 }
             } footer: {
                 Text(.localized("This will keep the app running even when you close it, helpful with download or installing ipa."))

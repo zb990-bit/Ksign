@@ -24,15 +24,15 @@ struct AppIconView: View {
     private let appIcons: [AppIconOption] = [
         AppIconOption(
             id: "primary",
-            title: "Default",
+            title: .localized("Default"),
             subtitle: "Ksign",
             iconName: "AppIcon",
             alternateIconName: nil
         ),
         
-        AppIconOption(id: "kana_peek", title: "Peek", subtitle: "Kana", iconName: "kana_peek", alternateIconName: "kana_peek"),
-        AppIconOption(id: "kana_love", title: "Love", subtitle: "Kana", iconName: "kana_love", alternateIconName: "kana_love"),
-        AppIconOption(id: "kana_ded", title: "Skull", subtitle: "Kana", iconName: "kana_ded", alternateIconName: "kana_ded"),
+        AppIconOption(id: "kana_peek", title: .localized("Peek"), subtitle: "Kana", iconName: "kana_peek", alternateIconName: "kana_peek"),
+        AppIconOption(id: "kana_love", title: .localized("Love"), subtitle: "Kana", iconName: "kana_love", alternateIconName: "kana_love"),
+        AppIconOption(id: "kana_ded", title: .localized("Skull"), subtitle: "Kana", iconName: "kana_ded", alternateIconName: "kana_ded"),
     ]
     
     // MARK: Body

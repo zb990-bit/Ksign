@@ -29,16 +29,16 @@ struct PlistEditorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))
-        .alert("Edit Value", isPresented: $_showingEditAlert, presenting: _editingItem) { item in
-            TextField("Value", text: $_editValue)
-            Button("Cancel", role: .cancel) {
+        .alert(.localized("Edit Value"), isPresented: $_showingEditAlert, presenting: _editingItem) { item in
+            TextField(.localized("Value"), text: $_editValue)
+            Button(.localized("Cancel"), role: .cancel) {
                 _resetEditState()
             }
-            Button("Done") {
+            Button(.localized("Done")) {
                 _saveEditedValue()
             }
         } message: { item in
-            Text("Edit value for key: \(item.key)")
+            Text(.localized("Edit value for key: %@", arguments: item.key))
         }
     }
     
@@ -47,7 +47,7 @@ struct PlistEditorView: View {
             Button {
                 dismiss()
             } label: {
-                Text("Close")
+                Text(.localized("Close"))
             }
             
             Spacer()
@@ -79,11 +79,11 @@ struct PlistEditorView: View {
                         .font(.system(size: 48))
                         .foregroundColor(.secondary)
                     
-                    Text("Empty Property List")
+                    Text(.localized("Empty Property List"))
                         .font(.title3)
                         .fontWeight(.semibold)
                     
-                    Text("This property list contains no items")
+                    Text(.localized("This property list contains no items"))
                         .font(.body)
                         .foregroundColor(.secondary)
                 }
@@ -98,11 +98,11 @@ struct PlistEditorView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Root Dictionary")
+                    Text(.localized("Root Dictionary"))
                         .font(.headline)
                         .fontWeight(.semibold)
                     
-                    Text("\(viewModel.plistItems.count) item\(viewModel.plistItems.count == 1 ? "" : "s")")
+                    Text(.localized("%lld item(s)", arguments: viewModel.plistItems.count))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

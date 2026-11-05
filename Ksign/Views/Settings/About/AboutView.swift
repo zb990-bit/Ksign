@@ -12,9 +12,9 @@ import NimbleJSON
 // MARK: - View
 struct AboutView: View {
 	@State private var _credits: [CreditsModel] = [
-		.init(name: "C", desc: "Developer", github: "claration"),
-		.init(name: "Asami", desc: "Developer", github: "Nyasami"),
-		.init(name: "Lakhan Lothiyi", desc: "AltStore Repositories", github: "llsc12"),
+		.init(name: "C", desc: .localized("Developer"), github: "claration"),
+		.init(name: "Asami", desc: .localized("Developer"), github: "Nyasami"),
+		.init(name: "Lakhan Lothiyi", desc: .localized("AltStore Repositories"), github: "llsc12"),
 	]
 	// MARK: Body
 	var body: some View {

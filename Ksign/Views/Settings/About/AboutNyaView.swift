@@ -29,7 +29,7 @@ struct AboutNyaView: View {
                         .foregroundStyle(.accent)
                     
                     HStack(spacing: 4) {
-                        Text("Version")
+                        Text(.localized("Version"))
                         Text(Bundle.main.version)
                     }
                     .font(.footnote)
@@ -38,7 +38,7 @@ struct AboutNyaView: View {
                     Button {
                         _showPatchNotes()
                     } label: {
-                        Text("Show patch notes").bg()
+                        Text(.localized("Show patch notes")).bg()
                     }
                     .font(.footnote)
                     .padding(.top, 4)
@@ -49,10 +49,10 @@ struct AboutNyaView: View {
             .listRowBackground(EmptyView())
 			
 			NBSection(.localized("Credits")) {
-				_credit(name: "Nyasami", desc: "Developer", github: "nyasami")
+				_credit(name: "Nyasami", desc: .localized("Developer"), github: "nyasami")
 			}
 			
-			NBSection("Special thanks!") {
+			NBSection(.localized("Special thanks!")) {
 				Group {
 					Text(.localized("This couldn't have been done without the original Feather devs! ❤️"))
 						.foregroundStyle(.secondary)
@@ -61,10 +61,10 @@ struct AboutNyaView: View {
 				.transition(.slide)
 			}
             
-            NBSection("Acknowledgements") {
+            NBSection(.localized("Acknowledgements")) {
                 NavigationLink(destination: AboutView()) {
                     HStack {
-                        Text("About the original Feather")
+                        Text(.localized("About the original Feather"))
                         Spacer()
                     }
                 }
@@ -85,8 +85,8 @@ struct AboutNyaView: View {
 	
 	private func _showPatchNotes() {
 		UIAlertController.showAlertWithOk(
-			title: .localized("From Nyasami, Version \(Bundle.main.version)"),
-			message: .localized("This version introduces:\n\n- Optimization for iOS 26\n- Bulk installation support for multiple apps\n- idevice installation method\n- Custom injection path & support for injecting tweaks into App Extensions\n- Support for .bundle files as tweaks (copied directly into the app bundle)\n- rsd support\n- Fix empty display name handling in Info.plist\n- Fix URL scheme issues for Ksign\n- Fix codesigning errors on specific apps with unusual bundle structures\n- Localization updates for German, Russian, Arabic, and Vietnamese"),
+			title: .localized("From Nyasami, Version %@", arguments: Bundle.main.version),
+			message: .localized("Patch notes body"),
 			isCancel: true,
 			thankYou: true
 		)

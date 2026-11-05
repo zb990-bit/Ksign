@@ -74,7 +74,7 @@ struct DownloaderView: View {
                             Button {
                                 _addDownload()
                             } label: {
-                                Text("Add Download").bg()
+                                Text(.localized("Add Download")).bg()
                             }
                         }
                     }
@@ -113,23 +113,23 @@ private extension DownloaderView {
     @ViewBuilder
     var actionSheetContent: some View {
         if let selectedItem = selectedItem {
-            Button("Share") {
+            Button(.localized("Share")) {
                 shareItem(selectedItem)
             }
             
-            Button("Import to Library") {
+            Button(.localized("Import to Library")) {
                 importIpaToLibrary(selectedItem)
             }
             
-            Button("Export to Files App") {
+            Button(.localized("Export to Files App")) {
                 exportToFiles(selectedItem)
             }
             
-            Button("Delete", role: .destructive) {
+            Button(.localized("Delete"), role: .destructive) {
                 deleteItem(selectedItem)
             }
             
-            Button("Cancel", role: .cancel) {}
+            Button(.localized("Cancel"), role: .cancel) {}
         }
     }
     
