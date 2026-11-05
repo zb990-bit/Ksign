@@ -19,8 +19,6 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     var isRefreshing: Bool = false
     /// 进入页时自动弹出下拉刷新（仅触发一次由上层控制）
     var triggerAutoPull: Bool = false
-    /// 「最后更新」文案；放 tableHeader，兼容旧系统 searchable 布局
-    var lastUpdatedText: String? = nil
     
     func makeUIView(context: Context) -> UITableView {
         let tableView = UITableView(frame: .zero, style: .plain)
@@ -43,11 +41,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         // 新旧系统均可点进详情（旧系统此前 allowsSelection=false 导致点击无反应）
         tableView.allowsSelection = true
         
-        context.coordinator.rebuildTableHeader(
-            on: tableView,
-            lastUpdatedText: lastUpdatedText,
-            sources: sources
-        )
+        context.coordinator.rebuildTableHeader(on: tableView, sources: sources)
         
         tableView.alpha = 0
         
@@ -66,24 +60,18 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         let searchChanged = context.coordinator.searchText != searchText
         let sortOptionChanged = context.coordinator.sortOption != sortOption
         let sortDirectionChanged = context.coordinator.sortAscending != sortAscending
-        let lastUpdatedChanged = context.coordinator.lastUpdatedText != lastUpdatedText
         
         context.coordinator.sources = sources
         context.coordinator.searchText = searchText
         context.coordinator.sortOption = sortOption
         context.coordinator.sortAscending = sortAscending
-        context.coordinator.lastUpdatedText = lastUpdatedText
         
         if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged {
             context.coordinator.invalidateCache()
         }
         
-        if sourcesChanged || lastUpdatedChanged || tableView.tableHeaderView == nil {
-            context.coordinator.rebuildTableHeader(
-                on: tableView,
-                lastUpdatedText: lastUpdatedText,
-                sources: sources
-            )
+        if sourcesChanged || tableView.tableHeaderView == nil {
+            context.coordinator.rebuildTableHeader(on: tableView, sources: sources)
         }
         
         // 进入应用商店：后台刷新即可；避免手动改 contentOffset 导致部分系统卡死错位
@@ -110,8 +98,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             sortOption: sortOption,
             sortAscending: sortAscending,
             onSelect: onSelect,
-            onRefresh: onRefresh,
-            lastUpdatedText: lastUpdatedText
+            onRefresh: onRefresh
         )
     }
 }
@@ -124,7 +111,6 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     var sortAscending: Bool
     let onSelect: (SourceAppsView.SourceAppRoute) -> Void
     var onRefresh: (() async -> Void)?
-    var lastUpdatedText: String?
     var didAutoPull = false
     
     private var _groupedAppsByNameFirstLetter: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
@@ -153,8 +139,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         sortOption: SourceAppsView.SortOption,
         sortAscending: Bool,
         onSelect: @escaping (SourceAppsView.SourceAppRoute) -> Void,
-        onRefresh: (() async -> Void)? = nil,
-        lastUpdatedText: String? = nil
+        onRefresh: (() async -> Void)? = nil
     ) {
         self.sources = sources
         self.searchText = searchText
@@ -162,7 +147,6 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         self.sortAscending = sortAscending
         self.onSelect = onSelect
         self.onRefresh = onRefresh
-        self.lastUpdatedText = lastUpdatedText
         super.init()
         
         if sortOption != .default {
@@ -170,10 +154,9 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         }
     }
     
-    /// 「最后更新」+ 可选 News，作为 tableHeader，始终在 searchable 下方，避免旧系统 safeAreaInset 错位。
+    /// 可选 News 作为 tableHeader（「最后更新」已移到导航栏标题旁）
     func rebuildTableHeader(
         on tableView: UITableView,
-        lastUpdatedText: String?,
         sources: [ASRepository]
     ) {
         let news: [ASRepository.News]? = {
@@ -185,32 +168,16 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
             return items
         }()
         
-        guard lastUpdatedText != nil || news != nil else {
+        guard let news else {
             tableView.tableHeaderView = nil
             _headerHost = nil
             return
         }
         
         let root = AnyView(
-            VStack(alignment: .leading, spacing: 0) {
-                if let lastUpdatedText {
-                    HStack(spacing: 8) {
-                        Text(lastUpdatedText)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemBackground))
-                }
-                if let news {
-                    SourceNewsView(news: news)
-                        .frame(height: 161)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            SourceNewsView(news: news)
+                .frame(height: 161)
+                .frame(maxWidth: .infinity, alignment: .leading)
         )
         
         let host: UIHostingController<AnyView>
@@ -230,7 +197,6 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         host.view.frame = CGRect(x: 0, y: 0, width: width, height: max(height, 1))
         tableView.tableHeaderView = host.view
         
-        // 宽度尚未布局完成时再量一次，避免旧系统 header 高度为 0 / 错位
         DispatchQueue.main.async { [weak tableView, weak host] in
             guard let tableView, let host, tableView.tableHeaderView === host.view else { return }
             let w = max(tableView.bounds.width, 1)
@@ -305,8 +271,10 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
                 return sortAscending ? (d1 < d2) : (d1 > d2)
             }
             
+            // 本地化日期（中文为「2026年11月3日」），避免旧系统英文模板「十一月 3, 2026」不协调
             let formatter = DateFormatter()
-            formatter.dateFormat = "MMMM d, yyyy"
+            formatter.locale = .current
+            formatter.setLocalizedDateFormatFromTemplate("yMMMMd")
             
             let grouped = Dictionary(grouping: sorted) {
                 $0.app.currentDate?.date.stripTime() ?? .distantPast
@@ -404,16 +372,35 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         case .name, .date: title = _sortedSectionTitles[section]
         }
         
-        headerView?.contentConfiguration = UIHostingConfiguration {
-            HStack {
-                Text(verbatim: title)
-                Spacer()
-            }
-            .font(.headline)
-            .padding(.vertical, 2)
+        // 旧系统 UIHostingConfiguration 分区头易显得突兀/错位，改用系统 List 样式
+        var config = UIListContentConfiguration.plainHeader()
+        config.text = title
+        config.textProperties.font = .systemFont(ofSize: 13, weight: .semibold)
+        config.textProperties.color = .secondaryLabel
+        config.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16)
+        headerView?.contentConfiguration = config
+        
+        if #available(iOS 15.0, *) {
+            var bg = UIBackgroundConfiguration.listPlainHeaderFooter()
+            bg.backgroundColor = .systemBackground
+            headerView?.backgroundConfiguration = bg
+        } else {
+            headerView?.backgroundView = {
+                let v = UIView()
+                v.backgroundColor = .systemBackground
+                return v
+            }()
         }
         
         return headerView
+    }
+    
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        UITableView.automaticDimension
+    }
+    
+    func tableView(_ tableView: UITableView, estimatedHeightForHeaderInSection section: Int) -> CGFloat {
+        28
     }
     
     func sectionIndexTitles(for tableView: UITableView) -> [String]? {

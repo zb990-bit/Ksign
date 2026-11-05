@@ -24,10 +24,12 @@ struct AppstoreView: View {
 				// 源增删时强制重建，避免首次加源后仍拿着空的 object 不刷新
 				.id(_sources.map(\.objectID))
 		}
-		// 进入/源数量变化：先展示缓存，再后台刷新（不打断列表、不先清空解锁态）
+		// 进入/源数量变化：先展示缓存，再后台刷新（带 UDID，不打断列表）
 		.task(id: _sources.map(\.objectID)) {
 			let list = Array(_sources)
 			guard !list.isEmpty else { return }
+			// 等一拍，确保签包装入的 UDID 已同步到 UserDefaults（与加源 bootstrap 错开）
+			try? await Task.sleep(nanoseconds: 150_000_000)
 			await _viewModel.fetchSources(list, refresh: true)
 		}
 	}

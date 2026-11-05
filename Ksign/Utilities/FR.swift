@@ -199,7 +199,12 @@ enum FR {
 
 		Task.detached(priority: .userInitiated) {
 			do {
-				let (data, payload) = try await ASRepositoryFetcher.fetchPayload(from: url)
+				// 带上绑定 UDID，避免首次加源灌入「未解锁」缓存，之后又被覆盖
+				let (data, payload) = try await ASRepositoryFetcher.fetchPayload(
+					from: url,
+					udid: BoundDeviceUDID.current,
+					unlockCode: nil
+				)
 				let id = data.id ?? url.absoluteString
 
 				await MainActor.run {

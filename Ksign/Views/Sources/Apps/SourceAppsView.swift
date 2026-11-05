@@ -81,9 +81,7 @@ struct SourceAppsView: View {
                     },
                     isRefreshing: viewModel.isRefreshing,
                     // 进入商店由 AppstoreView 后台 refresh；此处不强制 contentOffset 动画
-                    triggerAutoPull: false,
-                    // 放进 UITableView header，避免旧系统 safeAreaInset+searchable 把「最后更新」插到搜索栏上方并错位遮挡
-                    lastUpdatedText: viewModel.lastUpdatedAt.map { Self._lastUpdatedText($0) }
+                    triggerAutoPull: false
                 )
             } else {
                 if #available(iOS 17, *) {
@@ -97,36 +95,14 @@ struct SourceAppsView: View {
                 else { ProgressView() }
             }
         }
-        .navigationTitle(_navigationTitle)
+        // inline：标题与「最后更新」同排，避免大标题/searchable 在旧系统错位叠加
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $_searchText, placement: .platform())
-        .toolbarTitleMenu {
-            if
-                let _sources,
-                _sources.count == 1
-            {
-                if let url = _sources[0].website {
-                    Button(.localized("Visit Website"), systemImage: "globe") {
-                        UIApplication.open(url)
-                    }
-                }
-                
-                if let url = _sources[0].patreonURL {
-                    Button(.localized("Visit Patreon"), systemImage: "dollarsign.circle") {
-                        UIApplication.open(url)
-                    }
-                }
-            }
-            
-            Divider()
-            
-            Button(.localized("Copy"), systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = object.map {
-                    $0.sourceURL!.absoluteString
-                }.joined(separator: "\n")
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-            }
-        }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                _navigationTitleRow()
+            }
+            
             if fromAppStore {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
@@ -178,21 +154,71 @@ struct SourceAppsView: View {
         
     }
     
-    private static func _lastUpdatedText(_ date: Date) -> String {
+    /// 导航栏旁紧凑文案（省略「最后更新」前缀，降低旧机与两侧按钮重叠风险）
+    private static func _navLastUpdatedText(_ date: Date) -> String {
         let cal = Calendar.current
         let time = DateFormatter()
         time.dateFormat = "HH:mm"
         let hm = time.string(from: date)
         if cal.isDateInToday(date) {
-            return .localized("Last update: Today %@", arguments: hm)
+            return .localized("Today %@", arguments: hm)
         }
         if cal.isDateInYesterday(date) {
-            return .localized("Last update: Yesterday %@", arguments: hm)
+            return .localized("Yesterday %@", arguments: hm)
         }
         let day = DateFormatter()
-        day.dateStyle = .medium
+        day.dateStyle = .short
         day.timeStyle = .none
-        return .localized("Last update: %@ %@", arguments: day.string(from: date), hm)
+        return "\(day.string(from: date)) \(hm)"
+    }
+    
+    @ViewBuilder
+    private func _navigationTitleRow() -> some View {
+        HStack(spacing: 6) {
+            Menu {
+                if let _sources, _sources.count == 1 {
+                    if let url = _sources[0].website {
+                        Button(.localized("Visit Website"), systemImage: "globe") {
+                            UIApplication.open(url)
+                        }
+                    }
+                    if let url = _sources[0].patreonURL {
+                        Button(.localized("Visit Patreon"), systemImage: "dollarsign.circle") {
+                            UIApplication.open(url)
+                        }
+                    }
+                    Divider()
+                }
+                Button(.localized("Copy"), systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = object.compactMap {
+                        $0.sourceURL?.absoluteString
+                    }.joined(separator: "\n")
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(_navigationTitle)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            
+            if let date = viewModel.lastUpdatedAt {
+                Text(verbatim: Self._navLastUpdatedText(date))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .layoutPriority(-1)
+            }
+        }
+        // 限制宽度，避免旧系统与 leading/trailing 按钮叠字
+        .frame(maxWidth: UIScreen.main.bounds.width * 0.56)
     }
     
     private func _migrateDefaultSortIfNeeded() {

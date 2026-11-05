@@ -61,6 +61,13 @@ final class SourcesViewModel: ObservableObject {
 		let key = Self.cacheKey(for: url)
 		// Assign a new dictionary so @Published always notifies (in-place subscript may not).
 		var next = sources
+		// 勿用「无下载链」结果覆盖内存中已解锁数据（无 UDID 的加源请求会抢跑）
+		if let existing = next[key],
+		   Self._hasDownloadableApps(existing),
+		   !Self._hasDownloadableApps(repo) {
+			contentRevision &+= 1
+			return
+		}
 		next[key] = repo
 		sources = next
 		contentRevision &+= 1
@@ -79,7 +86,15 @@ final class SourcesViewModel: ObservableObject {
 			guard isFinished else { return }
 			if !sourcesArray.isEmpty,
 			   sourcesArray.allSatisfy({ repository(for: $0) != nil }) {
-				return
+				// 已有缓存但仍缺下载链、且设备已绑定 UDID：继续拉网，避免首次打开一直显示「解锁」
+				let needsUDIDPass = BoundDeviceUDID.current != nil
+					&& sourcesArray.contains { src in
+						guard let repo = repository(for: src), !repo.apps.isEmpty else { return false }
+						return !Self._hasDownloadableApps(repo)
+					}
+				if !needsUDIDPass {
+					return
+				}
 			}
 		}
 
