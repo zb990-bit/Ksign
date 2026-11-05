@@ -47,7 +47,8 @@ extension ServerInstaller {
 	}
 	
 	// MARK: Files/IP
-	static let sni: String = {
+	/// Computed each install so Semi-Local / localhost toggles apply without restarting the app.
+	static var sni: String {
 		let localhost = "127.0.0.1"
 		
 		if getServerMethod() == 1 {
@@ -57,7 +58,7 @@ extension ServerInstaller {
 		} else {
 			return readCommonName() ?? localhost
 		}
-	}()
+	}
 	
 	static func tls() -> TLSConfiguration? {
 		guard

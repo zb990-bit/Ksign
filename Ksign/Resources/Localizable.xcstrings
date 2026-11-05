@@ -15264,6 +15264,57 @@
           }
         }
       }
+    },
+    "Changes apply to the next install. No app restart required.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes apply to the next install. No app restart required."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改将在下次安装时生效，无需重启应用。"
+          }
+        }
+      }
+    },
+    "Unable to Download": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to Download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法下载"
+          }
+        }
+      }
+    },
+    "This app has no download URL in the source.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app has no download URL in the source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该应用在软件源中没有下载地址（可能未解锁或未绑定 UDID）。"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

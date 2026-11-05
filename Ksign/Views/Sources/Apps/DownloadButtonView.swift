@@ -9,6 +9,7 @@ import SwiftUI
 import Combine
 import AltSourceKit
 import NimbleViews
+import UIKit
 
 struct DownloadButtonView: View {
 	let app: ASRepository.App
@@ -16,6 +17,7 @@ struct DownloadButtonView: View {
 
 	@State private var downloadProgress: Double = 0
 	@State private var cancellable: AnyCancellable?
+	@State private var _showNoURLAlert = false
 
 	var body: some View {
 		ZStack {
@@ -32,6 +34,7 @@ struct DownloadButtonView: View {
 						.foregroundStyle(.tint)
 						.font(.footnote).bold()
 				}
+				.contentShape(Rectangle())
 				.onTapGesture {
 					if downloadProgress <= 0.75 {
 						downloadManager.cancelDownload(currentDownload)
@@ -39,22 +42,18 @@ struct DownloadButtonView: View {
 				}
 				.compatTransition()
 			} else {
-				Button {
-					if let url = app.currentDownloadUrl {
-						_ = downloadManager.startDownload(from: url, id: app.currentUniqueId)
-					}
-				} label: {
-					Text(.localized("Get"))
-						.lineLimit(0)
-						.font(.headline.bold())
-						.foregroundStyle(Color.accentColor)
-						.padding(.horizontal, 24)
-						.padding(.vertical, 6)
-						.background(Color(uiColor: .quaternarySystemFill))
-						.clipShape(Capsule())
-				}
-				.buttonStyle(.borderless)
-				.compatTransition()
+				Text(.localized("Get"))
+					.lineLimit(0)
+					.font(.headline.bold())
+					.foregroundStyle(Color.accentColor)
+					.padding(.horizontal, 24)
+					.padding(.vertical, 6)
+					.background(Color(uiColor: .quaternarySystemFill))
+					.clipShape(Capsule())
+					.contentShape(Capsule())
+					// UIHostingConfiguration 内用 Button 易被 cell 手势吞掉；改用 tap
+					.onTapGesture(perform: _startDownload)
+					.compatTransition()
 			}
 		}
 		.onAppear(perform: setupObserver)
@@ -63,6 +62,21 @@ struct DownloadButtonView: View {
 			setupObserver()
 		}
 		.animation(.easeInOut(duration: 0.3), value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
+		.alert(.localized("Unable to Download"), isPresented: $_showNoURLAlert) {
+			Button(.localized("OK"), role: .cancel) {}
+		} message: {
+			Text(.localized("This app has no download URL in the source."))
+		}
+	}
+
+	private func _startDownload() {
+		guard let url = app.currentDownloadUrl else {
+			UINotificationFeedbackGenerator().notificationOccurred(.error)
+			_showNoURLAlert = true
+			return
+		}
+		UIImpactFeedbackGenerator(style: .light).impactOccurred()
+		_ = downloadManager.startDownload(from: url, id: app.currentUniqueId)
 	}
 
 	private func setupObserver() {

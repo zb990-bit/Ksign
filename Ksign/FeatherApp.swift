@@ -87,6 +87,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         
         _clean()
         
+        _applyInstallDefaultsIfNeeded()
         _copyServerCertificates()
         _addDefaultCertificates()
         _syncBoundUDIDFromInfoPlist()
@@ -96,6 +97,19 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _downloadSSLCertificates()
 #endif
         return true
+    }
+
+    /// 默认安装：半本地 + 仅 localhost（一次性迁移，之后用户可自行改）
+    private func _applyInstallDefaultsIfNeeded() {
+        let migrationKey = "install.defaults.semilocal_localhost_20261105"
+        UserDefaults.standard.register(defaults: [
+            "Feather.serverMethod": 1,
+            "Feather.ipFix": true,
+        ])
+        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+        UserDefaults.standard.set(1, forKey: "Feather.serverMethod")
+        UserDefaults.standard.set(true, forKey: "Feather.ipFix")
+        UserDefaults.standard.set(true, forKey: migrationKey)
     }
 
     /// 把签包装入的绑定 UDID 同步到 UserDefaults，供设置页展示

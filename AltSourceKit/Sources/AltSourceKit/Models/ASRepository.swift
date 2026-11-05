@@ -50,10 +50,18 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
             forKey: .description
         )
         self.website = try container.decodeIfPresent(URL.self, forKey: .website)
-        self.iconURL = try container.decodeIfPresent(
-            URL.self,
-            forKey: .iconURL
-        )
+        // icon / iconURL（部分中文源用 icon）
+        if let raw = try? container.decodeIfPresent(String.self, forKey: .iconURL),
+           let url = ASFlexibleURL.parse(raw) {
+            self.iconURL = url
+        } else if let url = try? container.decodeIfPresent(URL.self, forKey: .iconURL) {
+            self.iconURL = url
+        } else if let raw = try? container.decodeIfPresent(String.self, forKey: .icon),
+                  let url = ASFlexibleURL.parse(raw) {
+            self.iconURL = url
+        } else {
+            self.iconURL = nil
+        }
         self.headerURL = try container.decodeIfPresent(
             URL.self,
             forKey: .headerURL
@@ -108,6 +116,7 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
              patreonURL,
              userInfo,
              iconURL,
+             icon,
              headerURL,
              tintColor,
              apps,
@@ -117,6 +126,24 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
     
     public var currentIconURL: URL? {
         iconURL ?? apps.first?.iconURL
+    }
+
+    /// Resolve relative icon/download URLs against the repository JSON URL.
+    public mutating func resolveRelativeURLs(against repositoryURL: URL) {
+        iconURL = ASFlexibleURL.absolute(iconURL, relativeTo: repositoryURL)
+        headerURL = ASFlexibleURL.absolute(headerURL, relativeTo: repositoryURL)
+        website = ASFlexibleURL.absolute(website, relativeTo: repositoryURL)
+        apps = apps.map { app in
+            var copy = app
+            copy.resolveRelativeURLs(against: repositoryURL)
+            return copy
+        }
+        news = news?.map { item in
+            var copy = item
+            copy.imageURL = ASFlexibleURL.absolute(copy.imageURL, relativeTo: repositoryURL)
+            copy.url = ASFlexibleURL.absolute(copy.url, relativeTo: repositoryURL)
+            return copy
+        }
     }
 
     //    func encode(to encoder: any Encoder) throws {
@@ -183,6 +210,16 @@ extension ASRepository {
         
         public var marketplaceID: String?
 
+        /// Chinese sources: "1" = locked (empty downloadURL until unlocked with UDID/code)
+        public var lock: String?
+        /// Some sources use this instead of a direct IPA link (e.g. "index" = server-side resolve)
+        public var isLanZouCloud: String?
+
+        public var isLocked: Bool {
+            let v = (lock ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return v == "1" || v == "true" || v == "yes"
+        }
+
         public struct Screenshots: Decodable, Hashable, Sendable {
             public var iPhone: [URL]?
             public var iPad: [URL]?
@@ -244,9 +281,8 @@ extension ASRepository {
             )
 
             // Encrypted Chinese sources often use "" for missing URLs / colors.
-            if let raw = try? container.decodeIfPresent(String.self, forKey: .downloadURL),
-               !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                self.downloadURL = URL(string: raw)
+            if let raw = try? container.decodeIfPresent(String.self, forKey: .downloadURL) {
+                self.downloadURL = ASFlexibleURL.parse(raw)
             } else {
                 self.downloadURL = try? container.decodeIfPresent(URL.self, forKey: .downloadURL)
             }
@@ -257,11 +293,14 @@ extension ASRepository {
                     forKey: .localizedDescription
                 )
 
-            if let raw = try? container.decodeIfPresent(String.self, forKey: .iconURL),
-               !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                self.iconURL = URL(string: raw)
+            if let raw = try? container.decodeIfPresent(String.self, forKey: .iconURL) {
+                self.iconURL = ASFlexibleURL.parse(raw)
+            } else if let url = try? container.decodeIfPresent(URL.self, forKey: .iconURL) {
+                self.iconURL = url
+            } else if let raw = try? container.decodeIfPresent(String.self, forKey: .icon) {
+                self.iconURL = ASFlexibleURL.parse(raw)
             } else {
-                self.iconURL = try? container.decode(URL.self, forKey: .iconURL)
+                self.iconURL = nil
             }
 
             if let raw = try? container.decodeIfPresent(String.self, forKey: .tintColor),
@@ -310,6 +349,17 @@ extension ASRepository {
                     code: 112789, userInfo: [NSLocalizedDescriptionKey: "AltStore PAL repositories aren't supported: \(id ?? "")"]
                 )
             }
+
+            if let lockStr = try? container.decodeIfPresent(String.self, forKey: .lock) {
+                self.lock = lockStr
+            } else if let lockInt = try? container.decodeIfPresent(Int.self, forKey: .lock) {
+                self.lock = String(lockInt)
+            } else if let lockBool = try? container.decodeIfPresent(Bool.self, forKey: .lock) {
+                self.lock = lockBool ? "1" : "0"
+            } else {
+                self.lock = nil
+            }
+            self.isLanZouCloud = try? container.decodeIfPresent(String.self, forKey: .isLanZouCloud)
         }
 
         //        func encode(to encoder: any Encoder) throws {
@@ -356,10 +406,23 @@ extension ASRepository {
             case name, subtitle, description
             case developer = "developerName"
             case versions, version, versionDate, versionDescription, downloadURL,
-                localizedDescription, iconURL, tintColor, size, category, beta
+                localizedDescription, iconURL, icon, tintColor, size, category, beta
             case permissions, appPermissions
             case screenshots, screenshotURLs
             case marketplaceID
+            case lock, isLanZouCloud
+        }
+
+        public mutating func resolveRelativeURLs(against repositoryURL: URL) {
+            iconURL = ASFlexibleURL.absolute(iconURL, relativeTo: repositoryURL)
+            downloadURL = ASFlexibleURL.absolute(downloadURL, relativeTo: repositoryURL)
+            if var vers = versions {
+                for i in vers.indices {
+                    vers[i].downloadURL = ASFlexibleURL.absolute(vers[i].downloadURL, relativeTo: repositoryURL)
+                }
+                versions = vers
+            }
+            screenshotURLs = screenshotURLs?.compactMap { ASFlexibleURL.absolute($0, relativeTo: repositoryURL) }
         }
         
         public var currentAppVersion: Version? {
@@ -383,7 +446,11 @@ extension ASRepository {
         }
         
         public var currentDownloadUrl: URL? {
-            currentAppVersion?.downloadURL ?? downloadURL
+            // Prefer first version that actually has a download link
+            if let fromVersions = versions?.lazy.compactMap({ $0.downloadURL }).first {
+                return fromVersions
+            }
+            return downloadURL
         }
         
         public var currentDate: DateParsed? {
@@ -425,10 +492,14 @@ extension ASRepository {
                         String.self,
                         forKey: .localizedDescription
                     )
-                self.downloadURL = try container.decodeIfPresent(
-                    URL.self,
-                    forKey: .downloadURL
-                )
+                if let raw = try? container.decodeIfPresent(String.self, forKey: .downloadURL) {
+                    self.downloadURL = ASFlexibleURL.parse(raw)
+                } else {
+                    self.downloadURL = try? container.decodeIfPresent(
+                        URL.self,
+                        forKey: .downloadURL
+                    )
+                }
                 self.size =
                     (try? container.decodeIfPresent(UInt.self, forKey: .size))
                     ?? (try? container.decodeIfPresent(String.self, forKey: .size))

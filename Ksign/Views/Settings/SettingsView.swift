@@ -113,7 +113,7 @@ struct SettingsView: View {
 				
 				NBSection(.localized("Features")) {
                     NavigationLink(destination: LogsView(manager: LogsManager.shared)) {
-                        Label(.localized("Logs"), systemImage: "apple.terminal")
+                        Label(.localized("Logs"), systemImage: "doc.text")
                     }
 					NavigationLink(destination: AppFeaturesView()) {
                         Label(.localized("App Features"), systemImage: "sparkles")

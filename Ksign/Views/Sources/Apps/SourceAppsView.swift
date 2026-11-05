@@ -146,13 +146,15 @@ struct SourceAppsView: View {
             }
         }
         .onAppear {
-            if !hasLoadedOnce, viewModel.isFinished {
-                _load()
-                hasLoadedOnce = true
-            }
+            _load()
+            hasLoadedOnce = true
             _sortOption = SortOption(rawValue: _sortOptionRawValue) ?? .default
         }
         .onChange(of: viewModel.isFinished) { _ in
+            _load()
+        }
+        .onChange(of: viewModel.sources.count) { _ in
+            // 磁盘缓存先灌入 / 网络刷新到达时立即刷新列表，避免一直转圈
             _load()
         }
         .onChange(of: _sortOption) { newValue in

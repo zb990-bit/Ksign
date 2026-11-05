@@ -10,8 +10,9 @@ import NimbleJSON
 import NimbleViews
 
 struct ServerView: View {
-	@AppStorage("Feather.ipFix") private var _ipFix: Bool = false
-	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
+	// 默认：半本地 + 仅 localhost（首次无键时 AppStorage 默认值生效；已有用户见 FeatherApp 迁移）
+	@AppStorage("Feather.ipFix") private var _ipFix: Bool = true
+	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 1
 	
 	private let _serverMethods: [String] = [
 		.localized("Fully Local"), 
@@ -29,8 +30,10 @@ struct ServerView: View {
 						Text(_serverMethods[index]).tag(index)
 					}
 				}
-				Toggle(.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
+				Toggle(.localized("Only use localhost address"), systemImage: "network", isOn: $_ipFix)
 					.disabled(_serverMethod != 1)
+			} footer: {
+				Text(.localized("Changes apply to the next install. No app restart required."))
 			}
 			
 			Section {
@@ -48,11 +51,6 @@ struct ServerView: View {
 				}
 			}
 		}
-		.onChange(of: _serverMethod) { _ in
-			UIAlertController.showAlertWithRestart(
-				title: .localized("Restart Required"),
-				message: .localized("These changes require a restart of the app")
-			)
-		}
+		// 安装类型切换即时生效：下次安装会按新配置起服务，无需重启 App
 	}
 }

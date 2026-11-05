@@ -22,6 +22,9 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         tableView.dataSource = context.coordinator
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "AppCell")
         tableView.register(UITableViewHeaderFooterView.self, forHeaderFooterViewReuseIdentifier: "SectionHeader")
+        // 让 cell 内「获取」按钮更容易收到点击
+        tableView.delaysContentTouches = false
+        tableView.canCancelContentTouches = true
         
         if #available(iOS 17, *) {
             tableView.allowsSelection = true
