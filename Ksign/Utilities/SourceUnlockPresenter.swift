@@ -87,27 +87,64 @@ enum SourceUnlockPresenter {
 			return
 		}
 
-		let storeURL = source.sourceURL ?? source.unlockURL
-		SourceUnlockStore.setCode(code, for: storeURL)
-		for alt in SourcesViewModel.shared.sources.keys {
-			SourceUnlockStore.setCode(code, for: alt.sourceURL)
+		guard let endpoint = source.unlockURL ?? source.sourceURL else {
+			UINotificationFeedbackGenerator().notificationOccurred(.error)
+			presentAgain(
+				source: source,
+				app: app,
+				message: .localized("Unlock failed. Check the code or buy a new one."),
+				onUnlocked: onUnlocked
+			)
+			return
 		}
 
-		await SourcesViewModel.shared.fetchSources(
-			Array(SourcesViewModel.shared.sources.keys),
-			refresh: true
-		)
+		// 仅用于输入框回填，不要拿去拼每次拉列表（code= 会破坏应用 JSON）
+		SourceUnlockStore.setCode(code, for: source.sourceURL ?? source.unlockURL)
 
-		let unlocked = SourcesViewModel.shared.sources.values.contains { repo in
-			repo.apps.contains { candidate in
-				candidate.name == app.name && candidate.currentDownloadUrl != nil
+		do {
+			let result = try await ASRepositoryFetcher.submitUnlockCode(
+				to: endpoint,
+				udid: BoundDeviceUDID.current,
+				code: code
+			)
+
+			// 无论成功还是「已使用」，都用 UDID 再拉一次列表
+			await SourcesViewModel.shared.fetchSources(
+				Array(SourcesViewModel.shared.sources.keys),
+				refresh: true
+			)
+
+			let hasDownload = SourcesViewModel.shared.sources.values.contains { repo in
+				repo.apps.contains { $0.name == app.name && $0.currentDownloadUrl != nil }
+					|| repo.apps.contains { $0.currentDownloadUrl != nil }
 			}
-		}
 
-		if unlocked {
-			UINotificationFeedbackGenerator().notificationOccurred(.success)
-			onUnlocked?()
-		} else {
+			if result.ok || hasDownload {
+				UINotificationFeedbackGenerator().notificationOccurred(.success)
+				onUnlocked?()
+				if !hasDownload {
+					// 卡密接口成功但列表仍无地址：提示用户下拉刷新
+					let tip = UIAlertController(
+						title: .localized("Unlock Source"),
+						message: result.message,
+						preferredStyle: .alert
+					)
+					tip.addAction(UIAlertAction(title: .localized("Close"), style: .cancel))
+					topViewController()?.present(tip, animated: true)
+				}
+				return
+			}
+
+			UINotificationFeedbackGenerator().notificationOccurred(.error)
+			presentAgain(
+				source: source,
+				app: app,
+				message: result.message.isEmpty
+					? .localized("Unlock failed. Check the code or buy a new one.")
+					: result.message,
+				onUnlocked: onUnlocked
+			)
+		} catch {
 			UINotificationFeedbackGenerator().notificationOccurred(.error)
 			presentAgain(
 				source: source,

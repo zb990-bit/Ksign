@@ -101,12 +101,11 @@ final class SourcesViewModel: ObservableObject {
 							return (source, nil, nil)
 						}
 						do {
-							// UDID + 本地保存的解锁码：中文源靠它们下发 downloadURL
-							let unlockCode = SourceUnlockStore.code(for: url)
+							// 只带 UDID 拉列表。code= 会走服务端「提交卡密」分支，返回的不是应用 JSON。
 							let (repo, payload) = try await ASRepositoryFetcher.fetchPayload(
 								from: url,
 								udid: boundUDID,
-								unlockCode: unlockCode
+								unlockCode: nil
 							)
 							return (source, repo, payload)
 						} catch {
