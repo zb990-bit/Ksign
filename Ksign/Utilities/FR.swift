@@ -192,6 +192,7 @@ enum FR {
 	
 	static func handleSource(
 		_ urlString: String,
+		silent: Bool = false,
 		competion: @escaping () -> Void
 	) {
 		guard let url = URL(string: urlString) else { return }
@@ -215,13 +216,17 @@ enum FR {
 							competion()
 						}
 					} else {
-						UIAlertController.showAlertWithOk(title: "Error", message: "Repository already added.")
+						if !silent {
+							UIAlertController.showAlertWithOk(title: "Error", message: "Repository already added.")
+						}
 						competion()
 					}
 				}
 			} catch {
 				await MainActor.run {
-					UIAlertController.showAlertWithOk(title: "Error", message: error.localizedDescription)
+					if !silent {
+						UIAlertController.showAlertWithOk(title: "Error", message: error.localizedDescription)
+					}
 					competion()
 				}
 			}

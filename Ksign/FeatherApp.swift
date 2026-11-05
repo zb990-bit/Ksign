@@ -114,10 +114,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         
         _clean()
         
-        _applyInstallDefaultsIfNeeded()
+		_applyInstallDefaultsIfNeeded()
         _copyServerCertificates()
         _addDefaultCertificates()
         _syncBoundUDIDFromInfoPlist()
+		// 从 i.kyzsalist.cn 拉取后台默认软件源并自动添加
+		DefaultSourceBootstrap.runIfNeeded()
 
 #if SERVER
         // fallback just in case xd

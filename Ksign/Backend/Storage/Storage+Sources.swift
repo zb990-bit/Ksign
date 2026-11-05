@@ -97,6 +97,8 @@ extension Storage {
 	}
 
 	func deleteSource(for source: AltSource) {
+		// 用户手动删源：记住地址，避免启动时默认源逻辑再次自动加回
+		DefaultSourceBootstrap.markUserRemoved(sourceURL: source.sourceURL)
 		context.delete(source)
 		saveContext()
 	}
