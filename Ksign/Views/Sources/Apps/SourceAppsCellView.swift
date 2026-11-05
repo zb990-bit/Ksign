@@ -20,13 +20,14 @@ struct SourceAppsCellView: View {
     
     var body: some View {
         VStack {
-            HStack(spacing: 2) {
+            HStack(alignment: .center, spacing: 10) {
                 FRIconCellView(
                     title: app.currentName,
                     subtitle: Self.appDescription(app: app),
                     // 应用图标缺失时回退到软件源配置的图标
                     iconUrl: app.iconURL ?? source.iconURL ?? source.currentIconURL
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .bottomLeading) {
                     if app.iconURL != nil, let iconURL = source.iconURL ?? source.currentIconURL {
                         LazyImage(url: iconURL) { state in
@@ -38,6 +39,7 @@ struct SourceAppsCellView: View {
                         }
                     }
                 }
+                // 固定尾部宽度，保证「获取 / 进度圈 / 完成」左右居中对齐
                 DownloadButtonView(app: app)
             }
             
