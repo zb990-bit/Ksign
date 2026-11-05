@@ -24,12 +24,15 @@ struct SourceAppsCellView: View {
                 FRIconCellView(
                     title: app.currentName,
                     subtitle: Self.appDescription(app: app),
-                    // 应用图标缺失时回退到软件源配置的图标
-                    iconUrl: app.iconURL ?? source.iconURL ?? source.currentIconURL
+                    // 应用图标 → 软件源图标；http 统一升 https，避免 ATS 空白
+                    iconUrl: ASFlexibleURL.preferHTTPS(
+                        app.iconURL ?? source.iconURL ?? source.currentIconURL
+                    )
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .bottomLeading) {
-                    if app.iconURL != nil, let iconURL = source.iconURL ?? source.currentIconURL {
+                    if app.iconURL != nil,
+                       let iconURL = ASFlexibleURL.preferHTTPS(source.iconURL ?? source.currentIconURL) {
                         LazyImage(url: iconURL) { state in
                             if let image = state.image {
                                 image

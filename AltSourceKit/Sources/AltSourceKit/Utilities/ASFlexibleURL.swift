@@ -30,18 +30,33 @@ public enum ASFlexibleURL {
 	/// Make absolute against the repository JSON location when the URL has no scheme/host.
 	public static func absolute(_ url: URL?, relativeTo base: URL) -> URL? {
 		guard let url else { return nil }
+		let resolved: URL
 		if let scheme = url.scheme?.lowercased(),
 		   scheme == "http" || scheme == "https" || scheme == "ftp" {
-			return url
+			resolved = url
+		} else {
+			let baseDir = base.deletingLastPathComponent()
+			resolved = URL(string: url.relativeString, relativeTo: baseDir)?.absoluteURL
+				?? URL(string: url.absoluteString, relativeTo: baseDir)?.absoluteURL
+				?? url
 		}
-		let baseDir = base.deletingLastPathComponent()
-		if let resolved = URL(string: url.relativeString, relativeTo: baseDir)?.absoluteURL {
-			return resolved
-		}
-		return URL(string: url.absoluteString, relativeTo: baseDir)?.absoluteURL ?? url
+		return preferHTTPS(resolved)
 	}
 
 	public static func absoluteString(_ raw: String?, relativeTo base: URL) -> URL? {
 		absolute(parse(raw), relativeTo: base)
 	}
+
+	/// Chinese sources often ship `http://` icon CDN links; iOS ATS blocks them → blank icons.
+	/// Prefer https when the URL is cleartext http.
+	public static func preferHTTPS(_ url: URL?) -> URL? {
+		guard let url else { return nil }
+		guard (url.scheme?.lowercased() == "http"),
+			  var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+			return url
+		}
+		comps.scheme = "https"
+		return comps.url ?? url
+	}
+
 }

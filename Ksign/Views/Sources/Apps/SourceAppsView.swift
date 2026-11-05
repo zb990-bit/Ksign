@@ -29,10 +29,12 @@ extension SourceAppsView {
 
 // MARK: - View
 struct SourceAppsView: View {
-    @AppStorage("Feather.sortOptionRawValue") private var _sortOptionRawValue: String = SortOption.default.rawValue
+    // 默认按更新日期排序（新→旧）
+    @AppStorage("Feather.sortOptionRawValue") private var _sortOptionRawValue: String = SortOption.date.rawValue
     @AppStorage("Feather.sortAscending") private var _sortAscending: Bool = true
+    @AppStorage("Feather.sortMigratedToDate") private var _sortMigratedToDate: Bool = false
     
-    @State private var _sortOption: SortOption = .default
+    @State private var _sortOption: SortOption = .date
     @State private var _selectedRoute: SourceAppRoute?
     
     @State var isLoading = true
@@ -62,29 +64,37 @@ struct SourceAppsView: View {
     
     // MARK: Body
     var body: some View {
-        ZStack {
-            if
-                let _sources,
-                !_sources.isEmpty
-            {
-                SourceAppsTableRepresentableView(
-                    sources: _sources,
-                    searchText: $_searchText,
-                    sortOption: $_sortOption,
-                    sortAscending: $_sortAscending,
-                    onSelect: {self._selectedRoute = $0}
-                )
-                .ignoresSafeArea()
-            } else {
-                if #available(iOS 17, *) {
-                    ContentUnavailableView {
-                        ProgressView()
-                        Label(.localized("Fetching..."), systemImage: "")
-                    } description: {
-                        Text(.localized("Stuck? Check if you have any sources added."))
+        VStack(spacing: 0) {
+            _refreshBanner
+            
+            ZStack {
+                if
+                    let _sources,
+                    !_sources.isEmpty
+                {
+                    SourceAppsTableRepresentableView(
+                        sources: _sources,
+                        searchText: $_searchText,
+                        sortOption: $_sortOption,
+                        sortAscending: $_sortAscending,
+                        onSelect: { self._selectedRoute = $0 },
+                        onRefresh: {
+                            await viewModel.fetchSources(_allSources, refresh: true)
+                        },
+                        isRefreshing: viewModel.isRefreshing
+                    )
+                    .ignoresSafeArea()
+                } else {
+                    if #available(iOS 17, *) {
+                        ContentUnavailableView {
+                            ProgressView()
+                            Label(.localized("Fetching..."), systemImage: "")
+                        } description: {
+                            Text(.localized("Stuck? Check if you have any sources added."))
+                        }
                     }
+                    else { ProgressView() }
                 }
-                else { ProgressView() }
             }
         }
         .navigationTitle(_navigationTitle)
@@ -146,9 +156,10 @@ struct SourceAppsView: View {
             }
         }
         .onAppear {
+            _migrateDefaultSortIfNeeded()
             _load()
             hasLoadedOnce = true
-            _sortOption = SortOption(rawValue: _sortOptionRawValue) ?? .default
+            _sortOption = SortOption(rawValue: _sortOptionRawValue) ?? .date
         }
         .onChange(of: viewModel.isFinished) { _ in
             _load()
@@ -157,6 +168,9 @@ struct SourceAppsView: View {
             // 磁盘缓存先灌入 / 网络刷新到达时立即刷新列表，避免一直转圈
             _load()
         }
+        .onChange(of: viewModel.isRefreshing) { _ in
+            // banner 依赖 isRefreshing / lastUpdatedAt
+        }
         .onChange(of: _sortOption) { newValue in
             _sortOptionRawValue = newValue.rawValue
         }
@@ -164,6 +178,56 @@ struct SourceAppsView: View {
             SourceAppsDetailView(source: route.source, app: route.app)
         }
         
+    }
+    
+    @ViewBuilder
+    private var _refreshBanner: some View {
+        if viewModel.isRefreshing || viewModel.lastUpdatedAt != nil {
+            HStack(spacing: 8) {
+                if viewModel.isRefreshing {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(.localized("Refreshing data..."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if let last = viewModel.lastUpdatedAt {
+                    Text(Self._lastUpdatedText(last))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemBackground))
+        }
+    }
+    
+    private static func _lastUpdatedText(_ date: Date) -> String {
+        let cal = Calendar.current
+        let time = DateFormatter()
+        time.dateFormat = "HH:mm"
+        let hm = time.string(from: date)
+        if cal.isDateInToday(date) {
+            return .localized("Last update: Today %@", arguments: hm)
+        }
+        if cal.isDateInYesterday(date) {
+            return .localized("Last update: Yesterday %@", arguments: hm)
+        }
+        let day = DateFormatter()
+        day.dateStyle = .medium
+        day.timeStyle = .none
+        return .localized("Last update: %@ %@", arguments: day.string(from: date), hm)
+    }
+    
+    private func _migrateDefaultSortIfNeeded() {
+        guard !_sortMigratedToDate else { return }
+        if _sortOptionRawValue == SortOption.default.rawValue {
+            _sortOptionRawValue = SortOption.date.rawValue
+            _sortAscending = true
+        }
+        _sortMigratedToDate = true
     }
     
     private func _load() {

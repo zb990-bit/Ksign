@@ -16,6 +16,11 @@ final class SourcesViewModel: ObservableObject {
 
 	private(set) var isFinished = true
 	@Published var sources: [AltSource: ASRepository] = [:]
+	/// Soft refresh banner (does not clear cached list)
+	@Published private(set) var isRefreshing = false
+	@Published private(set) var lastUpdatedAt: Date? = nil
+
+	private let _lastUpdatedKey = "Feather.sourcesLastUpdatedAt"
 
 	private let _cacheFolder: URL = {
 		let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -25,10 +30,19 @@ final class SourcesViewModel: ObservableObject {
 		return dir
 	}()
 
+	init() {
+		if let ts = UserDefaults.standard.object(forKey: _lastUpdatedKey) as? Date {
+			lastUpdatedAt = ts
+		}
+	}
+
 	func fetchSources(_ sources: FetchedResults<AltSource>, refresh: Bool = false, batchSize: Int = 8) async {
+		await fetchSources(Array(sources), refresh: refresh, batchSize: batchSize)
+	}
+
+	func fetchSources(_ sourcesArray: [AltSource], refresh: Bool = false, batchSize: Int = 8) async {
 		guard isFinished else { return }
 
-		let sourcesArray = Array(sources)
 		guard !sourcesArray.isEmpty else {
 			await MainActor.run { self.sources = [:] }
 			return
@@ -40,7 +54,11 @@ final class SourcesViewModel: ObservableObject {
 		}
 
 		isFinished = false
-		defer { isFinished = true }
+		await MainActor.run { self.isRefreshing = refresh || self.sources.isEmpty }
+		defer {
+			isFinished = true
+			Task { @MainActor in self.isRefreshing = false }
+		}
 
 		// 1) Instant: hydrate from disk cache (do NOT clear existing memory)
 		var hydrated: [AltSource: ASRepository] = [:]
@@ -60,6 +78,7 @@ final class SourcesViewModel: ObservableObject {
 		}
 
 		// 2) Network refresh in batches; replace entries as they arrive (no blank flash)
+		var anyNetworkSuccess = false
 		for startIndex in stride(from: 0, to: sourcesArray.count, by: batchSize) {
 			let endIndex = min(startIndex + batchSize, sourcesArray.count)
 			let batch = sourcesArray[startIndex..<endIndex]
@@ -96,12 +115,24 @@ final class SourcesViewModel: ObservableObject {
 				return results
 			}
 
+			if !batchResults.isEmpty {
+				anyNetworkSuccess = true
+			}
+
 			await MainActor.run {
 				for (source, repo, payload) in batchResults {
 					self.sources[source] = repo
 					self._saveCache(payload, for: source)
 				}
 			}
+		}
+
+		if anyNetworkSuccess {
+			let now = Date()
+			await MainActor.run {
+				self.lastUpdatedAt = now
+			}
+			UserDefaults.standard.set(now, forKey: _lastUpdatedKey)
 		}
 	}
 

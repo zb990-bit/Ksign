@@ -22,8 +22,11 @@ struct AppstoreView: View {
 		NavigationStack {
             SourceAppsView(fromAppStore: true, object: Array(_sources), viewModel: _viewModel)
 		}
-		.task(id: Array(_sources)) {
-			await _viewModel.fetchSources(_sources)
+		// 进入/切回应用商店：先展示缓存，再后台刷新（不打断列表）
+		.onAppear {
+			Task {
+				await _viewModel.fetchSources(_sources, refresh: true)
+			}
 		}
 	}
 }

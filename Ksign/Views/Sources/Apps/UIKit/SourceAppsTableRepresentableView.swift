@@ -15,6 +15,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     @Binding var sortOption: SourceAppsView.SortOption
     @Binding var sortAscending: Bool
     var onSelect: (SourceAppsView.SourceAppRoute) -> Void
+    var onRefresh: (() async -> Void)? = nil
+    var isRefreshing: Bool = false
     
     func makeUIView(context: Context) -> UITableView {
         let tableView = UITableView(frame: .zero, style: .plain)
@@ -25,6 +27,11 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         // 让 cell 内「获取」按钮更容易收到点击
         tableView.delaysContentTouches = false
         tableView.canCancelContentTouches = true
+        
+        let refresh = UIRefreshControl()
+        refresh.addTarget(context.coordinator, action: #selector(Coordinator.handlePullToRefresh), for: .valueChanged)
+        tableView.refreshControl = refresh
+        context.coordinator.onRefresh = onRefresh
         
         if #available(iOS 17, *) {
             tableView.allowsSelection = true
@@ -61,6 +68,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     
     func updateUIView(_ tableView: UITableView, context: Context) {
         context.coordinator.uiTableView = tableView
+        context.coordinator.onRefresh = onRefresh
         
         let sourcesChanged = context.coordinator.sources != sources
         let searchChanged = context.coordinator.searchText != searchText
@@ -75,6 +83,11 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged {
             context.coordinator.invalidateCache()
         }
+        
+        // 自动刷新 / 网络结束时收起下拉菊花
+        if !isRefreshing, tableView.refreshControl?.isRefreshing == true {
+            tableView.refreshControl?.endRefreshing()
+        }
     }
     
     func makeCoordinator() -> Coordinator {
@@ -83,7 +96,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             searchText: searchText,
             sortOption: sortOption,
             sortAscending: sortAscending,
-            onSelect: onSelect
+            onSelect: onSelect,
+            onRefresh: onRefresh
         )
     }
 }
@@ -95,6 +109,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     var sortOption: SourceAppsView.SortOption
     var sortAscending: Bool
     let onSelect: (SourceAppsView.SourceAppRoute) -> Void
+    var onRefresh: (() async -> Void)?
     
     private var _groupedAppsByNameFirstLetter: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
     private var _groupedAppsByDate: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
@@ -120,17 +135,32 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         searchText: String,
         sortOption: SourceAppsView.SortOption,
         sortAscending: Bool,
-        onSelect: @escaping (SourceAppsView.SourceAppRoute) -> Void
+        onSelect: @escaping (SourceAppsView.SourceAppRoute) -> Void,
+        onRefresh: (() async -> Void)? = nil
     ) {
         self.sources = sources
         self.searchText = searchText
         self.sortOption = sortOption
         self.sortAscending = sortAscending
         self.onSelect = onSelect
+        self.onRefresh = onRefresh
         super.init()
         
         if sortOption != .default {
             invalidateCache()
+        }
+    }
+    
+    @objc func handlePullToRefresh() {
+        guard let onRefresh else {
+            uiTableView?.refreshControl?.endRefreshing()
+            return
+        }
+        Task {
+            await onRefresh()
+            await MainActor.run {
+                self.uiTableView?.refreshControl?.endRefreshing()
+            }
         }
     }
     
@@ -150,10 +180,11 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
             _sortedSectionTitles = []
             return sortAscending ? filtered : filtered.reversed()
         case .date:
+            // ascending=true：新→旧（更新日期排序默认）
             let sorted = filtered.sorted {
                 let d1 = $0.app.currentDate?.date ?? .distantPast
                 let d2 = $1.app.currentDate?.date ?? .distantPast
-                return sortAscending ? (d1 < d2) : (d1 > d2)
+                return sortAscending ? (d1 > d2) : (d1 < d2)
             }
             
             let formatter = DateFormatter()

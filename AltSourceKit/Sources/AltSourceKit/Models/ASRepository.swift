@@ -50,18 +50,9 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
             forKey: .description
         )
         self.website = try container.decodeIfPresent(URL.self, forKey: .website)
-        // icon / iconURL（部分中文源用 icon）
-        if let raw = try? container.decodeIfPresent(String.self, forKey: .iconURL),
-           let url = ASFlexibleURL.parse(raw) {
-            self.iconURL = url
-        } else if let url = try? container.decodeIfPresent(URL.self, forKey: .iconURL) {
-            self.iconURL = url
-        } else if let raw = try? container.decodeIfPresent(String.self, forKey: .icon),
-                  let url = ASFlexibleURL.parse(raw) {
-            self.iconURL = url
-        } else {
-            self.iconURL = nil
-        }
+        // icon / iconURL / sourceicon（中文源字段不一；http 升 https）
+        self.iconURL =
+            Self._decodeFlexibleIcon(container, keys: [.iconURL, .icon, .sourceicon, .imageURL])
         self.headerURL = try container.decodeIfPresent(
             URL.self,
             forKey: .headerURL
@@ -117,6 +108,8 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
              userInfo,
              iconURL,
              icon,
+             sourceicon,
+             imageURL,
              headerURL,
              tintColor,
              apps,
@@ -126,6 +119,22 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
     
     public var currentIconURL: URL? {
         iconURL ?? apps.first?.iconURL
+    }
+
+    fileprivate static func _decodeFlexibleIcon(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        keys: [CodingKeys]
+    ) -> URL? {
+        for key in keys {
+            if let raw = try? container.decodeIfPresent(String.self, forKey: key),
+               let url = ASFlexibleURL.preferHTTPS(ASFlexibleURL.parse(raw)) {
+                return url
+            }
+            if let url = ASFlexibleURL.preferHTTPS(try? container.decodeIfPresent(URL.self, forKey: key)) {
+                return url
+            }
+        }
+        return nil
     }
 
     /// Resolve relative icon/download URLs against the repository JSON URL.
@@ -293,15 +302,10 @@ extension ASRepository {
                     forKey: .localizedDescription
                 )
 
-            if let raw = try? container.decodeIfPresent(String.self, forKey: .iconURL) {
-                self.iconURL = ASFlexibleURL.parse(raw)
-            } else if let url = try? container.decodeIfPresent(URL.self, forKey: .iconURL) {
-                self.iconURL = url
-            } else if let raw = try? container.decodeIfPresent(String.self, forKey: .icon) {
-                self.iconURL = ASFlexibleURL.parse(raw)
-            } else {
-                self.iconURL = nil
-            }
+            self.iconURL = Self._decodeFlexibleAppIcon(
+                container,
+                keys: [.iconURL, .icon, .iconUrl, .imageURL, .logo]
+            )
 
             if let raw = try? container.decodeIfPresent(String.self, forKey: .tintColor),
                raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -406,11 +410,27 @@ extension ASRepository {
             case name, subtitle, description
             case developer = "developerName"
             case versions, version, versionDate, versionDescription, downloadURL,
-                localizedDescription, iconURL, icon, tintColor, size, category, beta
+                localizedDescription, iconURL, icon, iconUrl, imageURL, logo, tintColor, size, category, beta
             case permissions, appPermissions
             case screenshots, screenshotURLs
             case marketplaceID
             case lock, isLanZouCloud
+        }
+
+        fileprivate static func _decodeFlexibleAppIcon(
+            _ container: KeyedDecodingContainer<CodingKeys>,
+            keys: [CodingKeys]
+        ) -> URL? {
+            for key in keys {
+                if let raw = try? container.decodeIfPresent(String.self, forKey: key),
+                   let url = ASFlexibleURL.preferHTTPS(ASFlexibleURL.parse(raw)) {
+                    return url
+                }
+                if let url = ASFlexibleURL.preferHTTPS(try? container.decodeIfPresent(URL.self, forKey: key)) {
+                    return url
+                }
+            }
+            return nil
         }
 
         public mutating func resolveRelativeURLs(against repositoryURL: URL) {
@@ -461,9 +481,20 @@ extension ASRepository {
             subtitle ?? localizedDescription
         }
         
-        // "UNIQUE" hahaha
+        // 中文源常无 bundleIdentifier；用 name+version 保持刷新后 ID 稳定
         public var currentUniqueId: String {
-            "\(id ?? uuid.uuidString).\(downloadURL?.absoluteString ?? uuid.uuidString)"
+            let dateKey: String = {
+                switch versionDate?.rawDate {
+                case .string(let s): return s
+                case .number(let n): return String(n)
+                case .none: return ""
+                }
+            }()
+            let base = id ?? "\(name ?? "")|\(currentVersion ?? "")|\(dateKey)"
+            if let url = downloadURL?.absoluteString, !url.isEmpty {
+                return "\(base).\(url)"
+            }
+            return base
         }
 
         public struct Version: Decodable, Hashable, Identifiable, Comparable, Sendable {
