@@ -11938,7 +11938,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "半本地"
+            "value": "国外服务器"
           }
         }
       }
@@ -17125,6 +17125,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "昨天 %@"
+          }
+        }
+      }
+    },
+    "Overseas Server": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overseas Server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "国外服务器"
+          }
+        }
+      }
+    },
+    "Domestic Server": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domestic Server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "国内服务器"
           }
         }
       }

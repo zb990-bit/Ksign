@@ -13,7 +13,7 @@ import UIKit.UIGraphicsImageRenderer
 extension ServerInstaller {
 	var plistEndpoint: URL {
 		var comps = URLComponents()
-		comps.scheme = ServerInstaller.getServerMethod() == 1 ? "http" : "https"
+		comps.scheme = ServerInstaller.usesExternalManifestServer() ? "http" : "https"
 		comps.host = Self.sni
 		comps.path = "/\(id).plist"
 		comps.port = port
@@ -22,7 +22,7 @@ extension ServerInstaller {
 
 	var payloadEndpoint: URL {
 		var comps = URLComponents()
-		comps.scheme = ServerInstaller.getServerMethod() == 1 ? "http" : "https"
+		comps.scheme = ServerInstaller.usesExternalManifestServer() ? "http" : "https"
 		comps.host = Self.sni
 		comps.path = "/\(id).ipa"
 		comps.port = port
@@ -31,15 +31,25 @@ extension ServerInstaller {
 	
 	var pageEndpoint: URL {
 		var comps = URLComponents()
-		comps.scheme = ServerInstaller.getServerMethod() == 1 ? "http" : "https"
+		comps.scheme = ServerInstaller.usesExternalManifestServer() ? "http" : "https"
 		comps.host = Self.sni
 		comps.path = "/install"
 		comps.port = port
 		return comps.url!
 	}
 	
+	/// 国外=palera.in；国内=i.kyzsalist.cn
+	private var externalManifestBaseURL: String {
+		switch ServerInstaller.getServerMethod() {
+		case 2:
+			return "https://i.kyzsalist.cn/genPlist.php"
+		default:
+			return "https://api.palera.in/genPlist"
+		}
+	}
+	
 	var externalServerLink: String {
-		let baseUrl = "https://api.palera.in/genPlist?bundleid=\(app.identifier!)&name=\(app.name!)&version=\(app.version!)&fetchurl=\(self.payloadEndpoint.absoluteString)"
+		let baseUrl = "\(externalManifestBaseURL)?bundleid=\(app.identifier!)&name=\(app.name!)&version=\(app.version!)&fetchurl=\(self.payloadEndpoint.absoluteString)"
 		let encodedBaseUrl = baseUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!
 		let finalEncodedUrl = encodedBaseUrl.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
 		
@@ -94,7 +104,7 @@ extension ServerInstaller {
 	}
 
 	var html: String {
-		let link = ServerInstaller.getServerMethod() == 1
+		let link = ServerInstaller.usesExternalManifestServer()
 			? iTunesLinkExternal
 			: iTunesLink
 		return """

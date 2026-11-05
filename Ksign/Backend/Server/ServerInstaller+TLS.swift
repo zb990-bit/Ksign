@@ -30,7 +30,8 @@ extension ServerInstaller {
 		let app = Application(env)
 		app.threadPool = .init(numberOfThreads: 1)
 		
-		if ServerInstaller.getServerMethod() != 1 {
+		// 国外/国内服务器：本机只起 HTTP 出 IPA；完全本地才挂 TLS
+		if !ServerInstaller.usesExternalManifestServer() {
 			if let tls = Self.tls() {
 				app.http.server.configuration.tlsConfiguration = tls
 			}
@@ -51,7 +52,7 @@ extension ServerInstaller {
 	static var sni: String {
 		let localhost = "127.0.0.1"
 		
-		if getServerMethod() == 1 {
+		if usesExternalManifestServer() {
 			return !ServerInstaller.getIPFix()
 			? (getLocalAddress() ?? localhost)
 			: localhost

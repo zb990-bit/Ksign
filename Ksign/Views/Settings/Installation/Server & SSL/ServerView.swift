@@ -14,9 +14,11 @@ struct ServerView: View {
 	@AppStorage("Feather.ipFix") private var _ipFix: Bool = true
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 1
 	
+	/// 0 完全本地 / 1 国外服务器（原半本地）/ 2 国内服务器（i.kyzsalist.cn）
 	private let _serverMethods: [String] = [
-		.localized("Fully Local"), 
-		.localized("Semi Local")
+		.localized("Fully Local"),
+		.localized("Overseas Server"),
+		.localized("Domestic Server"),
 	]
 	
 	private let _dataService = NBFetchService()
@@ -31,7 +33,7 @@ struct ServerView: View {
 					}
 				}
 				Toggle(.localized("Only use localhost address"), systemImage: "network", isOn: $_ipFix)
-					.disabled(_serverMethod != 1)
+					.disabled(_serverMethod != 1 && _serverMethod != 2)
 			} footer: {
 				Text(.localized("Changes apply to the next install. No app restart required."))
 			}

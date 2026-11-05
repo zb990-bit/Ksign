@@ -119,6 +119,12 @@ class ServerInstaller: Identifiable, ObservableObject {
 		UserDefaults.standard.integer(forKey: "Feather.serverMethod")
 	}
 	
+	/// 0=完全本地；1=国外服务器（原半本地）；2=国内服务器
+	static func usesExternalManifestServer() -> Bool {
+		let method = getServerMethod()
+		return method == 1 || method == 2
+	}
+	
 	static func getIPFix() -> Bool {
 		UserDefaults.standard.bool(forKey: "Feather.ipFix")
 	}
