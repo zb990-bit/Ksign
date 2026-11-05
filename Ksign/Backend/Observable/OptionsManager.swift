@@ -23,6 +23,19 @@ class OptionsManager: ObservableObject {
 			self.options = Options.defaultOptions
 			self.saveOptions()
 		}
+		_applyDefaultSigningTogglesIfNeeded()
+	}
+
+	/// One-time alignment for requested default toggles (does not wipe other options).
+	private func _applyDefaultSigningTogglesIfNeeded() {
+		let migrationKey = "signing_options.defaults.ppq_fileshare_20261105"
+		guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+		options.ppqProtection = false
+		options.fileSharing = true
+		options.removeURLScheme = false
+		options.removeProvisioning = false
+		saveOptions()
+		UserDefaults.standard.set(true, forKey: migrationKey)
 	}
 	
 	/// Saves options
@@ -126,21 +139,21 @@ struct Options: Codable, Equatable {
 		appAppearance: "Default",
 		minimumAppRequirement: "Default",
 		ppqString: randomString(),
-		ppqProtection: true,
+		ppqProtection: false,
 		dynamicProtection: false,
 		identifiers: [:],
 		displayNames: [:],
 		injectionFiles: [],
 		disInjectionFiles: [],
 		removeFiles: [],
-		fileSharing: false,
+		fileSharing: true,
 		itunesFileSharing: false,
 		proMotion: false,
 		gameMode: false,
 		ipadFullscreen: false,
 		removeSupportedDevices: true,
 		removeURLScheme: false,
-		removeProvisioning: true,
+		removeProvisioning: false,
 		removeWatchPlaceholder: false,
 		changeLanguageFilesForCustomDisplayName: false,
 		doAdhocSigning: false,

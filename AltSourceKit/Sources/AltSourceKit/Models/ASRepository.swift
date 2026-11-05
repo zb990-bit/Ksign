@@ -243,7 +243,13 @@ extension ASRepository {
                 forKey: .versionDescription
             )
 
-            self.downloadURL = try container.decodeIfPresent(URL.self, forKey: .downloadURL)
+            // Encrypted Chinese sources often use "" for missing URLs / colors.
+            if let raw = try? container.decodeIfPresent(String.self, forKey: .downloadURL),
+               !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.downloadURL = URL(string: raw)
+            } else {
+                self.downloadURL = try? container.decodeIfPresent(URL.self, forKey: .downloadURL)
+            }
 
             self.localizedDescription =
                 try container.decodeIfPresent(
@@ -251,10 +257,19 @@ extension ASRepository {
                     forKey: .localizedDescription
                 )
 
-            self.iconURL = try? container.decode(URL.self, forKey: .iconURL)
+            if let raw = try? container.decodeIfPresent(String.self, forKey: .iconURL),
+               !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.iconURL = URL(string: raw)
+            } else {
+                self.iconURL = try? container.decode(URL.self, forKey: .iconURL)
+            }
 
-            self.tintColor =
-                try container.decodeIfPresent(Color.self, forKey: .tintColor)
+            if let raw = try? container.decodeIfPresent(String.self, forKey: .tintColor),
+               raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.tintColor = nil
+            } else {
+                self.tintColor = try? container.decodeIfPresent(Color.self, forKey: .tintColor)
+            }
 
             self.size =
                 (try? container.decodeIfPresent(Int64.self, forKey: .size))

@@ -13935,7 +13935,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此选项会强制尝试让应用使用 iOS 26 引入的液态玻璃新设计；因框架差异，可能并非对所有应用有效。"
+            "value": "强制转换应用以尝试使用 iOS 26 的液态玻璃新设计；因框架差异，并非所有应用都能生效。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This option force converts apps to try to use the new liquid glass redesign iOS 26 introduced, this may not work for all applications due to differing frameworks."
           }
         }
       }
@@ -15085,6 +15091,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "你有未保存的更改。关闭前要保存吗？"
+          }
+        }
+      }
+    },
+    "These options will change apps behaviours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These options will change apps behaviours"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些选项将更改应用行为"
+          }
+        }
+      }
+    },
+    "These options will remove stuff in unsigned IPAs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These options will remove stuff in unsigned IPAs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些选项将移除未签名 IPA 中的内容"
+          }
+        }
+      }
+    },
+    "ProMotion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ProMotion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ProMotion"
+          }
+        }
+      }
+    },
+    "GameMode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GameMode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GameMode"
+          }
+        }
+      }
+    },
+    "This will force the app to use localizations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This will force the app to use localizations"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制应用使用本地化字符串"
+          }
+        }
+      }
+    },
+    "Only use this when you have Ad Hoc certificates": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only use this when you have Ad Hoc certificates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在拥有 Ad Hoc 证书时使用此项"
           }
         }
       }

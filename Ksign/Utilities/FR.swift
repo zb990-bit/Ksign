@@ -195,24 +195,26 @@ enum FR {
 		competion: @escaping () -> Void
 	) {
 		guard let url = URL(string: urlString) else { return }
-		
-		NBFetchService().fetch<ASRepository>(from: url) { (result: Result<ASRepository, Error>) in
-			switch result {
-			case .success(let data):
+
+		Task.detached(priority: .userInitiated) {
+			do {
+				let data = try await ASRepositoryFetcher.fetch(from: url)
 				let id = data.id ?? url.absoluteString
-				
-				if !Storage.shared.sourceExists(id) {
-					Storage.shared.addSource(url, repository: data, id: id) { _ in
+
+				await MainActor.run {
+					if !Storage.shared.sourceExists(id) {
+						Storage.shared.addSource(url, repository: data, id: id) { _ in
+							competion()
+						}
+					} else {
+						UIAlertController.showAlertWithOk(title: "Error", message: "Repository already added.")
 						competion()
 					}
-				} else {
-					DispatchQueue.main.async {
-						UIAlertController.showAlertWithOk(title: "Error", message: "Repository already added.")
-					}
 				}
-			case .failure(let error):
-				DispatchQueue.main.async {
+			} catch {
+				await MainActor.run {
 					UIAlertController.showAlertWithOk(title: "Error", message: error.localizedDescription)
+					competion()
 				}
 			}
 		}
