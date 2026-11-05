@@ -47,12 +47,13 @@ struct SourceAppsCellView: View {
             
             if
                 _storeCellAppearance != 0,
-                let desc = app.localizedDescription
+                let desc = app.softwareNotes ?? app.localizedDescription
             {
                 Text(desc)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(3)
                     .padding(.top, 2)
             }
         }

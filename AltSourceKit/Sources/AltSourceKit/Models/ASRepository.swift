@@ -540,8 +540,40 @@ extension ASRepository {
             currentAppVersion?.date ?? versionDate
         }
         
+        /// 列表/标题旁短文案。中文源「软件说明」在 `versionDescription`（后台 keywords）。
         public var currentDescription: String? {
-            subtitle ?? localizedDescription
+            if let notes = Self._firstLine(of: versionDescription) {
+                return notes
+            }
+            return subtitle ?? localizedDescription
+        }
+        
+        /// 详情「软件说明」全文（后台 fa_category.keywords → App.php versionDescription）。
+        public var softwareNotes: String? {
+            if let full = Self._normalizedNotes(versionDescription) {
+                return full
+            }
+            if let full = Self._normalizedNotes(localizedDescription) {
+                return full
+            }
+            return nil
+        }
+        
+        private static func _normalizedNotes(_ raw: String?) -> String? {
+            guard var text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                return nil
+            }
+            // App.php 加密路径用 @@@ 暂代换行，偶发未还原时在此兜底
+            text = text.replacingOccurrences(of: "@@@", with: "\n")
+            return text
+        }
+        
+        private static func _firstLine(of raw: String?) -> String? {
+            guard let full = _normalizedNotes(raw) else { return nil }
+            let line = full.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+            return line
         }
         
         // 中文源常无 bundleIdentifier；用 name+version 保持刷新后 ID 稳定

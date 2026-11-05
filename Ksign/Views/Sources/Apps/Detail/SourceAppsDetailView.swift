@@ -67,6 +67,18 @@ struct SourceAppsDetailView: View {
 				_infoPills(app: app)
 				Divider()
                 
+                // 后台「软件说明」(fa_category.keywords → versionDescription)
+                if let notes = app.softwareNotes {
+                    NBSection(.localized("Software Notes")) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ExpandableText(text: notes, lineLimit: 4)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    
+                    Divider()
+                }
+                
                 if let screenshotURLs = app.screenshotURLs {
                     NBSection(.localized("Screenshots")) {
                         _screenshots(screenshotURLs: screenshotURLs)
@@ -77,7 +89,9 @@ struct SourceAppsDetailView: View {
 				
 				if
 					let currentVer = app.currentVersion,
-					let whatsNewDesc = app.currentAppVersion?.localizedDescription
+					let whatsNewDesc = app.currentAppVersion?.localizedDescription,
+					// 避免与「软件说明」重复展示同一段 versionDescription
+					whatsNewDesc != app.versionDescription
 				{
 					NBSection(.localized("What's New")) {
 						AppVersionInfo(
@@ -99,7 +113,11 @@ struct SourceAppsDetailView: View {
 					Divider()
 				}
 				
-				if let appDesc = app.localizedDescription {
+				// 仅当存在独立 localizedDescription，且与软件说明不同时再显示「描述」
+				if let appDesc = app.localizedDescription,
+				   appDesc != app.versionDescription,
+				   app.softwareNotes == nil || appDesc != app.softwareNotes
+				{
 					NBSection(.localized("Description")) {
 						VStack(alignment: .leading, spacing: 2) {
 							ExpandableText(text: appDesc, lineLimit: 3)

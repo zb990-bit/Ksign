@@ -19,6 +19,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     var isRefreshing: Bool = false
     /// 进入页时自动弹出下拉刷新（仅触发一次由上层控制）
     var triggerAutoPull: Bool = false
+    /// 「最后更新」文案；放 tableHeader，兼容旧系统 searchable 布局
+    var lastUpdatedText: String? = nil
     
     func makeUIView(context: Context) -> UITableView {
         let tableView = UITableView(frame: .zero, style: .plain)
@@ -38,29 +40,14 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         tableView.refreshControl = refresh
         context.coordinator.onRefresh = onRefresh
         
-        if #available(iOS 17, *) {
-            tableView.allowsSelection = true
-        } else {
-            tableView.allowsSelection = false
-        }
+        // 新旧系统均可点进详情（旧系统此前 allowsSelection=false 导致点击无反应）
+        tableView.allowsSelection = true
         
-        if
-            let firstSource = sources.first,
-            sources.count == 1,
-            let news = firstSource.news,
-            !news.isEmpty
-        {
-            let header = UIHostingController(rootView: SourceNewsView(news: news))
-            header.view.translatesAutoresizingMaskIntoConstraints = true
-            header.view.backgroundColor = .clear
-            let fixedHeight: CGFloat = 161
-            let width = tableView.bounds.width
-            header.view.frame = CGRect(origin: .zero, size: CGSize(width: width, height: fixedHeight))
-
-            DispatchQueue.main.async {
-                tableView.tableHeaderView = header.view
-            }
-        }
+        context.coordinator.rebuildTableHeader(
+            on: tableView,
+            lastUpdatedText: lastUpdatedText,
+            sources: sources
+        )
         
         tableView.alpha = 0
         
@@ -79,14 +66,24 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         let searchChanged = context.coordinator.searchText != searchText
         let sortOptionChanged = context.coordinator.sortOption != sortOption
         let sortDirectionChanged = context.coordinator.sortAscending != sortAscending
+        let lastUpdatedChanged = context.coordinator.lastUpdatedText != lastUpdatedText
         
         context.coordinator.sources = sources
         context.coordinator.searchText = searchText
         context.coordinator.sortOption = sortOption
         context.coordinator.sortAscending = sortAscending
+        context.coordinator.lastUpdatedText = lastUpdatedText
         
         if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged {
             context.coordinator.invalidateCache()
+        }
+        
+        if sourcesChanged || lastUpdatedChanged || tableView.tableHeaderView == nil {
+            context.coordinator.rebuildTableHeader(
+                on: tableView,
+                lastUpdatedText: lastUpdatedText,
+                sources: sources
+            )
         }
         
         // 进入应用商店：后台刷新即可；避免手动改 contentOffset 导致部分系统卡死错位
@@ -113,7 +110,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             sortOption: sortOption,
             sortAscending: sortAscending,
             onSelect: onSelect,
-            onRefresh: onRefresh
+            onRefresh: onRefresh,
+            lastUpdatedText: lastUpdatedText
         )
     }
 }
@@ -126,6 +124,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     var sortAscending: Bool
     let onSelect: (SourceAppsView.SourceAppRoute) -> Void
     var onRefresh: (() async -> Void)?
+    var lastUpdatedText: String?
     var didAutoPull = false
     
     private var _groupedAppsByNameFirstLetter: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
@@ -134,6 +133,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     
     private var _cachedSortedApps: [(source: ASRepository, app: ASRepository.App)] = []
     weak var uiTableView: UITableView?
+    private var _headerHost: UIHostingController<AnyView>?
     
     private var _allAppsWithSource: [(source: ASRepository, app: ASRepository.App)] {
         sources.flatMap { source in source.apps.map { (source: source, app: $0) } }
@@ -153,7 +153,8 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         sortOption: SourceAppsView.SortOption,
         sortAscending: Bool,
         onSelect: @escaping (SourceAppsView.SourceAppRoute) -> Void,
-        onRefresh: (() async -> Void)? = nil
+        onRefresh: (() async -> Void)? = nil,
+        lastUpdatedText: String? = nil
     ) {
         self.sources = sources
         self.searchText = searchText
@@ -161,10 +162,84 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         self.sortAscending = sortAscending
         self.onSelect = onSelect
         self.onRefresh = onRefresh
+        self.lastUpdatedText = lastUpdatedText
         super.init()
         
         if sortOption != .default {
             invalidateCache()
+        }
+    }
+    
+    /// 「最后更新」+ 可选 News，作为 tableHeader，始终在 searchable 下方，避免旧系统 safeAreaInset 错位。
+    func rebuildTableHeader(
+        on tableView: UITableView,
+        lastUpdatedText: String?,
+        sources: [ASRepository]
+    ) {
+        let news: [ASRepository.News]? = {
+            guard
+                sources.count == 1,
+                let items = sources.first?.news,
+                !items.isEmpty
+            else { return nil }
+            return items
+        }()
+        
+        guard lastUpdatedText != nil || news != nil else {
+            tableView.tableHeaderView = nil
+            _headerHost = nil
+            return
+        }
+        
+        let root = AnyView(
+            VStack(alignment: .leading, spacing: 0) {
+                if let lastUpdatedText {
+                    HStack(spacing: 8) {
+                        Text(lastUpdatedText)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(uiColor: .secondarySystemBackground))
+                }
+                if let news {
+                    SourceNewsView(news: news)
+                        .frame(height: 161)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        )
+        
+        let host: UIHostingController<AnyView>
+        if let existing = _headerHost {
+            existing.rootView = root
+            host = existing
+        } else {
+            host = UIHostingController(rootView: root)
+            host.view.backgroundColor = .clear
+            host.view.translatesAutoresizingMaskIntoConstraints = true
+            _headerHost = host
+        }
+        
+        let width = max(tableView.bounds.width, UIScreen.main.bounds.width)
+        let target = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
+        let height = host.sizeThatFits(in: target).height
+        host.view.frame = CGRect(x: 0, y: 0, width: width, height: max(height, 1))
+        tableView.tableHeaderView = host.view
+        
+        // 宽度尚未布局完成时再量一次，避免旧系统 header 高度为 0 / 错位
+        DispatchQueue.main.async { [weak tableView, weak host] in
+            guard let tableView, let host, tableView.tableHeaderView === host.view else { return }
+            let w = max(tableView.bounds.width, 1)
+            let size = host.sizeThatFits(in: CGSize(width: w, height: UIView.layoutFittingCompressedSize.height))
+            let frame = CGRect(x: 0, y: 0, width: w, height: max(size.height, 1))
+            if host.view.frame != frame {
+                host.view.frame = frame
+                tableView.tableHeaderView = host.view
+            }
         }
     }
     
@@ -308,18 +383,16 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     }
     
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        if #available(iOS 17, *) {
-            tableView.deselectRow(at: indexPath, animated: true)
-            
-            let entry: (source: ASRepository, app: ASRepository.App)
-            switch sortOption {
-            case .default: entry = _sortedApps[indexPath.row]
-            case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-            case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-            }
-            
-            onSelect(SourceAppsView.SourceAppRoute(source: entry.source, app: entry.app))
+        tableView.deselectRow(at: indexPath, animated: true)
+        
+        let entry: (source: ASRepository, app: ASRepository.App)
+        switch sortOption {
+        case .default: entry = _sortedApps[indexPath.row]
+        case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
+        case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
         }
+        
+        onSelect(SourceAppsView.SourceAppRoute(source: entry.source, app: entry.app))
     }
     
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {

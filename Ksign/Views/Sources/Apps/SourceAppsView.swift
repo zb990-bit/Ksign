@@ -81,7 +81,9 @@ struct SourceAppsView: View {
                     },
                     isRefreshing: viewModel.isRefreshing,
                     // 进入商店由 AppstoreView 后台 refresh；此处不强制 contentOffset 动画
-                    triggerAutoPull: false
+                    triggerAutoPull: false,
+                    // 放进 UITableView header，避免旧系统 safeAreaInset+searchable 把「最后更新」插到搜索栏上方并错位遮挡
+                    lastUpdatedText: viewModel.lastUpdatedAt.map { Self._lastUpdatedText($0) }
                 )
             } else {
                 if #available(iOS 17, *) {
@@ -94,13 +96,6 @@ struct SourceAppsView: View {
                 }
                 else { ProgressView() }
             }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            _refreshBanner
-        }
-        // 给 UIKit 列表额外底边，减少悬浮 Tab 穿透
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: 0)
         }
         .navigationTitle(_navigationTitle)
         .searchable(text: $_searchText, placement: .platform())
@@ -179,27 +174,8 @@ struct SourceAppsView: View {
         .onChange(of: _sortOption) { newValue in
             _sortOptionRawValue = newValue.rawValue
         }
-        .navigationDestinationIfAvailable(item: $_selectedRoute) { route in
-            SourceAppsDetailView(source: route.source, app: route.app)
-        }
+        .modifier(SourceAppDetailNavigation(route: $_selectedRoute))
         
-    }
-    
-    @ViewBuilder
-    private var _refreshBanner: some View {
-        // 仅展示「最后更新」；刷新中交给 UIRefreshControl，避免与搜索栏/下拉双重叠加
-        if !viewModel.isRefreshing, let last = viewModel.lastUpdatedAt {
-            HStack(spacing: 8) {
-                Text(Self._lastUpdatedText(last))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemBackground))
-        }
     }
     
     private static func _lastUpdatedText(_ date: Date) -> String {
@@ -287,18 +263,31 @@ extension SourceAppsView {
     }
 }
 
-import SwiftUI
-
-extension View {
-    @ViewBuilder
-    func navigationDestinationIfAvailable<Item: Identifiable & Hashable, Destination: View>(
-        item: Binding<Item?>,
-        @ViewBuilder destination: @escaping (Item) -> Destination
-    ) -> some View {
+private struct SourceAppDetailNavigation: ViewModifier {
+    @Binding var route: SourceAppsView.SourceAppRoute?
+    
+    func body(content: Content) -> some View {
         if #available(iOS 17, *) {
-            self.navigationDestination(item: item, destination: destination)
+            content.navigationDestination(item: $route) { route in
+                SourceAppsDetailView(source: route.source, app: route.app)
+            }
         } else {
-            self
+            content.background(
+                NavigationLink(
+                    destination: Group {
+                        if let route {
+                            SourceAppsDetailView(source: route.source, app: route.app)
+                        }
+                    },
+                    isActive: Binding(
+                        get: { route != nil },
+                        set: { if !$0 { route = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                .hidden()
+            )
         }
     }
 }

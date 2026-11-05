@@ -24,9 +24,11 @@ struct AppstoreView: View {
 				// 源增删时强制重建，避免首次加源后仍拿着空的 object 不刷新
 				.id(_sources.map(\.objectID))
 		}
-		// 进入/源数量变化：先展示缓存，再后台刷新（不打断列表）
+		// 进入/源数量变化：先展示缓存，再后台刷新（不打断列表、不先清空解锁态）
 		.task(id: _sources.map(\.objectID)) {
-			await _viewModel.fetchSources(Array(_sources), refresh: true)
+			let list = Array(_sources)
+			guard !list.isEmpty else { return }
+			await _viewModel.fetchSources(list, refresh: true)
 		}
 	}
 }

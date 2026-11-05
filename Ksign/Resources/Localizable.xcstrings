@@ -3029,6 +3029,23 @@
         }
       }
     },
+    "Software Notes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Software Notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "软件说明"
+          }
+        }
+      }
+    },
     "Discard": {
       "localizations": {
         "ar": {

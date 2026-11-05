@@ -116,10 +116,15 @@ final class SourcesViewModel: ObservableObject {
 			await MainActor.run {
 				var next = self.sources
 				for (key, repo) in hydrated {
-					if refresh, (repo.payURL != nil || repo.unlockURL != nil || repo.sourceURL != nil) {
-						let looksChinesePaid = repo.payURL != nil || repo.unlockURL != nil
-							|| repo.apps.contains { $0.lock != nil }
-						next[key] = looksChinesePaid ? repo.lockedForDisplay() : repo
+					// 保留磁盘/内存里的 downloadURL。切页/refresh 时先 lockedForDisplay
+					// 会把已解锁态清成「解锁」，网络稍慢或失败就会一直不稳定。
+					// 以带 UDID 的网络结果为准：卡密过期时服务端会返回无地址。
+					let existing = next[key]
+					if let existing,
+					   Self._hasDownloadableApps(existing),
+					   !Self._hasDownloadableApps(repo) {
+						// 磁盘缓存偏旧（无下载链）但内存已解锁：刷新瞬间保留内存，等网络覆盖
+						next[key] = existing
 					} else {
 						next[key] = repo
 					}
@@ -197,6 +202,10 @@ final class SourcesViewModel: ObservableObject {
 	}
 
 	// MARK: - Disk cache
+
+	private static func _hasDownloadableApps(_ repo: ASRepository) -> Bool {
+		repo.apps.contains { $0.currentDownloadUrl != nil }
+	}
 
 	private func _cacheURL(forKey key: String) -> URL {
 		let digest = SHA256.hash(data: Data(key.utf8))
