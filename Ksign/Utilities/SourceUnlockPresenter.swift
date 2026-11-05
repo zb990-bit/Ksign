@@ -139,7 +139,7 @@ enum SourceUnlockPresenter {
 			case .activated, .alreadyUsed:
 				// 卡密接口成功或「已使用」后，一律只带 UDID 拉列表做最终校验
 				await SourcesViewModel.shared.fetchSources(
-					Array(SourcesViewModel.shared.sources.keys),
+					Storage.shared.getSources(),
 					refresh: true
 				)
 				let unlocked = sourceHasDownloadableApps()

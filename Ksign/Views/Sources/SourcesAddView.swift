@@ -121,6 +121,15 @@ struct SourcesAddView: View {
 				_isImporting = false
 				guard !repositories.isEmpty else { return }
 				Storage.shared.addSources(repos: repositories) { _ in
+					for (url, repo) in repositories {
+						SourcesViewModel.shared.applyPreloaded(repo, for: url)
+					}
+					Task {
+						await SourcesViewModel.shared.fetchSources(
+							Storage.shared.getSources(),
+							refresh: true
+						)
+					}
 					competion()
 				}
 			}

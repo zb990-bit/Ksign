@@ -352,67 +352,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     }
     
     func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-        let entry: (source: ASRepository, app: ASRepository.App)
-        switch sortOption {
-        case .default: entry = _sortedApps[indexPath.row]
-        case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-        case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-        }
-        
-        return UIContextMenuConfiguration(
-            identifier: nil,
-            previewProvider: nil
-        ) { _ in
-            let versionsMenu = UIMenu(
-                title: .localized("Copy Download URLs"),
-                image: UIImage(systemName: "list.bullet"),
-                children: self._contextActions(for: entry.app, with: { version in
-                    UIPasteboard.general.string = version?.absoluteString
-                }, image: UIImage(systemName: "doc.on.clipboard"))
-            )
-            
-            let downloadsMenu = UIMenu(
-                title: .localized("Previous Versions"),
-                image: UIImage(systemName: "square.and.arrow.down.on.square"),
-                children: self._contextActions(for: entry.app, with: { version in
-                    if let url = version {
-                        _ = DownloadManager.shared.startDownload(
-                            from: url,
-                            id: entry.app.currentUniqueId
-                        )
-                    }
-                }, image: UIImage(systemName: "arrow.down"))
-            )
-            
-            return UIMenu(children: [downloadsMenu, versionsMenu])
-        }
-    }
-    
-    // MARK: Actions
-    
-    private func _contextActions(
-        for app: ASRepository.App,
-        with action: @escaping (URL?) -> Void,
-        image: UIImage?
-    ) -> [UIAction] {
-        if let versions = app.versions, !versions.isEmpty {
-            return versions.map { version in
-                UIAction(
-                    title: version.version,
-                    image: image
-                ) { _ in
-                    action(version.downloadURL)
-                }
-            }
-        } else {
-            return [
-                UIAction(
-                    title: app.currentVersion ?? "",
-                    image: image
-                ) { _ in
-                    action(app.currentDownloadUrl)
-                }
-            ]
-        }
+        // 应用商店列表禁用长按菜单
+        return nil
     }
 }}

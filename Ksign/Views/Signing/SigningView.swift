@@ -12,7 +12,6 @@ import NimbleViews
 // MARK: - View
 struct SigningView: View {
 	@Environment(\.dismiss) var dismiss
-	@Namespace var _namespace
 
 	@StateObject private var _optionsManager = OptionsManager.shared
 	
@@ -21,7 +20,6 @@ struct SigningView: View {
 	@State private var _isAltPickerPresenting = false
 	@State private var _isFilePickerPresenting = false
 	@State private var _isImagePickerPresenting = false
-	@State private var _isLogsPresenting = false
 	@State private var _isSigning = false
 	@State private var _selectedPhoto: PhotosPickerItem? = nil
 	@State var appIcon: UIImage?
@@ -71,21 +69,12 @@ struct SigningView: View {
 			}
 			.disabled(_isSigning)
 			.safeAreaInset(edge: .bottom) {
-				if _isSigning {
-					Button() {
-						_isLogsPresenting = true
-					} label: {
-						NBSheetButton(title: .localized("Show Logs"))
-					}
-					.tint(.secondary)
-					.compatMatchedTransitionSource(id: "showLogs", ns: _namespace)
-				} else {
-					Button() {
-						_start()
-					} label: {
-						NBSheetButton(title: .localized("Start Signing"))
-					}
+				Button {
+					_start()
+				} label: {
+					NBSheetButton(title: .localized(_isSigning ? "Signing..." : "Start Signing"))
 				}
+				.disabled(_isSigning)
 			}
 			.toolbar {
 				NBToolbarButton(role: .dismiss)
@@ -110,10 +99,6 @@ struct SigningView: View {
 				)
 			}
 			.photosPicker(isPresented: $_isImagePickerPresenting, selection: $_selectedPhoto)
-			.fullScreenCover(isPresented: $_isLogsPresenting ) {
-				LogsView(manager: LogsManager.shared)
-					.compatNavigationTransition(id: "showLogs", ns: _namespace)
-			}
 			.onChange(of: _selectedPhoto) { newValue in
 				guard let newValue else { return }
 				
@@ -299,11 +284,7 @@ extension SigningView {
 
 		let generator = UIImpactFeedbackGenerator(style: .light)
 		generator.impactOccurred()
-		_isLogsPresenting = _optionsManager.options.signingLogs
 		_isSigning = true
-#if DEBUG
-		LogsManager.shared.startCapture()
-#endif
 		FR.signPackageFile(
 			app,
 			using: _temporaryOptions,

@@ -15,12 +15,16 @@ final class SourcesViewModel: ObservableObject {
 	static let shared = SourcesViewModel()
 
 	private(set) var isFinished = true
-	@Published var sources: [AltSource: ASRepository] = [:]
+	/// Keyed by source URL (or identifier) — never by NSManagedObject identity.
+	@Published private(set) var sources: [String: ASRepository] = [:]
 	/// Soft refresh banner (does not clear cached list)
 	@Published private(set) var isRefreshing = false
 	@Published private(set) var lastUpdatedAt: Date? = nil
+	/// Bumps on every successful apply so UI reloads even when count is unchanged.
+	@Published private(set) var contentRevision: Int = 0
 
 	private let _lastUpdatedKey = "Feather.sourcesLastUpdatedAt"
+	private var _activeFetches = 0
 
 	private let _cacheFolder: URL = {
 		let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -36,51 +40,92 @@ final class SourcesViewModel: ObservableObject {
 		}
 	}
 
+	static func cacheKey(for source: AltSource) -> String? {
+		if let url = source.sourceURL?.absoluteString, !url.isEmpty { return url }
+		if let id = source.identifier, !id.isEmpty { return id }
+		return nil
+	}
+
+	static func cacheKey(for url: URL) -> String {
+		url.absoluteString
+	}
+
+	func repository(for source: AltSource) -> ASRepository? {
+		guard let key = Self.cacheKey(for: source) else { return nil }
+		return sources[key]
+	}
+
+	/// Immediately show a newly added source (already fetched during add) without waiting for network refresh.
+	@MainActor
+	func applyPreloaded(_ repo: ASRepository, for url: URL, payload: Data? = nil) {
+		let key = Self.cacheKey(for: url)
+		// Assign a new dictionary so @Published always notifies (in-place subscript may not).
+		var next = sources
+		next[key] = repo
+		sources = next
+		contentRevision &+= 1
+		if let payload {
+			_saveCache(payload, forKey: key)
+		}
+	}
+
 	func fetchSources(_ sources: FetchedResults<AltSource>, refresh: Bool = false, batchSize: Int = 8) async {
 		await fetchSources(Array(sources), refresh: refresh, batchSize: batchSize)
 	}
 
 	func fetchSources(_ sourcesArray: [AltSource], refresh: Bool = false, batchSize: Int = 8) async {
-		guard isFinished else { return }
+		// Non-refresh: skip if already busy or everything is warm in memory
+		if !refresh {
+			guard isFinished else { return }
+			if !sourcesArray.isEmpty,
+			   sourcesArray.allSatisfy({ repository(for: $0) != nil }) {
+				return
+			}
+		}
 
 		guard !sourcesArray.isEmpty else {
-			await MainActor.run { self.sources = [:] }
+			await MainActor.run {
+				self.sources = [:]
+				self.contentRevision &+= 1
+			}
 			return
 		}
 
-		// Already warm in memory and not an explicit refresh → keep showing
-		if !refresh, sourcesArray.allSatisfy({ self.sources[$0] != nil }) {
-			return
-		}
-
+		_activeFetches += 1
 		isFinished = false
 		await MainActor.run { self.isRefreshing = refresh || self.sources.isEmpty }
 		defer {
-			isFinished = true
-			Task { @MainActor in self.isRefreshing = false }
+			_activeFetches -= 1
+			if _activeFetches == 0 {
+				isFinished = true
+				Task { @MainActor in self.isRefreshing = false }
+			}
 		}
 
 		// 1) Instant: hydrate from disk cache (do NOT clear existing memory)
-		var hydrated: [AltSource: ASRepository] = [:]
+		var hydrated: [String: ASRepository] = [:]
 		for source in sourcesArray {
-			if let cached = _loadCache(for: source) {
-				hydrated[source] = cached
-			} else if let existing = self.sources[source] {
-				hydrated[source] = existing
+			guard let key = Self.cacheKey(for: source) else { continue }
+			if let cached = _loadCache(forKey: key, relativeTo: source.sourceURL) {
+				hydrated[key] = cached
+			} else if let existing = self.sources[key] {
+				hydrated[key] = existing
 			}
 		}
 		if !hydrated.isEmpty {
 			await MainActor.run {
-				for (source, repo) in hydrated {
-					// 带 payURL/unlockURL 的中文源：刷新时先锁住下载，等网络结果再放行，避免过期仍能点「获取」
+				var next = self.sources
+				for (key, repo) in hydrated {
 					if refresh, (repo.payURL != nil || repo.unlockURL != nil || repo.sourceURL != nil) {
 						let looksChinesePaid = repo.payURL != nil || repo.unlockURL != nil
 							|| repo.apps.contains { $0.lock != nil }
-						self.sources[source] = looksChinesePaid ? repo.lockedForDisplay() : repo
+						next[key] = looksChinesePaid ? repo.lockedForDisplay() : repo
 					} else {
-						self.sources[source] = repo
+						next[key] = repo
 					}
 				}
+				self.sources = next
+				self.contentRevision &+= 1
 			}
 		}
 
@@ -91,14 +136,17 @@ final class SourcesViewModel: ObservableObject {
 			let batch = sourcesArray[startIndex..<endIndex]
 
 			let batchResults = await withTaskGroup(
-				of: (AltSource, ASRepository?, Data?).self,
-				returning: [(AltSource, ASRepository, Data)].self
+				of: (String, ASRepository?, Data?).self,
+				returning: [(String, ASRepository, Data)].self
 			) { group in
 				let boundUDID = BoundDeviceUDID.current
 				for source in batch {
 					group.addTask {
-						guard let url = source.sourceURL else {
-							return (source, nil, nil)
+						guard
+							let url = source.sourceURL,
+							let key = Self.cacheKey(for: source)
+						else {
+							return ("", nil, nil)
 						}
 						do {
 							// 只带 UDID 拉列表。code= 会走服务端「提交卡密」分支，返回的不是应用 JSON。
@@ -107,17 +155,17 @@ final class SourcesViewModel: ObservableObject {
 								udid: boundUDID,
 								unlockCode: nil
 							)
-							return (source, repo, payload)
+							return (key, repo, payload)
 						} catch {
-							return (source, nil, nil)
+							return (key, nil, nil)
 						}
 					}
 				}
 
-				var results: [(AltSource, ASRepository, Data)] = []
-				for await (source, repo, payload) in group {
-					if let repo, let payload {
-						results.append((source, repo, payload))
+				var results: [(String, ASRepository, Data)] = []
+				for await (key, repo, payload) in group {
+					if !key.isEmpty, let repo, let payload {
+						results.append((key, repo, payload))
 					}
 				}
 				return results
@@ -128,10 +176,14 @@ final class SourcesViewModel: ObservableObject {
 			}
 
 			await MainActor.run {
-				for (source, repo, payload) in batchResults {
-					self.sources[source] = repo
-					self._saveCache(payload, for: source)
+				guard !batchResults.isEmpty else { return }
+				var next = self.sources
+				for (key, repo, payload) in batchResults {
+					next[key] = repo
+					self._saveCache(payload, forKey: key)
 				}
+				self.sources = next
+				self.contentRevision &+= 1
 			}
 		}
 
@@ -146,26 +198,23 @@ final class SourcesViewModel: ObservableObject {
 
 	// MARK: - Disk cache
 
-	private func _cacheURL(for source: AltSource) -> URL? {
-		guard let url = source.sourceURL?.absoluteString.data(using: .utf8) else { return nil }
-		let digest = SHA256.hash(data: url)
+	private func _cacheURL(forKey key: String) -> URL {
+		let digest = SHA256.hash(data: Data(key.utf8))
 		let name = digest.map { String(format: "%02x", $0) }.joined()
 		return _cacheFolder.appendingPathComponent(name).appendingPathExtension("json")
 	}
 
-	private func _loadCache(for source: AltSource) -> ASRepository? {
+	private func _loadCache(forKey key: String, relativeTo sourceURL: URL?) -> ASRepository? {
 		guard
-			let file = _cacheURL(for: source),
-			let data = try? Data(contentsOf: file),
-			let sourceURL = source.sourceURL
+			let data = try? Data(contentsOf: _cacheURL(forKey: key)),
+			let base = sourceURL ?? URL(string: key)
 		else {
 			return nil
 		}
-		return try? ASRepositoryFetcher.decodeRepository(from: data, relativeTo: sourceURL)
+		return try? ASRepositoryFetcher.decodeRepository(from: data, relativeTo: base)
 	}
 
-	private func _saveCache(_ data: Data, for source: AltSource) {
-		guard let file = _cacheURL(for: source) else { return }
-		try? data.write(to: file, options: .atomic)
+	private func _saveCache(_ data: Data, forKey key: String) {
+		try? data.write(to: _cacheURL(forKey: key), options: .atomic)
 	}
 }

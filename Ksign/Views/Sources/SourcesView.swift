@@ -96,8 +96,8 @@ struct SourcesView: View {
 				await viewModel.fetchSources(_sources, refresh: true)
 			}
 		}
-		.task(id: Array(_sources)) {
-			await viewModel.fetchSources(_sources)
+		.task(id: _sources.map(\.objectID)) {
+			await viewModel.fetchSources(Array(_sources))
 		}
 	}
 }

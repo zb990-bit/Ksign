@@ -198,12 +198,20 @@ enum FR {
 
 		Task.detached(priority: .userInitiated) {
 			do {
-				let data = try await ASRepositoryFetcher.fetch(from: url)
+				let (data, payload) = try await ASRepositoryFetcher.fetchPayload(from: url)
 				let id = data.id ?? url.absoluteString
 
 				await MainActor.run {
 					if !Storage.shared.sourceExists(id) {
 						Storage.shared.addSource(url, repository: data, id: id) { _ in
+							// 立即灌入 ViewModel，避免返回应用商店仍空白直到杀进程
+							SourcesViewModel.shared.applyPreloaded(data, for: url, payload: payload)
+							Task {
+								await SourcesViewModel.shared.fetchSources(
+									Storage.shared.getSources(),
+									refresh: true
+								)
+							}
 							competion()
 						}
 					} else {

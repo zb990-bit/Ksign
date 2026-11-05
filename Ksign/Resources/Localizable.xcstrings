@@ -13139,6 +13139,23 @@
         }
       }
     },
+    "Signing...": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing..."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名中..."
+          }
+        }
+      }
+    },
     "Store Cell Appearance": {
       "extractionState": "manual",
       "localizations": {

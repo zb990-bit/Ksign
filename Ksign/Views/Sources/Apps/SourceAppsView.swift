@@ -166,15 +166,15 @@ struct SourceAppsView: View {
             hasLoadedOnce = true
             _sortOption = SortOption(rawValue: _sortOptionRawValue) ?? .date
         }
-        .onChange(of: viewModel.isFinished) { _ in
+        .onChange(of: object.map(\.objectID)) { _ in
+            _load()
+            Task { await viewModel.fetchSources(object, refresh: true) }
+        }
+        .onChange(of: viewModel.contentRevision) { _ in
             _load()
         }
         .onChange(of: viewModel.sources.count) { _ in
-            // 磁盘缓存先灌入 / 网络刷新到达时立即刷新列表，避免一直转圈
             _load()
-        }
-        .onChange(of: viewModel.isRefreshing) { _ in
-            // banner 依赖 isRefreshing / lastUpdatedAt
         }
         .onChange(of: _sortOption) { newValue in
             _sortOptionRawValue = newValue.rawValue
@@ -237,13 +237,14 @@ struct SourceAppsView: View {
     
     private func _load() {
         isLoading = true
-        
-        Task {
-            let loadedSources = object.compactMap { viewModel.sources[$0] }
-            _sources = loadedSources
-            withAnimation(.easeIn(duration: 0.2)) {
-                isLoading = false
-            }
+        var loadedSources = object.compactMap { viewModel.repository(for: $0) }
+        // 首次加源：Core Data FetchRequest 可能晚于 applyPreloaded；应用商店回退读 Storage，避免空白到杀进程
+        if loadedSources.isEmpty, fromAppStore, !viewModel.sources.isEmpty {
+            loadedSources = Storage.shared.getSources().compactMap { viewModel.repository(for: $0) }
+        }
+        _sources = loadedSources.isEmpty ? nil : loadedSources
+        withAnimation(.easeIn(duration: 0.2)) {
+            isLoading = false
         }
     }
     
