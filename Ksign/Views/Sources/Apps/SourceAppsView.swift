@@ -29,10 +29,11 @@ extension SourceAppsView {
 
 // MARK: - View
 struct SourceAppsView: View {
-    // 默认按更新日期排序（新→旧）
+    // 默认按更新日期排序（新→旧：ascending=false）
     @AppStorage("Feather.sortOptionRawValue") private var _sortOptionRawValue: String = SortOption.date.rawValue
-    @AppStorage("Feather.sortAscending") private var _sortAscending: Bool = true
+    @AppStorage("Feather.sortAscending") private var _sortAscending: Bool = false
     @AppStorage("Feather.sortMigratedToDate") private var _sortMigratedToDate: Bool = false
+    @AppStorage("Feather.sortMigratedNewestFirst") private var _sortMigratedNewestFirst: Bool = false
     
     @State private var _sortOption: SortOption = .date
     @State private var _selectedRoute: SourceAppRoute?
@@ -81,7 +82,9 @@ struct SourceAppsView: View {
                         onRefresh: {
                             await viewModel.fetchSources(_allSources, refresh: true)
                         },
-                        isRefreshing: viewModel.isRefreshing
+                        isRefreshing: viewModel.isRefreshing,
+                        // 进入应用商店自动下拉刷新（Coordinator 内只触发一次；缓存列表仍先展示）
+                        triggerAutoPull: fromAppStore
                     )
                     .ignoresSafeArea()
                 } else {
@@ -222,12 +225,19 @@ struct SourceAppsView: View {
     }
     
     private func _migrateDefaultSortIfNeeded() {
-        guard !_sortMigratedToDate else { return }
-        if _sortOptionRawValue == SortOption.default.rawValue {
-            _sortOptionRawValue = SortOption.date.rawValue
-            _sortAscending = true
+        if !_sortMigratedToDate {
+            if _sortOptionRawValue == SortOption.default.rawValue {
+                _sortOptionRawValue = SortOption.date.rawValue
+            }
+            _sortMigratedToDate = true
         }
-        _sortMigratedToDate = true
+        // 日期排序默认新→旧
+        if !_sortMigratedNewestFirst {
+            if _sortOptionRawValue == SortOption.date.rawValue {
+                _sortAscending = false
+            }
+            _sortMigratedNewestFirst = true
+        }
     }
     
     private func _load() {
@@ -266,7 +276,8 @@ extension SourceAppsView {
                 _sortAscending.toggle()
             } else {
                 _sortOption = option
-                _sortAscending = true
+                // 日期默认新→旧；名称/默认仍升序
+                _sortAscending = (option != .date)
             }
         } label: {
             HStack {

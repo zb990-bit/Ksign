@@ -17,6 +17,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     var onSelect: (SourceAppsView.SourceAppRoute) -> Void
     var onRefresh: (() async -> Void)? = nil
     var isRefreshing: Bool = false
+    /// 进入页时自动弹出下拉刷新（仅触发一次由上层控制）
+    var triggerAutoPull: Bool = false
     
     func makeUIView(context: Context) -> UITableView {
         let tableView = UITableView(frame: .zero, style: .plain)
@@ -84,6 +86,20 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             context.coordinator.invalidateCache()
         }
         
+        // 进入应用商店：自动下拉刷新动画（缓存列表仍先展示）
+        if triggerAutoPull, !context.coordinator.didAutoPull {
+            context.coordinator.didAutoPull = true
+            DispatchQueue.main.async {
+                guard let refresh = tableView.refreshControl else { return }
+                if !refresh.isRefreshing {
+                    let offset = CGPoint(x: 0, y: -refresh.frame.height - tableView.adjustedContentInset.top)
+                    tableView.setContentOffset(offset, animated: true)
+                    refresh.beginRefreshing()
+                    context.coordinator.handlePullToRefresh()
+                }
+            }
+        }
+        
         // 自动刷新 / 网络结束时收起下拉菊花
         if !isRefreshing, tableView.refreshControl?.isRefreshing == true {
             tableView.refreshControl?.endRefreshing()
@@ -110,6 +126,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     var sortAscending: Bool
     let onSelect: (SourceAppsView.SourceAppRoute) -> Void
     var onRefresh: (() async -> Void)?
+    var didAutoPull = false
     
     private var _groupedAppsByNameFirstLetter: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
     private var _groupedAppsByDate: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]

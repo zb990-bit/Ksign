@@ -24,10 +24,9 @@ struct SourceAppsCellView: View {
                 FRIconCellView(
                     title: app.currentName,
                     subtitle: Self.appDescription(app: app),
-                    // 应用图标 → 软件源图标；http 统一升 https，避免 ATS 空白
-                    iconUrl: ASFlexibleURL.preferHTTPS(
-                        app.iconURL ?? source.iconURL ?? source.currentIconURL
-                    )
+                    // 优先应用图标；失败/缺失时用软件源后台配置的图标
+                    iconUrl: ASFlexibleURL.preferHTTPS(app.iconURL),
+                    fallbackIconUrl: ASFlexibleURL.preferHTTPS(source.iconURL ?? source.currentIconURL)
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .bottomLeading) {
