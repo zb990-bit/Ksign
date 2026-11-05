@@ -88,12 +88,27 @@ public enum ASRepositoryFetcher {
 		return (repo, plain)
 	}
 
+	/// 后台 `fa_kami` 卡密接口结果（ios.kyzspage App.php）
+	public enum UnlockOutcome: Sendable, Equatable {
+		/// `ok，解锁成功`：卡密未使用，已绑定当前 UDID
+		case activated(message: String)
+		/// `解锁码已使用`：可能绑在本机或他机，需再用 UDID 拉列表确认
+		case alreadyUsed(message: String)
+		/// `解锁码不存在` 等：拒绝
+		case rejected(message: String)
+	}
+
 	public struct UnlockResult: Sendable {
-		public var ok: Bool
-		public var message: String
+		public var outcome: UnlockOutcome
+		public var message: String {
+			switch outcome {
+			case .activated(let m), .alreadyUsed(let m), .rejected(let m): return m
+			}
+		}
 	}
 
 	/// 提交卡密：`/appstore?udid=&code=` → `{"code":0,"msg":"..."}`（不是应用列表）
+	/// 严格按后台文案判定，乱输卡密只会得到「不存在/已使用」，不会当成成功。
 	public static func submitUnlockCode(
 		to url: URL,
 		udid: String?,
@@ -115,26 +130,44 @@ public enum ASRepositoryFetcher {
 
 		if let env = try? JSONDecoder().decode(Envelope.self, from: data) {
 			let msg = (env.msg ?? env.message ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-			let lower = msg.lowercased()
-			// 成功 / 已绑定本机（再次提交会提示已使用）都视为可继续拉列表
-			let ok =
-				lower.contains("ok")
-				|| msg.contains("成功")
-				|| msg.contains("已使用")
-				|| msg.contains("已激活")
-			return UnlockResult(ok: ok, message: msg.isEmpty ? (ok ? "OK" : "Failed") : msg)
+			let outcome = classifyUnlockMessage(msg)
+			return UnlockResult(outcome: outcome)
 		}
 
-		// 少数源可能直接回应用列表
+		// 明文/加密应用列表：少数源提交码后直接放行列表
 		if (try? decodeRepository(from: data)) != nil {
-			return UnlockResult(ok: true, message: "OK")
+			return UnlockResult(outcome: .activated(message: "OK"))
 		}
 		if let plain = try? await ASEncryptedSourceUnwrapper.unwrap(data),
 		   (try? decodeRepository(from: plain)) != nil {
-			return UnlockResult(ok: true, message: "OK")
+			return UnlockResult(outcome: .activated(message: "OK"))
 		}
 
-		return UnlockResult(ok: false, message: String(data: data, encoding: .utf8) ?? "Unlock failed")
+		let raw = String(data: data, encoding: .utf8)?
+			.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		return UnlockResult(outcome: .rejected(message: raw.isEmpty ? "Unlock failed" : raw))
+	}
+
+	private static func classifyUnlockMessage(_ msg: String) -> UnlockOutcome {
+		let text = msg.trimmingCharacters(in: .whitespacesAndNewlines)
+		if text.isEmpty {
+			return .rejected(message: "Unlock failed")
+		}
+		// 后台 App.php：解锁码不存在 / 解锁码已使用 / ok，解锁成功
+		if text.contains("不存在") || text.contains("无效") || text.contains("错误") {
+			return .rejected(message: text)
+		}
+		if text.contains("已使用") {
+			return .alreadyUsed(message: text)
+		}
+		if text.contains("成功") || text.lowercased().hasPrefix("ok") {
+			return .activated(message: text)
+		}
+		if text.contains("到期") || text.contains("过期") {
+			return .rejected(message: text)
+		}
+		// 未知文案一律拒绝，避免胡乱输入被当成成功
+		return .rejected(message: text)
 	}
 
 	public static func fetch(from urlString: String, session: URLSession? = nil) async throws -> ASRepository {

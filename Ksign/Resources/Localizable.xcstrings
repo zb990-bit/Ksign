@@ -15524,6 +15524,22 @@
           }
         }
       }
+    },
+    "Bind device UDID in Settings before unlocking.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bind device UDID in Settings before unlocking."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在设置中绑定设备 UDID 再解锁。"
+          }
+        }
+      }
     }
   },
   "version": "1.1"
