@@ -42,7 +42,7 @@ struct SourceAppsCellView: View {
                     }
                 }
                 // 固定尾部宽度，保证「获取 / 进度圈 / 完成」左右居中对齐
-                DownloadButtonView(app: app)
+                DownloadButtonView(source: source, app: app)
             }
             
             if

@@ -8,33 +8,54 @@
 import Foundation
 
 public enum ASRepositoryFetcher {
-	/// Append device UDID query for Chinese sources that unlock downloadURL by UDID.
-	public static func urlByAppendingDeviceUDID(_ url: URL, udid: String?) -> URL {
-		guard let udid = udid?.trimmingCharacters(in: .whitespacesAndNewlines), !udid.isEmpty else {
-			return url
-		}
+	/// Append device UDID / unlock code query for Chinese sources.
+	public static func urlByAppendingUnlockParams(
+		_ url: URL,
+		udid: String? = nil,
+		unlockCode: String? = nil
+	) -> URL {
 		guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
 			return url
 		}
 		var items = components.queryItems ?? []
 		let keys = Set(items.compactMap { $0.name.lowercased() })
-		if !keys.contains("udid") {
-			items.append(URLQueryItem(name: "udid", value: udid))
+
+		if let udid = udid?.trimmingCharacters(in: .whitespacesAndNewlines), !udid.isEmpty {
+			if !keys.contains("udid") {
+				items.append(URLQueryItem(name: "udid", value: udid))
+			}
+			if !keys.contains("uuid") {
+				items.append(URLQueryItem(name: "uuid", value: udid))
+			}
 		}
-		// Some sources also look at these aliases
-		if !keys.contains("uuid") {
-			items.append(URLQueryItem(name: "uuid", value: udid))
+
+		if let code = unlockCode?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
+			for name in ["code", "kami", "card", "unlock"] where !keys.contains(name) {
+				items.append(URLQueryItem(name: name, value: code))
+			}
 		}
-		components.queryItems = items
+
+		components.queryItems = items.isEmpty ? nil : items
 		return components.url ?? url
+	}
+
+	/// Append device UDID query for Chinese sources that unlock downloadURL by UDID.
+	public static func urlByAppendingDeviceUDID(_ url: URL, udid: String?) -> URL {
+		urlByAppendingUnlockParams(url, udid: udid, unlockCode: nil)
 	}
 
 	public static func fetch(
 		from url: URL,
 		udid: String? = nil,
+		unlockCode: String? = nil,
 		session: URLSession? = nil
 	) async throws -> ASRepository {
-		let (repo, _) = try await fetchPayload(from: url, udid: udid, session: session)
+		let (repo, _) = try await fetchPayload(
+			from: url,
+			udid: udid,
+			unlockCode: unlockCode,
+			session: session
+		)
 		return repo
 	}
 
@@ -51,10 +72,11 @@ public enum ASRepositoryFetcher {
 	public static func fetchPayload(
 		from url: URL,
 		udid: String? = nil,
+		unlockCode: String? = nil,
 		session: URLSession? = nil
 	) async throws -> (ASRepository, Data) {
 		let session = session ?? ASSourceHTTP.session
-		let requestURL = urlByAppendingDeviceUDID(url, udid: udid)
+		let requestURL = urlByAppendingUnlockParams(url, udid: udid, unlockCode: unlockCode)
 		let (data, response) = try await session.data(from: requestURL)
 		if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
 			throw URLError(.badServerResponse)
