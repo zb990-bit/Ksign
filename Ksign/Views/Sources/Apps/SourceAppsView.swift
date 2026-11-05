@@ -65,40 +65,42 @@ struct SourceAppsView: View {
     
     // MARK: Body
     var body: some View {
-        VStack(spacing: 0) {
-            _refreshBanner
-            
-            ZStack {
-                if
-                    let _sources,
-                    !_sources.isEmpty
-                {
-                    SourceAppsTableRepresentableView(
-                        sources: _sources,
-                        searchText: $_searchText,
-                        sortOption: $_sortOption,
-                        sortAscending: $_sortAscending,
-                        onSelect: { self._selectedRoute = $0 },
-                        onRefresh: {
-                            await viewModel.fetchSources(_allSources, refresh: true)
-                        },
-                        isRefreshing: viewModel.isRefreshing,
-                        // 进入应用商店自动下拉刷新（Coordinator 内只触发一次；缓存列表仍先展示）
-                        triggerAutoPull: fromAppStore
-                    )
-                    .ignoresSafeArea()
-                } else {
-                    if #available(iOS 17, *) {
-                        ContentUnavailableView {
-                            ProgressView()
-                            Label(.localized("Fetching..."), systemImage: "")
-                        } description: {
-                            Text(.localized("Stuck? Check if you have any sources added."))
-                        }
+        ZStack {
+            if
+                let _sources,
+                !_sources.isEmpty
+            {
+                SourceAppsTableRepresentableView(
+                    sources: _sources,
+                    searchText: $_searchText,
+                    sortOption: $_sortOption,
+                    sortAscending: $_sortAscending,
+                    onSelect: { self._selectedRoute = $0 },
+                    onRefresh: {
+                        await viewModel.fetchSources(_allSources, refresh: true)
+                    },
+                    isRefreshing: viewModel.isRefreshing,
+                    // 进入商店由 AppstoreView 后台 refresh；此处不强制 contentOffset 动画
+                    triggerAutoPull: false
+                )
+            } else {
+                if #available(iOS 17, *) {
+                    ContentUnavailableView {
+                        ProgressView()
+                        Label(.localized("Fetching..."), systemImage: "")
+                    } description: {
+                        Text(.localized("Stuck? Check if you have any sources added."))
                     }
-                    else { ProgressView() }
                 }
+                else { ProgressView() }
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            _refreshBanner
+        }
+        // 给 UIKit 列表额外底边，减少悬浮 Tab 穿透
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: 0)
         }
         .navigationTitle(_navigationTitle)
         .searchable(text: $_searchText, placement: .platform())
@@ -185,23 +187,16 @@ struct SourceAppsView: View {
     
     @ViewBuilder
     private var _refreshBanner: some View {
-        if viewModel.isRefreshing || viewModel.lastUpdatedAt != nil {
+        // 仅展示「最后更新」；刷新中交给 UIRefreshControl，避免与搜索栏/下拉双重叠加
+        if !viewModel.isRefreshing, let last = viewModel.lastUpdatedAt {
             HStack(spacing: 8) {
-                if viewModel.isRefreshing {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(.localized("Refreshing data..."))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else if let last = viewModel.lastUpdatedAt {
-                    Text(Self._lastUpdatedText(last))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                Text(Self._lastUpdatedText(last))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemBackground))
         }

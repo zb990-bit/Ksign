@@ -29,6 +29,9 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         // 让 cell 内「获取」按钮更容易收到点击
         tableView.delaysContentTouches = false
         tableView.canCancelContentTouches = true
+        // 跟随系统安全区，避免底部悬浮 Tab 穿透遮挡列表
+        tableView.contentInsetAdjustmentBehavior = .always
+        tableView.insetsContentViewsToSafeArea = true
         
         let refresh = UIRefreshControl()
         refresh.addTarget(context.coordinator, action: #selector(Coordinator.handlePullToRefresh), for: .valueChanged)
@@ -86,23 +89,20 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             context.coordinator.invalidateCache()
         }
         
-        // 进入应用商店：自动下拉刷新动画（缓存列表仍先展示）
+        // 进入应用商店：后台刷新即可；避免手动改 contentOffset 导致部分系统卡死错位
         if triggerAutoPull, !context.coordinator.didAutoPull {
             context.coordinator.didAutoPull = true
-            DispatchQueue.main.async {
-                guard let refresh = tableView.refreshControl else { return }
-                if !refresh.isRefreshing {
-                    let offset = CGPoint(x: 0, y: -refresh.frame.height - tableView.adjustedContentInset.top)
-                    tableView.setContentOffset(offset, animated: true)
-                    refresh.beginRefreshing()
-                    context.coordinator.handlePullToRefresh()
-                }
-            }
+            context.coordinator.handlePullToRefresh()
         }
         
-        // 自动刷新 / 网络结束时收起下拉菊花
+        // 刷新结束：收起菊花并弹回顶部（修复部分系统不回弹）
         if !isRefreshing, tableView.refreshControl?.isRefreshing == true {
-            tableView.refreshControl?.endRefreshing()
+            context.coordinator.finishRefreshing(animated: true)
+        }
+        
+        // 底部安全区：悬浮 Tab 栏下为列表留出空隙，避免穿透
+        DispatchQueue.main.async {
+            context.coordinator.applyBottomSafeInsetIfNeeded()
         }
     }
     
@@ -170,14 +170,40 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     
     @objc func handlePullToRefresh() {
         guard let onRefresh else {
-            uiTableView?.refreshControl?.endRefreshing()
+            finishRefreshing(animated: true)
             return
         }
         Task {
             await onRefresh()
             await MainActor.run {
-                self.uiTableView?.refreshControl?.endRefreshing()
+                self.finishRefreshing(animated: true)
             }
+        }
+    }
+    
+    func finishRefreshing(animated: Bool) {
+        guard let tableView = uiTableView else { return }
+        if tableView.refreshControl?.isRefreshing == true {
+            tableView.refreshControl?.endRefreshing()
+        }
+        // 强制弹回，避免部分系统 refreshControl 结束后 contentOffset 悬空叠加搜索栏
+        let top = -tableView.adjustedContentInset.top
+        if tableView.contentOffset.y < top - 0.5 {
+            tableView.setContentOffset(CGPoint(x: 0, y: top), animated: animated)
+        }
+        applyBottomSafeInsetIfNeeded()
+    }
+    
+    func applyBottomSafeInsetIfNeeded() {
+        guard let tableView = uiTableView else { return }
+        // 悬浮 Tab 栏下，UITableView 的 safeAreaInsets.bottom 在部分系统为 0 → 内容穿透
+        let systemBottom = tableView.safeAreaInsets.bottom
+        let needed = systemBottom > 8 ? systemBottom + 8 : 72
+        if abs(tableView.contentInset.bottom - needed) > 1 {
+            var inset = tableView.contentInset
+            inset.bottom = needed
+            tableView.contentInset = inset
+            tableView.verticalScrollIndicatorInsets.bottom = needed
         }
     }
     

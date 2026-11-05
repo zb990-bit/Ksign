@@ -12,16 +12,28 @@ import NimbleViews
 import UIKit
 
 struct DownloadButtonView: View {
+	let source: ASRepository
 	let app: ASRepository.App
 	@ObservedObject private var downloadManager = DownloadManager.shared
+	@ObservedObject private var sourcesViewModel = SourcesViewModel.shared
 
 	@State private var downloadProgress: Double = 0
 	@State private var cancellable: AnyCancellable?
 	@State private var _showNoURLAlert = false
 
-	/// Keep Get / progress / Done the same footprint so the control stays centered.
+	/// Keep Get / Unlock / progress / Done the same footprint so the control stays centered.
 	private let controlWidth: CGFloat = 76
 	private let controlHeight: CGFloat = 32
+
+	/// lock=1，或无下载地址且源配置了购买/解锁地址（卡密到期常见）
+	private var needsUnlock: Bool {
+		if app.needsUnlock { return true }
+		if app.currentDownloadUrl == nil,
+		   (source.currentPayURL != nil || source.unlockURL != nil || source.hasLockedApps) {
+			return true
+		}
+		return false
+	}
 
 	var body: some View {
 		ZStack {
@@ -46,6 +58,20 @@ struct DownloadButtonView: View {
 					}
 				}
 				.compatTransition()
+			} else if needsUnlock {
+				Text(.localized("Unlock"))
+					.lineLimit(1)
+					.font(.headline.bold())
+					.foregroundStyle(Color.accentColor)
+					.frame(width: controlWidth, height: controlHeight)
+					.background(Color(uiColor: .quaternarySystemFill))
+					.clipShape(Capsule())
+					.contentShape(Capsule())
+					.onTapGesture {
+						UIImpactFeedbackGenerator(style: .light).impactOccurred()
+						SourceUnlockPresenter.present(source: source, app: app)
+					}
+					.compatTransition()
 			} else if downloadManager.isCompleted(id: app.currentUniqueId) {
 				Text(.localized("Done"))
 					.lineLimit(1)
@@ -77,6 +103,7 @@ struct DownloadButtonView: View {
 			setupObserver()
 		}
 		.onChange(of: downloadManager.completedIds) { _ in }
+		.onChange(of: sourcesViewModel.sources.count) { _ in }
 		.animation(.easeInOut(duration: 0.3), value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
 		.alert(.localized("Unable to Download"), isPresented: $_showNoURLAlert) {
 			Button(.localized("OK"), role: .cancel) {}
@@ -86,9 +113,18 @@ struct DownloadButtonView: View {
 	}
 
 	private func _startDownload() {
+		if needsUnlock {
+			SourceUnlockPresenter.present(source: source, app: app)
+			return
+		}
 		guard let url = app.currentDownloadUrl else {
 			UINotificationFeedbackGenerator().notificationOccurred(.error)
-			_showNoURLAlert = true
+			// 有购买地址时走解锁弹窗，而不是静默失败
+			if source.currentPayURL != nil || source.unlockURL != nil {
+				SourceUnlockPresenter.present(source: source, app: app)
+			} else {
+				_showNoURLAlert = true
+			}
 			return
 		}
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()

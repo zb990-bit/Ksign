@@ -15396,6 +15396,134 @@
           }
         }
       }
+    },
+    "Unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁"
+          }
+        }
+      }
+    },
+    "Unlock Source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁软件源"
+          }
+        }
+      }
+    },
+    "Enter unlock code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter unlock code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入解锁码"
+          }
+        }
+      }
+    },
+    "Get Unlock Code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get Unlock Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取解锁码"
+          }
+        }
+      }
+    },
+    "Unlock is unrelated to ESign. Verify the source is legitimate and do not add illegal sources.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock is unrelated to ESign. Verify the source is legitimate and do not add illegal sources."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "软件源解锁与轻松签无任何关系，请自己确认源的有效性，请勿添加非法应用源。"
+          }
+        }
+      }
+    },
+    "Purchase link is not configured in the source.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchase link is not configured in the source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "软件源未配置购买发卡地址。"
+          }
+        }
+      }
+    },
+    "Please enter an unlock code.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please enter an unlock code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入解锁码"
+          }
+        }
+      }
+    },
+    "Unlock failed. Check the code or buy a new one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock failed. Check the code or buy a new one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁失败，请检查解锁码或购买新卡密。"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

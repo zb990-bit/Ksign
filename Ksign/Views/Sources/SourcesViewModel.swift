@@ -72,7 +72,14 @@ final class SourcesViewModel: ObservableObject {
 		if !hydrated.isEmpty {
 			await MainActor.run {
 				for (source, repo) in hydrated {
-					self.sources[source] = repo
+					// 带 payURL/unlockURL 的中文源：刷新时先锁住下载，等网络结果再放行，避免过期仍能点「获取」
+					if refresh, (repo.payURL != nil || repo.unlockURL != nil || repo.sourceURL != nil) {
+						let looksChinesePaid = repo.payURL != nil || repo.unlockURL != nil
+							|| repo.apps.contains { $0.lock != nil }
+						self.sources[source] = looksChinesePaid ? repo.lockedForDisplay() : repo
+					} else {
+						self.sources[source] = repo
+					}
 				}
 			}
 		}
@@ -94,10 +101,12 @@ final class SourcesViewModel: ObservableObject {
 							return (source, nil, nil)
 						}
 						do {
-							// 带上绑定 UDID：多数中文源靠它解锁 downloadURL
+							// UDID + 本地保存的解锁码：中文源靠它们下发 downloadURL
+							let unlockCode = SourceUnlockStore.code(for: url)
 							let (repo, payload) = try await ASRepositoryFetcher.fetchPayload(
 								from: url,
-								udid: boundUDID
+								udid: boundUDID,
+								unlockCode: unlockCode
 							)
 							return (source, repo, payload)
 						} catch {

@@ -30,11 +30,40 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
     // special fields
     public var patreonURL: URL?
     public var userInfo: UserInfo?
+    /// 中文源后台「购买发卡」地址（payURL）
+    public var payURL: URL?
+    /// 解锁接口 / 源地址（unlockURL），提交卡密时优先请求
+    public var unlockURL: URL?
+    public var sourceURL: URL?
 
     // apps, news etc.
     public var apps: [App]
     public var featuredApps: [App.ID]?
     public var news: [News]?
+
+    /// 源内是否仍有被锁定的应用（卡密到期）
+    public var hasLockedApps: Bool {
+        apps.contains { $0.needsUnlock }
+    }
+
+    /// 刷新前临时锁定展示：清空下载地址，避免磁盘缓存仍可「获取」过期内容
+    public func lockedForDisplay() -> ASRepository {
+        var copy = self
+        copy.apps = apps.map { app in
+            var item = app
+            item.lock = "1"
+            item.downloadURL = nil
+            if let versions = item.versions {
+                item.versions = versions.map { version in
+                    var v = version
+                    v.downloadURL = nil
+                    return v
+                }
+            }
+            return item
+        }
+        return copy
+    }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -72,6 +101,10 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
         } else {
             self.patreonURL = nil
         }
+
+        self.payURL = Self._decodeFlexibleURL(container, keys: [.payURL, .payUrl, .buyURL, .buyUrl])
+        self.unlockURL = Self._decodeFlexibleURL(container, keys: [.unlockURL, .unlockUrl])
+        self.sourceURL = Self._decodeFlexibleURL(container, keys: [.sourceURL, .sourceUrl])
 
         self.userInfo = try container.decodeIfPresent(
             UserInfo.self,
@@ -114,14 +147,34 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
              tintColor,
              apps,
              featuredApps,
-             news
+             news,
+             payURL,
+             payUrl,
+             buyURL,
+             buyUrl,
+             unlockURL,
+             unlockUrl,
+             sourceURL,
+             sourceUrl
     }
     
     public var currentIconURL: URL? {
         iconURL ?? apps.first?.iconURL
     }
 
+    /// 购买发卡跳转：优先 payURL，其次 website
+    public var currentPayURL: URL? {
+        payURL ?? website
+    }
+
     fileprivate static func _decodeFlexibleIcon(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        keys: [CodingKeys]
+    ) -> URL? {
+        _decodeFlexibleURL(container, keys: keys)
+    }
+
+    fileprivate static func _decodeFlexibleURL(
         _ container: KeyedDecodingContainer<CodingKeys>,
         keys: [CodingKeys]
     ) -> URL? {
@@ -142,6 +195,9 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
         iconURL = ASFlexibleURL.absolute(iconURL, relativeTo: repositoryURL)
         headerURL = ASFlexibleURL.absolute(headerURL, relativeTo: repositoryURL)
         website = ASFlexibleURL.absolute(website, relativeTo: repositoryURL)
+        payURL = ASFlexibleURL.absolute(payURL, relativeTo: repositoryURL)
+        unlockURL = ASFlexibleURL.absolute(unlockURL, relativeTo: repositoryURL)
+        sourceURL = ASFlexibleURL.absolute(sourceURL, relativeTo: repositoryURL)
         apps = apps.map { app in
             var copy = app
             copy.resolveRelativeURLs(against: repositoryURL)
@@ -226,8 +282,11 @@ extension ASRepository {
 
         public var isLocked: Bool {
             let v = (lock ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return v == "1" || v == "true" || v == "yes"
+            return v == "1" || v == "true" || v == "yes" || v == "locked"
         }
+
+        /// 卡密到期 / 未解锁（中文源 lock=1；lock 缺失但明确标记锁定字符串也算）
+        public var needsUnlock: Bool { isLocked }
 
         public struct Screenshots: Decodable, Hashable, Sendable {
             public var iPhone: [URL]?
