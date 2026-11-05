@@ -89,12 +89,42 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         
         _copyServerCertificates()
         _addDefaultCertificates()
+        _syncBoundUDIDFromInfoPlist()
 
 #if SERVER
         // fallback just in case xd
         _downloadSSLCertificates()
 #endif
         return true
+    }
+
+    /// 把签包装入的绑定 UDID 同步到 UserDefaults，供设置页展示
+    private func _syncBoundUDIDFromInfoPlist() {
+        let keys = ["com.yyy.sign.udid", "com.kyq.sign.udid"]
+        for key in keys {
+            if let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String {
+                let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty {
+                    UserDefaults.standard.set(value, forKey: "kyq.bound.udid")
+                    return
+                }
+            }
+        }
+        // 兜底：包内明文文件（防止部分签名器改写 Info.plist 丢掉自定义键）
+        let fm = FileManager.default
+        let fileCandidates: [URL] = [
+            Bundle.main.bundleURL.appendingPathComponent("kyq-udid.txt"),
+            Bundle.main.url(forResource: "kyq-udid", withExtension: "txt"),
+        ].compactMap { $0 }
+        for url in fileCandidates where fm.fileExists(atPath: url.path) {
+            if let raw = try? String(contentsOf: url, encoding: .utf8) {
+                let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty {
+                    UserDefaults.standard.set(value, forKey: "kyq.bound.udid")
+                    return
+                }
+            }
+        }
     }
     
     private func _createPipeline() {

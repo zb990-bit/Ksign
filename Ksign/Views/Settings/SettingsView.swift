@@ -7,10 +7,13 @@
 
 import SwiftUI
 import NimbleViews
+import UIKit
 
 // MARK: - View
 struct SettingsView: View {
     @AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
+    @AppStorage("kyq.bound.udid") private var _storedBoundUDID: String = ""
+    @State private var _didCopyUDID = false
     @FetchRequest(
         entity: CertificatePair.entity(),
         sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)],
@@ -27,10 +30,61 @@ struct SettingsView: View {
         return _certificates[_storedSelectedCert]
     }
 
+    /// 签包装入的绑定 UDID：Info.plist / 包内文件 / UserDefaults
+    private var boundUDID: String? {
+        let candidates: [String?] = [
+            Bundle.main.object(forInfoDictionaryKey: "com.yyy.sign.udid") as? String,
+            Bundle.main.object(forInfoDictionaryKey: "com.kyq.sign.udid") as? String,
+            Self._readBundledUDIDFile(),
+            _storedBoundUDID.isEmpty ? nil : _storedBoundUDID,
+        ]
+        for raw in candidates {
+            let value = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !value.isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
+
+    private static func _readBundledUDIDFile() -> String? {
+        let fm = FileManager.default
+        let roots: [URL] = [
+            Bundle.main.bundleURL.appendingPathComponent("kyq-udid.txt"),
+            Bundle.main.url(forResource: "kyq-udid", withExtension: "txt"),
+        ].compactMap { $0 }
+
+        for url in roots where fm.fileExists(atPath: url.path) {
+            if let text = try? String(contentsOf: url, encoding: .utf8) {
+                let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty { return value }
+            }
+        }
+
+        let assets = Bundle.main.url(forResource: "signing-assets", withExtension: nil)
+            ?? Bundle.main.bundleURL.appendingPathComponent("signing-assets")
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: assets.path, isDirectory: &isDir), isDir.boolValue,
+              let folders = try? fm.contentsOfDirectory(at: assets, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)
+        else {
+            return nil
+        }
+        for folder in folders {
+            let udidFile = folder.appendingPathComponent("udid.txt")
+            if let text = try? String(contentsOf: udidFile, encoding: .utf8) {
+                let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty { return value }
+            }
+        }
+        return nil
+    }
+
 	// MARK: Body
     var body: some View {
 		NBNavigationView(.localized("Settings")) {
 			Form {
+                _deviceUDIDSection()
+
 				Section {
                     NavigationLink(destination: AppIconView()) {
                         Label(.localized("App Icon"), systemImage: "app.badge")
@@ -92,6 +146,44 @@ struct SettingsView: View {
 
 // MARK: - View extension
 extension SettingsView {
+    @ViewBuilder
+    private func _deviceUDIDSection() -> some View {
+        NBSection(.localized("Device")) {
+            if let udid = boundUDID {
+                HStack(spacing: 10) {
+                    Text(.localized("UDID"))
+                        .foregroundStyle(.primary)
+                    Text(udid)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        UIPasteboard.general.string = udid
+                        _didCopyUDID = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                            _didCopyUDID = false
+                        }
+                    } label: {
+                        Label(
+                            _didCopyUDID ? .localized("Copied") : .localized("Copy"),
+                            systemImage: _didCopyUDID ? "checkmark" : "doc.on.doc"
+                        )
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderless)
+                    .tint(.accentColor)
+                }
+            } else {
+                Text(.localized("No bound UDID yet. It appears after signing with a device UDID."))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
 	@ViewBuilder
 	private func _directories() -> some View {
 		NBSection(.localized("Misc")) {
