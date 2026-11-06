@@ -278,29 +278,22 @@ struct SourceAppsView: View {
 
 // MARK: - Extension: View (Filter helpers)
 extension SourceAppsView {
-    /// 当前已加载软件源里出现过的应用分类（去重）
+    /// 当前已加载应用的后台「类型」分类（去重）；不再回退成软件源名称。
     private var _availableCategories: [String] {
         let repos = _sources ?? []
         var seen = Set<String>()
-        var ordered: [String] = []
         for repo in repos {
             for app in repo.apps {
                 let raw = (app.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !raw.isEmpty, !seen.contains(raw) else { continue }
+                guard !raw.isEmpty else { continue }
                 seen.insert(raw)
-                ordered.append(raw)
             }
         }
-        // 若源内无 category 字段：用软件源名称作为分类
-        if ordered.isEmpty {
-            for repo in repos {
-                let name = (repo.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !name.isEmpty, !seen.contains(name) else { continue }
-                seen.insert(name)
-                ordered.append(name)
-            }
+        let preferred = ASRepository.App.preferredCategoryOrder.filter { seen.contains($0) }
+        let rest = seen.subtracting(preferred).sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
         }
-        return ordered.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return preferred + rest
     }
 }
 

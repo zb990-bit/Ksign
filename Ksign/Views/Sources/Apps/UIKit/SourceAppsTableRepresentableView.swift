@@ -286,24 +286,17 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         
         if let categoryFilter, !categoryFilter.isEmpty {
             let appCategory = (entry.app.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !appCategory.isEmpty {
-                if appCategory != categoryFilter { return false }
-            } else {
-                // 无 category 时按软件源名称筛选
-                let sourceName = (entry.source.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if sourceName != categoryFilter { return false }
-            }
+            if appCategory != categoryFilter { return false }
         }
         
+        // 付费筛选对齐后台 lock：0=免费，1=收费（与是否已解锁无关）
         switch paymentFilter {
         case .all:
             break
         case .free:
-            // 无需解锁、或已有下载链 → 视为免费/可直接获取
-            if entry.app.needsUnlock { return false }
+            if !entry.app.isFreeInSource { return false }
         case .paid:
-            // 需卡密/解锁 → 视为收费
-            if !entry.app.needsUnlock { return false }
+            if !entry.app.isPaidInSource { return false }
         }
         
         return true

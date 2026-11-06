@@ -24,6 +24,13 @@ enum SourceAppsPaymentFilter: String, CaseIterable, Identifiable {
 	}
 }
 
+private struct FilterSheetContentHeightKey: PreferenceKey {
+	static var defaultValue: CGFloat = 0
+	static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+		value = max(value, nextValue())
+	}
+}
+
 struct SourceAppsFilterSheet: View {
 	@Environment(\.dismiss) private var dismiss
 	
@@ -33,52 +40,70 @@ struct SourceAppsFilterSheet: View {
 	@Binding var sortOption: SourceAppsView.SortOption
 	@Binding var sortAscending: Bool
 	
+	/// 导航栏 + 拖拽条大致高度；内容区实测后相加作为 detent。
+	@State private var _sheetHeight: CGFloat = 320
+	private let _chromeHeight: CGFloat = 56
+	
 	var body: some View {
 		NavigationStack {
-			ScrollView {
-				VStack(alignment: .leading, spacing: 22) {
-					_section(title: .localized("Category")) {
-						_chipRow(items: [_allLabel] + categories, selected: selectedCategoryTitle) { title in
-							if title == _allLabel {
-								selectedCategory = nil
-							} else {
-								selectedCategory = title
-							}
-						}
-					}
-					
-					_section(title: .localized("Payment")) {
-						_chipRow(
-							items: SourceAppsPaymentFilter.allCases.map(\.title),
-							selected: paymentFilter.title
-						) { title in
-							if let match = SourceAppsPaymentFilter.allCases.first(where: { $0.title == title }) {
-								paymentFilter = match
-							}
-						}
-					}
-					
-					_section(title: .localized("Sort")) {
-						_chipRow(
-							items: SourceAppsView.SortOption.allCases.map(\.displayName),
-							selected: sortOption.displayName
-						) { title in
-							guard let opt = SourceAppsView.SortOption.allCases.first(where: { $0.displayName == title }) else {
-								return
-							}
-							if sortOption == opt {
-								sortAscending.toggle()
-							} else {
-								sortOption = opt
-								sortAscending = (opt != .date)
-							}
+			VStack(alignment: .leading, spacing: 22) {
+				_section(title: .localized("Category")) {
+					_chipRow(items: [_allLabel] + categories, selected: selectedCategoryTitle) { title in
+						if title == _allLabel {
+							selectedCategory = nil
+						} else {
+							selectedCategory = title
 						}
 					}
 				}
-				.padding(.horizontal, 16)
-				.padding(.top, 8)
-				.padding(.bottom, 24)
+				
+				_section(title: .localized("Payment")) {
+					_chipRow(
+						items: SourceAppsPaymentFilter.allCases.map(\.title),
+						selected: paymentFilter.title
+					) { title in
+						if let match = SourceAppsPaymentFilter.allCases.first(where: { $0.title == title }) {
+							paymentFilter = match
+						}
+					}
+				}
+				
+				_section(title: .localized("Sort")) {
+					_chipRow(
+						items: SourceAppsView.SortOption.allCases.map(\.displayName),
+						selected: sortOption.displayName
+					) { title in
+						guard let opt = SourceAppsView.SortOption.allCases.first(where: { $0.displayName == title }) else {
+							return
+						}
+						if sortOption == opt {
+							sortAscending.toggle()
+						} else {
+							sortOption = opt
+							sortAscending = (opt != .date)
+						}
+					}
+				}
 			}
+			.padding(.horizontal, 16)
+			.padding(.top, 8)
+			.padding(.bottom, 20)
+			.background(
+				GeometryReader { geo in
+					Color.clear.preference(
+						key: FilterSheetContentHeightKey.self,
+						value: geo.size.height
+					)
+				}
+			)
+			.onPreferenceChange(FilterSheetContentHeightKey.self) { contentH in
+				guard contentH > 0 else { return }
+				let next = contentH + _chromeHeight
+				if abs(next - _sheetHeight) > 1 {
+					_sheetHeight = next
+				}
+			}
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 			.navigationTitle(.localized("Filter"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
@@ -95,8 +120,9 @@ struct SourceAppsFilterSheet: View {
 				}
 			}
 		}
-		.presentationDetents([.medium, .large])
+		.presentationDetents([.height(_sheetHeight)])
 		.presentationDragIndicator(.visible)
+		.presentationContentInteraction(.scrolls)
 	}
 	
 	private var _allLabel: String { .localized("All") }

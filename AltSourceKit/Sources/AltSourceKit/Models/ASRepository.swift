@@ -262,6 +262,8 @@ extension ASRepository {
         public var size: Int64?
 
         public var category: String?
+        /// 中文源后台「类型」原始值（常见为 "1"…"5"）；筛选时映射为应用/游戏等中文名。
+        public var typeCode: String?
 
         public var beta: Bool?
 
@@ -285,12 +287,36 @@ extension ASRepository {
             return v == "1" || v == "true" || v == "yes" || v == "locked"
         }
 
+        /// 后台「收费」：`lock=1`（与是否已解锁无关；已解锁收费应用仍属收费分类）。
+        public var isPaidInSource: Bool { isLocked }
+
+        /// 后台「免费」：`lock=0` / 未标记收费。
+        public var isFreeInSource: Bool { !isPaidInSource }
+
         /// 需要解锁：中文源常年 `lock=1`；卡密有效时仍带 lock=1，但会下发 downloadURL。
         /// 因此「有下载地址 = 已解锁可获取」；仅 lock 且无地址才弹解锁。
         public var needsUnlock: Bool {
             if currentDownloadUrl != nil { return false }
             return isLocked
         }
+
+        /// 中文源 `type` 数字 → 后台分类名（与 category 管理页一致）。
+        public static func categoryName(forTypeCode raw: String) -> String? {
+            switch raw.trimmingCharacters(in: .whitespacesAndNewlines) {
+            case "1": return "应用"
+            case "2": return "游戏"
+            case "3": return "影音"
+            case "4": return "工具"
+            case "5": return "插件"
+            case "0": return "其他"
+            default: return nil
+            }
+        }
+
+        /// 筛选 chips 优先顺序
+        public static let preferredCategoryOrder: [String] = [
+            "应用", "游戏", "影音", "工具", "插件", "其他",
+        ]
 
         public struct Screenshots: Decodable, Hashable, Sendable {
             public var iPhone: [URL]?
@@ -382,10 +408,38 @@ extension ASRepository {
                 ?? (try? container.decodeIfPresent(String.self, forKey: .size))
                 .flatMap { Int64($0) }
 
-            self.category = try container.decodeIfPresent(
+            let rawCategory = try container.decodeIfPresent(
                 String.self,
                 forKey: .category
-            )
+            )?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            // 中文源：`type` 为分类 ID（1应用/2游戏/3影音/4工具/5插件）
+            let rawType: String? = {
+                if let s = try? container.decodeIfPresent(String.self, forKey: .type) {
+                    let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return t.isEmpty ? nil : t
+                }
+                if let i = try? container.decodeIfPresent(Int.self, forKey: .type) {
+                    return String(i)
+                }
+                return nil
+            }()
+            self.typeCode = rawType
+
+            let rawTypeName = (try? container.decodeIfPresent(String.self, forKey: .typename))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if let rawCategory, !rawCategory.isEmpty {
+                // 已是中文名或 AltStore 风格分类
+                self.category = Self.categoryName(forTypeCode: rawCategory) ?? rawCategory
+            } else if let rawType {
+                self.category = Self.categoryName(forTypeCode: rawType) ?? rawType
+            } else if let rawTypeName, !rawTypeName.isEmpty {
+                // 部分同源后台直接下发中文类型名
+                self.category = Self.categoryName(forTypeCode: rawTypeName) ?? rawTypeName
+            } else {
+                self.category = nil
+            }
 
             self.beta =
                 (try? container.decodeIfPresent(Bool.self, forKey: .beta)) ?? false
@@ -473,7 +527,7 @@ extension ASRepository {
             case name, subtitle, description
             case developer = "developerName"
             case versions, version, versionDate, versionDescription, downloadURL,
-                localizedDescription, iconURL, icon, iconUrl, imageURL, logo, tintColor, size, category, beta
+                localizedDescription, iconURL, icon, iconUrl, imageURL, logo, tintColor, size, category, type, typename, beta
             case permissions, appPermissions
             case screenshots, screenshotURLs
             case marketplaceID
