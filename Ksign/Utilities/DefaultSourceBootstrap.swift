@@ -19,14 +19,30 @@ enum DefaultSourceBootstrap {
 	private static let skippedURLsKey = "Feather.defaultSource.skippedURLs"
 	private static let lastAppliedKey = "Feather.defaultSource.lastAppliedURL"
 	
+	/// 避免启动 bootstrap 与应用商店首屏同时加源
+	@MainActor private static var _inFlight: Task<Void, Never>?
+	
 	/// App 启动后调用：静默请求配置并添加默认源（已存在 / 用户删过则跳过）。
 	static func runIfNeeded() {
-		Task.detached(priority: .utility) {
-			let remoteURL = await fetchConfiguredURL() ?? fallbackURL
-			await MainActor.run {
-				apply(urlString: remoteURL)
+		Task { await ensureDefaultSource() }
+	}
+	
+	/// 应用商店首屏可 await：保证默认源加完（或确认已有源）再拉列表，避免一直转圈。
+	@discardableResult
+	static func ensureDefaultSource() async -> Bool {
+		let task: Task<Void, Never> = await MainActor.run {
+			if let existing = _inFlight {
+				return existing
 			}
+			let created = Task<Void, Never> {
+				await _ensureDefaultSourceBody()
+				await MainActor.run { _inFlight = nil }
+			}
+			_inFlight = created
+			return created
 		}
+		await task.value
+		return await MainActor.run { !Storage.shared.getSources().isEmpty }
 	}
 	
 	/// 用户删除源时调用：避免下次启动又自动加回同一地址。
@@ -37,8 +53,18 @@ enum DefaultSourceBootstrap {
 		UserDefaults.standard.set(Array(skipped), forKey: skippedURLsKey)
 	}
 	
+	private static func _ensureDefaultSourceBody() async {
+		let alreadyHaveSource = await MainActor.run {
+			!Storage.shared.getSources().isEmpty
+		}
+		if alreadyHaveSource { return }
+		
+		let remoteURL = await fetchConfiguredURL() ?? fallbackURL
+		await applyAndWait(urlString: remoteURL)
+	}
+	
 	@MainActor
-	private static func apply(urlString: String) {
+	private static func applyAndWait(urlString: String) async {
 		guard let normalized = normalize(urlString),
 			  let url = URL(string: normalized),
 			  let scheme = url.scheme?.lowercased(),
@@ -54,8 +80,11 @@ enum DefaultSourceBootstrap {
 			return
 		}
 		
-		FR.handleSource(normalized, silent: true) {
-			UserDefaults.standard.set(normalized, forKey: lastAppliedKey)
+		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+			FR.handleSource(normalized, silent: true) {
+				UserDefaults.standard.set(normalized, forKey: lastAppliedKey)
+				continuation.resume()
+			}
 		}
 	}
 	

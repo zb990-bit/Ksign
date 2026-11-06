@@ -99,10 +99,7 @@ final class SourcesViewModel: ObservableObject {
 		}
 
 		guard !sourcesArray.isEmpty else {
-			await MainActor.run {
-				self.sources = [:]
-				self.contentRevision &+= 1
-			}
+			// 首次安装 bootstrap 未完成时可能传入空列表：勿清空已有预加载缓存
 			return
 		}
 

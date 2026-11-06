@@ -7,6 +7,7 @@
 
 import SwiftUI
 import AltSourceKit
+import Combine
 
 // MARK: - Representable
 struct SourceAppsTableRepresentableView: UIViewRepresentable {
@@ -120,6 +121,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     private var _cachedSortedApps: [(source: ASRepository, app: ASRepository.App)] = []
     weak var uiTableView: UITableView?
     private var _headerHost: UIHostingController<AnyView>?
+    private var _completedCancellable: AnyCancellable?
     
     private var _allAppsWithSource: [(source: ASRepository, app: ASRepository.App)] {
         sources.flatMap { source in source.apps.map { (source: source, app: $0) } }
@@ -152,6 +154,15 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         if sortOption != .default {
             invalidateCache()
         }
+        
+        // UIHostingConfiguration 不会自动跟着 completedIds 刷新，需主动 reload
+        _completedCancellable = DownloadManager.shared.$completedIds
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let tableView = self?.uiTableView else { return }
+                tableView.reloadData()
+            }
     }
     
     /// 可选 News 作为 tableHeader（「最后更新」已移到导航栏标题旁）

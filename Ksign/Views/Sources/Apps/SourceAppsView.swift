@@ -133,6 +133,8 @@ struct SourceAppsView: View {
         }
         .onAppear {
             _migrateDefaultSortIfNeeded()
+            // 下载页删包后回到商店：立刻把「完成」收回「获取」
+            DownloadManager.shared.reconcileCompletedDownloads()
             _load()
             hasLoadedOnce = true
             _sortOption = SortOption(rawValue: _sortOptionRawValue) ?? .date
@@ -240,9 +242,12 @@ struct SourceAppsView: View {
     private func _load() {
         isLoading = true
         var loadedSources = object.compactMap { viewModel.repository(for: $0) }
-        // 首次加源：Core Data FetchRequest 可能晚于 applyPreloaded；应用商店回退读 Storage，避免空白到杀进程
+        // 首次加源：Core Data FetchRequest 可能晚于 applyPreloaded；应用商店回退读 Storage / 内存缓存
         if loadedSources.isEmpty, fromAppStore, !viewModel.sources.isEmpty {
             loadedSources = Storage.shared.getSources().compactMap { viewModel.repository(for: $0) }
+            if loadedSources.isEmpty {
+                loadedSources = Array(viewModel.sources.values)
+            }
         }
         _sources = loadedSources.isEmpty ? nil : loadedSources
         withAnimation(.easeIn(duration: 0.2)) {

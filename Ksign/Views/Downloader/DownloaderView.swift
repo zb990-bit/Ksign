@@ -90,6 +90,10 @@ struct DownloaderView: View {
                    _addDownload()
                 }
             }
+            .onAppear {
+                downloadManager.loadDownloadedIPAs()
+                libraryManager.reconcileCompletedDownloads()
+            }
             .onChange(of: libraryManager.downloads.count) { _ in
                 downloadManager.loadDownloadedIPAs()
             }
@@ -236,6 +240,8 @@ Enter the URL of the website containing the IPA file (Direct install/ITMS Servic
         
         do {
             try FileManager.default.removeItem(at: item.localPath)
+            // 同步应用商店「完成」→「获取」
+            libraryManager.clearCompleted(matchingFileName: item.localPath.lastPathComponent)
             
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                 if let index = downloadManager.downloadItems.firstIndex(where: { $0.id == item.id }) {

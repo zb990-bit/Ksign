@@ -61,10 +61,13 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 class DownloadManager: NSObject, ObservableObject {
 	static let shared = DownloadManager()
 	
-    @Published var downloads: [Download] = []
+	@Published var downloads: [Download] = []
 	/// Source app ids that finished download+import (show 「完成」)
 	@Published private(set) var completedIds: Set<String> = []
+	/// completedId → IPA file name under Documents/Downloads (used to clear 「完成」 when package is deleted)
+	private var completedFileNames: [String: String] = [:]
 	private let _completedIdsKey = "Feather.completedSourceDownloadIds"
+	private let _completedFilesKey = "Feather.completedSourceDownloadFiles"
 	
 	var manualDownloads: [Download] {
 		downloads.filter { isManualDownload($0.id) }
@@ -89,16 +92,23 @@ class DownloadManager: NSObject, ObservableObject {
 		if let saved = UserDefaults.standard.array(forKey: _completedIdsKey) as? [String] {
 			completedIds = Set(saved)
 		}
+		if let savedFiles = UserDefaults.standard.dictionary(forKey: _completedFilesKey) as? [String: String] {
+			completedFileNames = savedFiles
+		}
+		reconcileCompletedDownloads()
     }
 
 	func isCompleted(id: String) -> Bool {
 		completedIds.contains(id)
 	}
 
-	func markCompleted(id: String) {
+	func markCompleted(id: String, fileName: String? = nil) {
 		DispatchQueue.main.async {
 			self.completedIds.insert(id)
-			UserDefaults.standard.set(Array(self.completedIds), forKey: self._completedIdsKey)
+			if let fileName, !fileName.isEmpty {
+				self.completedFileNames[id] = fileName
+			}
+			self._persistCompleted()
 			self.objectWillChange.send()
 		}
 	}
@@ -106,9 +116,57 @@ class DownloadManager: NSObject, ObservableObject {
 	func clearCompleted(id: String) {
 		DispatchQueue.main.async {
 			self.completedIds.remove(id)
-			UserDefaults.standard.set(Array(self.completedIds), forKey: self._completedIdsKey)
+			self.completedFileNames.removeValue(forKey: id)
+			self._persistCompleted()
 			self.objectWillChange.send()
 		}
+	}
+
+	/// Clear 「完成」 when an IPA is removed from the Downloads tab (or Documents/Downloads).
+	func clearCompleted(matchingFileName fileName: String) {
+		guard !fileName.isEmpty else { return }
+		DispatchQueue.main.async {
+			var toRemove = Set(self.completedFileNames.compactMap { $0.value == fileName ? $0.key : nil })
+			// Fallback: uniqueId embeds the download URL / path
+			for id in self.completedIds where id.hasSuffix(fileName) || id.contains("/\(fileName)") {
+				toRemove.insert(id)
+			}
+			guard !toRemove.isEmpty else { return }
+			for id in toRemove {
+				self.completedIds.remove(id)
+				self.completedFileNames.removeValue(forKey: id)
+			}
+			self._persistCompleted()
+			self.objectWillChange.send()
+		}
+	}
+
+	/// Drop completed entries whose Downloads-folder IPA no longer exists.
+	func reconcileCompletedDownloads() {
+		let apply: () -> Void = {
+			let downloadsDir = URL.documentsDirectory.appendingPathComponent("Downloads")
+			let staleIds = self.completedFileNames.compactMap { id, fileName -> String? in
+				let path = downloadsDir.appendingPathComponent(fileName).path
+				return FileManager.default.fileExists(atPath: path) ? nil : id
+			}
+			guard !staleIds.isEmpty else { return }
+			for id in staleIds {
+				self.completedIds.remove(id)
+				self.completedFileNames.removeValue(forKey: id)
+			}
+			self._persistCompleted()
+			self.objectWillChange.send()
+		}
+		if Thread.isMainThread {
+			apply()
+		} else {
+			DispatchQueue.main.async(execute: apply)
+		}
+	}
+
+	private func _persistCompleted() {
+		UserDefaults.standard.set(Array(completedIds), forKey: _completedIdsKey)
+		UserDefaults.standard.set(completedFileNames, forKey: _completedFilesKey)
 	}
     
     func startDownload(
@@ -221,7 +279,12 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 				if err == nil {
 					if let dl = dl {
-						self.markCompleted(id: dl.id)
+						let downloadsDir = URL.documentsDirectory.appendingPathComponent("Downloads")
+						let savedInDownloads = url.standardizedFileURL.path.hasPrefix(downloadsDir.standardizedFileURL.path)
+						self.markCompleted(
+							id: dl.id,
+							fileName: savedInDownloads ? url.lastPathComponent : nil
+						)
 					}
 					self._notifyDownloadCompleted(fileName: url.lastPathComponent)
 				}

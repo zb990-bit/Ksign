@@ -10,9 +10,9 @@ import NimbleJSON
 import NimbleViews
 
 struct ServerView: View {
-	// 默认：半本地 + 仅 localhost（首次无键时 AppStorage 默认值生效；已有用户见 FeatherApp 迁移）
+	// 默认：国内服务器 + 仅 localhost（首次无键时 AppStorage 默认值生效；已有用户见 FeatherApp 迁移）
 	@AppStorage("Feather.ipFix") private var _ipFix: Bool = true
-	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 1
+	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 2
 	
 	/// 0 完全本地 / 1 国外服务器（原半本地）/ 2 国内服务器（i.kyzsalist.cn）
 	private let _serverMethods: [String] = [

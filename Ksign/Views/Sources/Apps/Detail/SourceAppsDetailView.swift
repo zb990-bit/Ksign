@@ -71,7 +71,7 @@ struct SourceAppsDetailView: View {
                 if let notes = app.softwareNotes {
                     NBSection(.localized("Software Notes")) {
                         VStack(alignment: .leading, spacing: 2) {
-                            ExpandableText(text: notes, lineLimit: 4)
+                            ExpandableText(text: notes, lineLimit: 4, initiallyExpanded: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }

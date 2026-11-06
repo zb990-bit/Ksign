@@ -128,15 +128,15 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// 默认安装：半本地 + 仅 localhost（一次性迁移，之后用户可自行改）
+    /// 默认安装：国内服务器 + 仅 localhost（一次性迁移，之后用户可自行改）
     private func _applyInstallDefaultsIfNeeded() {
-        let migrationKey = "install.defaults.semilocal_localhost_20261105"
+        let migrationKey = "install.defaults.domestic_server_20261106"
         UserDefaults.standard.register(defaults: [
-            "Feather.serverMethod": 1,
+            "Feather.serverMethod": 2,
             "Feather.ipFix": true,
         ])
         guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
-        UserDefaults.standard.set(1, forKey: "Feather.serverMethod")
+        UserDefaults.standard.set(2, forKey: "Feather.serverMethod")
         UserDefaults.standard.set(true, forKey: "Feather.ipFix")
         UserDefaults.standard.set(true, forKey: migrationKey)
     }

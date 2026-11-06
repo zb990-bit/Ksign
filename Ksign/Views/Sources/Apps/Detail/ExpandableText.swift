@@ -11,9 +11,17 @@ import SwiftUI
 struct ExpandableText: View {
 	let text: String
 	let lineLimit: Int
+	var initiallyExpanded: Bool = false
 
-	@State private var expanded: Bool = false
+	@State private var expanded: Bool
 	@State private var truncated: Bool = false
+
+	init(text: String, lineLimit: Int, initiallyExpanded: Bool = false) {
+		self.text = text
+		self.lineLimit = lineLimit
+		self.initiallyExpanded = initiallyExpanded
+		_expanded = State(initialValue: initiallyExpanded)
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 4) {
@@ -21,22 +29,22 @@ struct ExpandableText: View {
 				.lineLimit(expanded ? nil : lineLimit)
 				.background(
 					Text(text)
-						.lineLimit(lineLimit)
+						.fixedSize(horizontal: false, vertical: true)
+						.hidden()
 						.background(GeometryReader { proxy in
 							Color.clear
 								.onAppear {
 									let totalHeight = proxy.size.height
 									let lineHeight = UIFont.preferredFont(forTextStyle: .body).lineHeight
-									truncated = totalHeight > lineHeight * CGFloat(lineLimit)
+									truncated = totalHeight > lineHeight * CGFloat(lineLimit) + 1
 								}
 						})
-						.hidden()
 				)
-                .onTapGesture {pGesture in
-                    withAnimation {
-                        expanded.toggle()
-                    }
-                }
+				.onTapGesture {
+					withAnimation {
+						expanded.toggle()
+					}
+				}
 
 			if truncated {
 				Button(action: {
@@ -52,4 +60,3 @@ struct ExpandableText: View {
 		}
 	}
 }
-

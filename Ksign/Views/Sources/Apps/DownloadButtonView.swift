@@ -108,6 +108,7 @@ struct DownloadButtonView: View {
 		.onChange(of: downloadManager.completedIds) { _ in }
 		.onChange(of: sourcesViewModel.sources.count) { _ in }
 		.animation(.easeInOut(duration: 0.3), value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
+		.animation(.easeInOut(duration: 0.3), value: downloadManager.completedIds)
 		.alert(.localized("Unable to Download"), isPresented: $_showNoURLAlert) {
 			Button(.localized("OK"), role: .cancel) {}
 		} message: {
