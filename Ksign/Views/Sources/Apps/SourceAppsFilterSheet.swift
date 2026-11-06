@@ -122,7 +122,6 @@ struct SourceAppsFilterSheet: View {
 		}
 		.presentationDetents([.height(_sheetHeight)])
 		.presentationDragIndicator(.visible)
-		.presentationContentInteraction(.scrolls)
 	}
 	
 	private var _allLabel: String { .localized("All") }
