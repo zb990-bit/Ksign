@@ -134,10 +134,7 @@ private extension DownloaderView {
     }
     
     func webViewSheet(url: URL) -> some View {
-        WebViewSheet(
-            downloadManager: downloadManager,
-            url: url,
-        )
+        WebViewSheet(url: url)
     }
     
     @ViewBuilder
@@ -192,14 +189,11 @@ Enter the URL of the website containing the IPA file (Direct install/ITMS Servic
         print(validUrl)
         
         if downloadManager.isIPAFile(validUrl) {
-            downloadManager.checkFileTypeAndDownload(url: validUrl) { result in
-                switch result {
-                case .success:
-                    UIAlertController.showAlertWithOk(title: .localized("Success"), message: .localized("The IPA file is being downloaded!\nYou can close this window or download more!"))
-                case .failure(let error):
-                    UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
-                }
-            }
+            // 与软件源/网页下载同一套：下载中进度 + 完成后自动导入资料库
+            _ = libraryManager.startDownload(
+                from: validUrl,
+                id: "FeatherManualDownload_\(UUID().uuidString)"
+            )
         } else {
             print("validUrl: \(validUrl)")
             webViewURL = validUrl

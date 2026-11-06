@@ -9,52 +9,52 @@ import SwiftUI
 import WebKit
 
 struct WebViewContainer: UIViewRepresentable {
-    @ObservedObject var downloadManager: IPADownloadManager
     var url: URL
+    /// 已开始走 DownloadManager（下载页可显示进度）时回调，用于关闭浏览器
+    var onDownloadStarted: (() -> Void)? = nil
+
     func makeCoordinator() -> WebViewCoordinator {
         WebViewCoordinator(self)
     }
-    
+
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        
         config.processPool = WKProcessPool()
-        
+
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
-        
-        let request = URLRequest(url: url)
-        webView.load(request)
-        
+        webView.load(URLRequest(url: url))
         return webView
     }
-    
+
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        // Updates happen through bindings and coordinator
+        context.coordinator.parent = self
     }
-    
+
     func handleITMSURL(_ url: URL) {
-        downloadManager.handleITMSServicesURL(url) { result in
+        IPADownloadManager.resolveITMSIPAURL(url) { result in
             DispatchQueue.main.async {
                 switch result {
-                case .success:
-                    UIAlertController.showAlertWithOk(title: .localized("Success"), message: .localized("The IPA file is being downloaded!\nYou can close this window or download more!"))
+                case .success(let ipaURL):
+                    self.beginLibraryDownload(from: ipaURL)
                 case .failure(let error):
-                    UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
+                    UIAlertController.showAlertWithOk(
+                        title: .localized("Error"),
+                        message: error.localizedDescription
+                    )
                 }
             }
         }
     }
-    
+
     func downloadDirectFile(_ url: URL) {
-        downloadManager.checkFileTypeAndDownload(url: url) { result in
-            switch result {
-            case .success:
-                UIAlertController.showAlertWithOk(title: .localized("Success"), message: .localized("The IPA file is being downloaded!\nYou can close this window or download more!"))
-            case .failure(let error):
-                UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
-            }
-        }
+        beginLibraryDownload(from: url)
+    }
+
+    private func beginLibraryDownload(from url: URL) {
+        let id = "FeatherManualDownload_\(UUID().uuidString)"
+        _ = DownloadManager.shared.startDownload(from: url, id: id)
+        onDownloadStarted?()
     }
 }

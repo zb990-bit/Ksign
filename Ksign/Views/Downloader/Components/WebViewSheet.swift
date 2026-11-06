@@ -9,19 +9,19 @@ import SwiftUI
 import WebKit
 
 struct WebViewSheet: View {
-    @ObservedObject var downloadManager: IPADownloadManager
     @Environment(\.dismiss) private var dismiss
 
     let url: URL
-    
+
     var body: some View {
         NavigationView {
             ZStack {
                 WebViewContainer(
-                    downloadManager: downloadManager,
                     url: url,
+                    onDownloadStarted: {
+                        dismiss()
+                    }
                 )
-                
             }
             .navigationTitle(.localized("Web Browser"))
             .navigationBarTitleDisplayMode(.inline)

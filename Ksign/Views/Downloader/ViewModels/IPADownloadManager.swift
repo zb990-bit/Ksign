@@ -138,7 +138,8 @@ class IPADownloadManager: NSObject, ObservableObject {
         }
     }
     
-    func handleITMSServicesURL(_ url: URL, completion: @escaping (Result<String, Error>) -> Void) {
+    /// 仅解析 itms-services 清单里的 IPA 直链，不开始本管理器下载。
+    static func resolveITMSIPAURL(_ url: URL, completion: @escaping (Result<URL, Error>) -> Void) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let queryItems = components.queryItems,
               let manifestURLString = queryItems.first(where: { $0.name == "url" })?.value,
@@ -146,23 +147,32 @@ class IPADownloadManager: NSObject, ObservableObject {
             completion(.failure(NSError(domain: "ITMSError", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid manifest URL"])))
             return
         }
-        
-        urlSession.dataTask(with: manifestURL) { [weak self] data, _, error in
-            guard let self = self else { return }
-            if let error = error { completion(.failure(error)); return }
-            guard let data = data else { completion(.failure(NSError(domain: "ITMSError", code: 2, userInfo: [NSLocalizedDescriptionKey: "No data"]))); return }
-            
-            self.parseManifestPlist(data) { result in
-                switch result {
-                case .success(let url):
-                    let filename = url.lastPathComponent.isEmpty ? "app.ipa" : url.lastPathComponent
-                    self.startDownload(url: url, filename: filename)
-                    completion(.success(filename))
-                case .failure(let error):
-                    completion(.failure(error))
-                }
+
+        URLSession.shared.dataTask(with: manifestURL) { data, _, error in
+            if let error = error {
+                completion(.failure(error))
+                return
             }
+            guard let data = data else {
+                completion(.failure(NSError(domain: "ITMSError", code: 2, userInfo: [NSLocalizedDescriptionKey: "No data"])))
+                return
+            }
+            Self.parseManifestPlistData(data, completion: completion)
         }.resume()
+    }
+
+    func handleITMSServicesURL(_ url: URL, completion: @escaping (Result<String, Error>) -> Void) {
+        Self.resolveITMSIPAURL(url) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let ipaURL):
+                let filename = ipaURL.lastPathComponent.isEmpty ? "app.ipa" : ipaURL.lastPathComponent
+                self.startDownload(url: ipaURL, filename: filename)
+                completion(.success(filename))
+            case .failure(let error):
+                completion(.failure(error))
+            }
+        }
     }
 
     func checkFileTypeAndDownload(url: URL, completion: @escaping (Result<String, Error>) -> Void) {
@@ -175,12 +185,16 @@ class IPADownloadManager: NSObject, ObservableObject {
     }
     
     private func parseManifestPlist(_ data: Data, completion: @escaping (Result<URL, Error>) -> Void) {
+        Self.parseManifestPlistData(data, completion: completion)
+    }
+
+    private static func parseManifestPlistData(_ data: Data, completion: @escaping (Result<URL, Error>) -> Void) {
         do {
             if let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
                let items = plist["items"] as? [[String: Any]],
                let firstItem = items.first,
                let assets = firstItem["assets"] as? [[String: Any]] {
-                
+
                 for asset in assets {
                     if let kind = asset["kind"] as? String, kind == "software-package",
                        let urlString = asset["url"] as? String,
