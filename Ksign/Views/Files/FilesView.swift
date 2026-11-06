@@ -82,6 +82,7 @@ struct FilesView: View {
         ZStack {
             contentView
                 .navigationTitle(navigationTitle)
+                .navigationBarTitleDisplayMode(.inline)
                 .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always))
                 .refreshable {
                     if isRootView {
@@ -229,11 +230,14 @@ struct FilesView: View {
     // MARK: - Helper Properties
     
     private var navigationTitle: String {
+        // 根目录文件夹名是 Documents，导航栏显示本地化「文件」
+        if isRootView {
+            return .localized("Files")
+        }
         if let directoryURL = directoryURL {
             return directoryURL.lastPathComponent
-        } else {
-            return viewModel.currentDirectory.lastPathComponent
         }
+        return viewModel.currentDirectory.lastPathComponent
     }
     
 

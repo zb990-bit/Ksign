@@ -40,8 +40,18 @@ struct InstallPreviewView: View {
 	// MARK: Body
 	var body: some View {
 		ZStack {
-			InstallProgressView(app: app, viewModel: viewModel)
-			_status()
+			VStack(spacing: 0) {
+				Spacer(minLength: 12)
+				
+				InstallProgressView(app: app, viewModel: viewModel)
+				
+				Spacer(minLength: 16)
+				
+				_status()
+				
+				Spacer(minLength: 12)
+			}
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
 
 			// Hidden in-app webview (LCSign / 全能签 style) — no Safari chrome.
 			InstallTriggerWebView(
@@ -53,9 +63,9 @@ struct InstallPreviewView: View {
 			.accessibilityHidden(true)
 			.allowsHitTesting(false)
 		}
-		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.background(Color(UIColor.secondarySystemBackground))
-        .cornerRadius(22.5)
+		.cornerRadius(22.5)
 		.padding()
 		.onReceive(viewModel.$status) { newStatus in
 			if case .ready = newStatus {
@@ -94,9 +104,12 @@ struct InstallPreviewView: View {
 	@ViewBuilder
 	private func _status() -> some View {
 		Label(viewModel.statusLabel, systemImage: viewModel.statusImage)
-			.padding()
+			.font(.subheadline.weight(.medium))
 			.labelStyle(.titleAndIcon)
-			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+			.multilineTextAlignment(.center)
+			.frame(maxWidth: .infinity, alignment: .center)
+			.padding(.horizontal, 16)
+			.padding(.vertical, 8)
 			.animation(.smooth, value: viewModel.statusImage)
 	}
 	

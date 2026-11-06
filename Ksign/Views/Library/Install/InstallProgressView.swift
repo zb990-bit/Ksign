@@ -15,7 +15,7 @@ struct InstallProgressView: View {
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	
 	var body: some View {
-		VStack(spacing: 12) {
+		VStack(spacing: 10) {
 			_appIcon()
 				.scaleEffect(_isPulsing ? 0.85 : 0.81)
 				.animation(
@@ -23,7 +23,16 @@ struct InstallProgressView: View {
 					value: _isPulsing
 				)
 				.onAppear { _isPulsing = true }
+			
+			Text(app.name ?? .localized("Unknown"))
+				.font(.headline)
+				.foregroundStyle(.primary)
+				.lineLimit(1)
+				.multilineTextAlignment(.center)
+				.frame(maxWidth: .infinity)
+				.padding(.horizontal, 16)
 		}
+		.frame(maxWidth: .infinity)
 	}
 	
 	@ViewBuilder
