@@ -20,6 +20,8 @@ struct DownloadButtonView: View {
 	@State private var downloadProgress: Double = 0
 	@State private var cancellable: AnyCancellable?
 	@State private var _showNoURLAlert = false
+	/// 非直链网页（如网盘分享页）→ 应用内 WebView，不上岛下载
+	@State private var _browserURL: URL?
 
 	/// Keep Get / Unlock / progress / Done the same footprint so the control stays centered.
 	private let controlWidth: CGFloat = 76
@@ -111,6 +113,9 @@ struct DownloadButtonView: View {
 		} message: {
 			Text(.localized("This app has no download URL in the source."))
 		}
+		.fullScreenCover(item: $_browserURL) { url in
+			SourceWebBrowserCover(url: url)
+		}
 	}
 
 	private func _startDownload() {
@@ -129,6 +134,11 @@ struct DownloadButtonView: View {
 			return
 		}
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()
+		// 网盘/网页地址：应用内打开，勿走 DownloadManager（避免上岛空下载）
+		if IPADownloadManager.isBrowsableWebURL(url) {
+			_browserURL = url
+			return
+		}
 		_ = downloadManager.startDownload(from: url, id: app.currentUniqueId)
 	}
 

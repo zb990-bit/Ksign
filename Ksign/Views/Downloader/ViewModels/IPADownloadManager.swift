@@ -37,7 +37,24 @@ class IPADownloadManager: NSObject, ObservableObject {
     }
 
     func isIPAFile(_ url: URL) -> Bool {
-        return url.pathExtension.lowercased() == "ipa"
+        Self.isIPAFile(url)
+    }
+
+    static func isIPAFile(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "ipa"
+    }
+
+    /// http(s) 且非直链 `.ipa`：应用内 WebView 打开（网盘页等）；直链仍走下载。
+    static func isBrowsableWebURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return false
+        }
+        return !isIPAFile(url)
+    }
+
+    func isBrowsableWebURL(_ url: URL) -> Bool {
+        Self.isBrowsableWebURL(url)
     }
 
     func loadDownloadedIPAs() {
