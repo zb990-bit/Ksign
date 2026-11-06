@@ -15,6 +15,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     @Binding var searchText: String
     @Binding var sortOption: SourceAppsView.SortOption
     @Binding var sortAscending: Bool
+    var categoryFilter: String? = nil
+    var paymentFilter: SourceAppsPaymentFilter = .all
     var onSelect: (SourceAppsView.SourceAppRoute) -> Void
     var onRefresh: (() async -> Void)? = nil
     var isRefreshing: Bool = false
@@ -61,13 +63,18 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         let searchChanged = context.coordinator.searchText != searchText
         let sortOptionChanged = context.coordinator.sortOption != sortOption
         let sortDirectionChanged = context.coordinator.sortAscending != sortAscending
+        let categoryChanged = context.coordinator.categoryFilter != categoryFilter
+        let paymentChanged = context.coordinator.paymentFilter != paymentFilter
         
         context.coordinator.sources = sources
         context.coordinator.searchText = searchText
         context.coordinator.sortOption = sortOption
         context.coordinator.sortAscending = sortAscending
+        context.coordinator.categoryFilter = categoryFilter
+        context.coordinator.paymentFilter = paymentFilter
         
-        if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged {
+        if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged
+            || categoryChanged || paymentChanged {
             context.coordinator.invalidateCache()
         }
         
@@ -98,6 +105,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             searchText: searchText,
             sortOption: sortOption,
             sortAscending: sortAscending,
+            categoryFilter: categoryFilter,
+            paymentFilter: paymentFilter,
             onSelect: onSelect,
             onRefresh: onRefresh
         )
@@ -110,6 +119,8 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     var searchText: String
     var sortOption: SourceAppsView.SortOption
     var sortAscending: Bool
+    var categoryFilter: String?
+    var paymentFilter: SourceAppsPaymentFilter
     let onSelect: (SourceAppsView.SourceAppRoute) -> Void
     var onRefresh: (() async -> Void)?
     var didAutoPull = false
@@ -140,6 +151,8 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         searchText: String,
         sortOption: SourceAppsView.SortOption,
         sortAscending: Bool,
+        categoryFilter: String?,
+        paymentFilter: SourceAppsPaymentFilter,
         onSelect: @escaping (SourceAppsView.SourceAppRoute) -> Void,
         onRefresh: (() async -> Void)? = nil
     ) {
@@ -147,6 +160,8 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         self.searchText = searchText
         self.sortOption = sortOption
         self.sortAscending = sortAscending
+        self.categoryFilter = categoryFilter
+        self.paymentFilter = paymentFilter
         self.onSelect = onSelect
         self.onRefresh = onRefresh
         super.init()
@@ -259,14 +274,43 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         }
     }
     
-    private func _calculateSortedApps() -> [(source: ASRepository, app: ASRepository.App)] {
-        let filtered = _allAppsWithSource.filter {
-            searchText.isEmpty ||
-            ($0.app.name?.localizedCaseInsensitiveContains(searchText) ?? false) ||
-            ($0.app.description?.localizedCaseInsensitiveContains(searchText) ?? false) ||
-            ($0.app.subtitle?.localizedCaseInsensitiveContains(searchText) ?? false) ||
-            ($0.app.localizedDescription?.localizedCaseInsensitiveContains(searchText) ?? false)
+    private func _matchesFilters(_ entry: (source: ASRepository, app: ASRepository.App)) -> Bool {
+        if !searchText.isEmpty {
+            let hit =
+                (entry.app.name?.localizedCaseInsensitiveContains(searchText) ?? false)
+                || (entry.app.description?.localizedCaseInsensitiveContains(searchText) ?? false)
+                || (entry.app.subtitle?.localizedCaseInsensitiveContains(searchText) ?? false)
+                || (entry.app.localizedDescription?.localizedCaseInsensitiveContains(searchText) ?? false)
+            if !hit { return false }
         }
+        
+        if let categoryFilter, !categoryFilter.isEmpty {
+            let appCategory = (entry.app.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !appCategory.isEmpty {
+                if appCategory != categoryFilter { return false }
+            } else {
+                // 无 category 时按软件源名称筛选
+                let sourceName = (entry.source.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if sourceName != categoryFilter { return false }
+            }
+        }
+        
+        switch paymentFilter {
+        case .all:
+            break
+        case .free:
+            // 无需解锁、或已有下载链 → 视为免费/可直接获取
+            if entry.app.needsUnlock { return false }
+        case .paid:
+            // 需卡密/解锁 → 视为收费
+            if !entry.app.needsUnlock { return false }
+        }
+        
+        return true
+    }
+    
+    private func _calculateSortedApps() -> [(source: ASRepository, app: ASRepository.App)] {
+        let filtered = _allAppsWithSource.filter { _matchesFilters($0) }
         
         switch sortOption {
         case .default:

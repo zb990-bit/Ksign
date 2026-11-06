@@ -37,6 +37,9 @@ struct SourceAppsView: View {
     
     @State private var _sortOption: SortOption = .date
     @State private var _selectedRoute: SourceAppRoute?
+    @State private var _showFilterSheet = false
+    @State private var _selectedCategory: String? = nil
+    @State private var _paymentFilter: SourceAppsPaymentFilter = .all
     
     @State var isLoading = true
     @State var hasLoadedOnce = false
@@ -75,6 +78,8 @@ struct SourceAppsView: View {
                     searchText: $_searchText,
                     sortOption: $_sortOption,
                     sortAscending: $_sortAscending,
+                    categoryFilter: _selectedCategory,
+                    paymentFilter: _paymentFilter,
                     onSelect: { self._selectedRoute = $0 },
                     onRefresh: {
                         await viewModel.fetchSources(_allSources, refresh: true)
@@ -123,13 +128,22 @@ struct SourceAppsView: View {
                 }
             }
             
-            NBToolbarMenu(
-                systemImage: "line.3.horizontal.decrease",
-                style: .icon,
+            NBToolbarButton(
+                .localized("Filter"),
+                style: .text,
                 placement: .topBarTrailing
             ) {
-                _sortActions()
+                _showFilterSheet = true
             }
+        }
+        .sheet(isPresented: $_showFilterSheet) {
+            SourceAppsFilterSheet(
+                categories: _availableCategories,
+                selectedCategory: $_selectedCategory,
+                paymentFilter: $_paymentFilter,
+                sortOption: $_sortOption,
+                sortAscending: $_sortAscending
+            )
         }
         .onAppear {
             _migrateDefaultSortIfNeeded()
@@ -262,35 +276,31 @@ struct SourceAppsView: View {
     }
 }
 
-// MARK: - Extension: View (Sort)
+// MARK: - Extension: View (Filter helpers)
 extension SourceAppsView {
-    @ViewBuilder
-    private func _sortActions() -> some View {
-        Section(.localized("Filter by")) {
-            ForEach(SortOption.allCases, id: \.displayName) { opt in
-                _sortButton(for: opt)
+    /// 当前已加载软件源里出现过的应用分类（去重）
+    private var _availableCategories: [String] {
+        let repos = _sources ?? []
+        var seen = Set<String>()
+        var ordered: [String] = []
+        for repo in repos {
+            for app in repo.apps {
+                let raw = (app.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !raw.isEmpty, !seen.contains(raw) else { continue }
+                seen.insert(raw)
+                ordered.append(raw)
             }
         }
-    }
-    
-    private func _sortButton(for option: SortOption) -> some View {
-        Button {
-            if _sortOption == option {
-                _sortAscending.toggle()
-            } else {
-                _sortOption = option
-                // 日期默认新→旧；名称/默认仍升序
-                _sortAscending = (option != .date)
-            }
-        } label: {
-            HStack {
-                Text(option.displayName)
-                Spacer()
-                if _sortOption == option {
-                    Image(systemName: _sortAscending ? "chevron.up" : "chevron.down")
-                }
+        // 若源内无 category 字段：用软件源名称作为分类
+        if ordered.isEmpty {
+            for repo in repos {
+                let name = (repo.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, !seen.contains(name) else { continue }
+                seen.insert(name)
+                ordered.append(name)
             }
         }
+        return ordered.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 }
 
