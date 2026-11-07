@@ -226,16 +226,6 @@ extension SettingsView {
 	}
 
 	private static func _currentAppIcon() -> UIImage {
-		if let alt = UIApplication.shared.alternateIconName,
-		   let image = UIImage(named: alt) {
-			return image
-		}
-		if let name = Bundle.main.iconFileName,
-		   let image = UIImage(named: name) {
-			return image
-		}
-		return UIImage(named: "AppIcon")
-			?? UIImage(named: "App_Unknown")
-			?? UIImage()
+		AppIconImage.current()
 	}
 }

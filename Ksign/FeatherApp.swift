@@ -18,36 +18,50 @@ struct FeatherApp: App {
 	@StateObject var accentColorManager = AccentColorManager.shared
     @StateObject var extractManager = ExtractManager.shared
 	@StateObject var logsManager = LogsManager.shared
+	@State private var _showLaunchSplash = true
 	let storage = Storage.shared
 
 	var body: some Scene {
 		WindowGroup {
-			VStack {
-                ExtractHeaderView(extractManager: extractManager)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-				DownloadHeaderView(downloadManager: downloadManager)
-					.transition(.move(edge: .top).combined(with: .opacity))
-				VariedTabbarView()
-					.environment(\.managedObjectContext, storage.context)
-					.onOpenURL(perform: _handleURL)
-					.transition(.move(edge: .top).combined(with: .opacity))
+			ZStack {
+				VStack {
+					ExtractHeaderView(extractManager: extractManager)
+						.transition(.move(edge: .top).combined(with: .opacity))
+					DownloadHeaderView(downloadManager: downloadManager)
+						.transition(.move(edge: .top).combined(with: .opacity))
+					VariedTabbarView()
+						.environment(\.managedObjectContext, storage.context)
+						.onOpenURL(perform: _handleURL)
+						.transition(.move(edge: .top).combined(with: .opacity))
+				}
+				.animation(.smooth, value: downloadManager.manualDownloads.description)
+				.animation(.smooth, value: extractManager.extractItems.description)
+
+				if _showLaunchSplash {
+					LaunchSplashView()
+						.transition(.opacity)
+						.zIndex(1)
+				}
 			}
-			.animation(.smooth, value: downloadManager.manualDownloads.description)
-            .animation(.smooth, value: extractManager.extractItems.description)
+			.animation(.easeOut(duration: 0.25), value: _showLaunchSplash)
 			.onReceive(accentColorManager.objectWillChange) { _ in
 				accentColorManager.updateGlobalTintColor()
 			}
 			.onAppear {
 				accentColorManager.updateGlobalTintColor()
 				if logsManager.isCapturing { logsManager.startCapture() }
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+					_showLaunchSplash = false
+				}
 			}
 		}
 	}
 	
 	private func _handleURL(_ url: URL) {
 		let scheme = (url.scheme ?? "").lowercased()
-		if scheme == "playablesign" || scheme == "ksign" {
-			// PlayableSign://addsource?url=https://...
+		// 自有协议 + 兼容轻松签：PlayableSign / ksign / esign
+		if scheme == "playablesign" || scheme == "ksign" || scheme == "esign" {
+			// PlayableSign://addsource?url=…  /  esign://addsource?url=…
 			if let sourceURL = url.queryValue(for: "url"),
 			   (url.host?.lowercased() == "addsource"
 				|| url.path.lowercased().contains("addsource")) {
@@ -71,6 +85,7 @@ struct FeatherApp: App {
 			// PlayableSign://source/https://...
 			if let fullPath = url.validatedScheme(after: "/source/") {
 				FR.handleSource(fullPath) { }
+				return
 			}
 
 			// PlayableSign://install/https://...
