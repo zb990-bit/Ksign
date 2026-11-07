@@ -46,10 +46,7 @@ struct FeatherApp: App {
 						.zIndex(1)
 				}
 
-				if let block = deviceGate.blockResult {
-					DeviceGateOverlay(result: block)
-						.zIndex(2)
-				}
+				// 门禁弹窗改由 DeviceGateLockWindow（独立 UIWindow）展示，避免被闪屏/导航层级盖住或 SwiftUI 取消任务
 			}
 			.animation(.easeOut(duration: 0.25), value: _showLaunchSplash)
 			.onReceive(accentColorManager.objectWillChange) { _ in
@@ -58,18 +55,23 @@ struct FeatherApp: App {
 			.onAppear {
 				accentColorManager.updateGlobalTintColor()
 				if logsManager.isCapturing { logsManager.startCapture() }
-				// 门禁放在界面就绪后检查；弹窗盖住闪屏，避免「未看见公告就退出」
 				deviceGate.checkOnLaunch()
+				if let block = deviceGate.blockResult {
+					DeviceGateLockWindow.present(block)
+				}
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-					// 若已拦截，保留闪屏垫底，由门禁遮罩展示公告
+					// 拦截时保留闪屏垫底；独立 Window 盖在最上层展示公告
 					if deviceGate.blockResult == nil {
 						_showLaunchSplash = false
 					}
 				}
 			}
 			.onChange(of: deviceGate.blockResult) { block in
-				if block == nil {
+				if let block {
+					DeviceGateLockWindow.present(block)
+				} else {
 					_showLaunchSplash = false
+					DeviceGateLockWindow.dismiss()
 				}
 			}
 		}

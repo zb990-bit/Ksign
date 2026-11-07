@@ -2,23 +2,25 @@
 //  DeviceGateOverlay.swift
 //  Ksign
 //
-//  到期 / 拉黑全屏遮罩：先展示公告，倒计时结束后再退出。
+//  到期 / 拉黑全屏遮罩：只负责展示文案与倒计时；真正退出由 DeviceGateLockWindow 调度。
 //
 
 import SwiftUI
 
 struct DeviceGateOverlay: View {
 	let result: DeviceGateResult
+	/// 兼容旧路径：仅当独立 Window 未接管时才由本视图 exit
+	var ownsExit: Bool = false
 	@State private var remaining: Int = 0
 
 	var body: some View {
 		ZStack {
-			Color.black.opacity(0.72)
+			Color.black.opacity(0.78)
 				.ignoresSafeArea()
 
 			VStack(spacing: 18) {
 				Image(systemName: result.status == .blacklisted ? "hand.raised.fill" : "clock.badge.exclamationmark")
-					.font(.system(size: 40, weight: .semibold))
+					.font(.system(size: 42, weight: .semibold))
 					.foregroundStyle(result.status == .blacklisted ? Color.red : Color.orange)
 
 				Text(displayTitle)
@@ -47,21 +49,14 @@ struct DeviceGateOverlay: View {
 			.padding(24)
 		}
 		.allowsHitTesting(true)
-		// 盖住启动闪屏与其它界面
 		.zIndex(999)
 		.task(id: result) {
-			await runCountdownAndExit()
+			await runCountdown()
 		}
 	}
 
-	private var defaultSeconds: Int {
-		result.status == .blacklisted ? 5 : 10
-	}
-
-	/// 至少展示若干秒，避免接口返回过短或重复触发导致「看不见弹窗就退出」
 	private var displaySeconds: Int {
-		let raw = result.exitAfter > 0 ? result.exitAfter : defaultSeconds
-		return max(raw, result.status == .blacklisted ? 5 : 10)
+		DeviceGateLockWindow.displaySeconds(for: result)
 	}
 
 	private var displayTitle: String {
@@ -79,14 +74,10 @@ struct DeviceGateOverlay: View {
 	}
 
 	@MainActor
-	private func runCountdownAndExit() async {
+	private func runCountdown() async {
 		let seconds = displaySeconds
 		remaining = seconds
-
-		// 先渲染弹窗，再开始逐秒倒计时（任务取消时不会误杀进程）
 		await Task.yield()
-		try? await Task.sleep(nanoseconds: 350_000_000)
-		if Task.isCancelled { return }
 
 		for value in stride(from: seconds, through: 1, by: -1) {
 			remaining = value
@@ -99,8 +90,10 @@ struct DeviceGateOverlay: View {
 		}
 
 		remaining = 0
-		try? await Task.sleep(nanoseconds: 250_000_000)
-		if Task.isCancelled { return }
-		exit(0)
+		if ownsExit {
+			try? await Task.sleep(nanoseconds: 250_000_000)
+			if Task.isCancelled { return }
+			exit(0)
+		}
 	}
 }

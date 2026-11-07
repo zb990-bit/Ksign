@@ -31,37 +31,62 @@ final class DeviceGateService: ObservableObject {
 
 	private static let cacheKey = "kyq.deviceGate.cache.v1"
 	private static let cacheTTL: TimeInterval = 6 * 3600
+	private var didStartLaunchCheck = false
 
 	private let endpoints: [URL] = [
 		URL(string: "https://i.kyzsalist.cn/api/device-gate.php")!,
 		URL(string: "https://i.kyzsalist.cn/api/device-gate")!,
 	]
 
-	func checkOnLaunch() {
-		Task { await refresh() }
+	private init() {
+		// 冷启动先吃本地硬缓存，首帧就能盖住界面，避免网络回来才弹、看起来像闪退
+		if let cached = loadHardCache(), cached.status != .ok {
+			blockResult = cached
+			DeviceGateLockWindow.present(cached)
+		}
 	}
 
-	func refresh() async {
-		guard let udid = BoundDeviceUDID.current else {
-			blockResult = nil
+	func checkOnLaunch() {
+		guard !didStartLaunchCheck else { return }
+		didStartLaunchCheck = true
+		Task { await refresh(retryUDID: true) }
+	}
+
+	func refresh(retryUDID: Bool = false) async {
+		var udid = BoundDeviceUDID.current
+		if udid == nil, retryUDID {
+			for _ in 0..<8 {
+				try? await Task.sleep(nanoseconds: 250_000_000)
+				udid = BoundDeviceUDID.current
+				if udid != nil { break }
+			}
+		}
+		guard let udid else {
+			// 无绑定 UDID 时不拦截；若已有缓存拦截则保持
 			return
 		}
 
 		do {
 			let result = try await requestGate(udid: udid)
-			if result.status == .ok {
-				clearHardCache()
-				blockResult = nil
-			} else {
-				persistHardCache(result)
-				blockResult = result
-			}
+			apply(result)
 		} catch {
-			// 网络失败：仅当短缓存里已是拉黑/到期时继续拦截，避免误杀与绕过之间取平衡
+			// 网络失败：仅当短缓存里已是拉黑/到期时继续拦截
 			if let cached = loadHardCache(), cached.status != .ok {
-				blockResult = cached
+				apply(cached)
 			}
 		}
+	}
+
+	private func apply(_ result: DeviceGateResult) {
+		if result.status == .ok {
+			clearHardCache()
+			blockResult = nil
+			DeviceGateLockWindow.dismiss()
+			return
+		}
+		persistHardCache(result)
+		blockResult = result
+		DeviceGateLockWindow.present(result)
 	}
 
 	private func requestGate(udid: String) async throws -> DeviceGateResult {
@@ -109,9 +134,9 @@ final class DeviceGateService: ObservableObject {
 			if let s = obj["exit_after"] as? String, let i = Int(s.trimmingCharacters(in: .whitespaces)) {
 				return i
 			}
-			return status == .blacklisted ? 5 : (status == .expired ? 10 : 0)
+			return status == .blacklisted ? 8 : (status == .expired ? 10 : 0)
 		}()
-		let floor = status == .blacklisted ? 5 : (status == .expired ? 10 : 0)
+		let floor = status == .blacklisted ? 8 : (status == .expired ? 10 : 0)
 		return DeviceGateResult(
 			status: status,
 			title: (obj["title"] as? String) ?? "",
@@ -146,7 +171,7 @@ final class DeviceGateService: ObservableObject {
 			status: status,
 			title: payload["title"] as? String ?? "",
 			message: payload["message"] as? String ?? "",
-			exitAfter: payload["exit_after"] as? Int ?? (status == .blacklisted ? 5 : 10),
+			exitAfter: payload["exit_after"] as? Int ?? (status == .blacklisted ? 8 : 10),
 			expireAt: payload["expire_at"] as? String
 		)
 	}
