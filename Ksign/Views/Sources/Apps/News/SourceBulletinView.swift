@@ -2,7 +2,7 @@
 //  SourceBulletinView.swift
 //  Ksign
 //
-//  单源页搜索框下的软件源公告板：限高，内容可滚动完整阅读。
+//  单源页搜索框下的软件源公告板：卡片模块、居中排版，高度随内容自适应完整显示。
 //
 
 import SwiftUI
@@ -10,34 +10,47 @@ import SwiftUI
 struct SourceBulletinView: View {
 	/// 公告正文（占位符已由服务端替换）
 	var text: String
-	/// 固定可视高度，避免挤占应用列表；超长内容在栏内滚动
-	var maxHeight: CGFloat = 96
 	
 	private var normalizedText: String {
 		text
 			.replacingOccurrences(of: "\\r\\n", with: "\n")
 			.replacingOccurrences(of: "\\n", with: "\n")
 			.replacingOccurrences(of: "\r\n", with: "\n")
+			.trimmingCharacters(in: .whitespacesAndNewlines)
 	}
 	
 	var body: some View {
-		ScrollView(.vertical, showsIndicators: true) {
+		VStack(spacing: 8) {
+			HStack(spacing: 5) {
+				Image(systemName: "megaphone.fill")
+					.font(.caption2.weight(.semibold))
+				Text("公告")
+					.font(.caption.weight(.semibold))
+			}
+			.foregroundStyle(.secondary)
+			.frame(maxWidth: .infinity)
+			
+			// 高度随正文自适应，避免 tableHeader 内嵌套滚动被列表抢走导致裁切
 			Text(normalizedText)
 				.font(.footnote)
 				.foregroundStyle(.secondary)
-				.multilineTextAlignment(.leading)
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.padding(.horizontal, 14)
-				.padding(.vertical, 10)
+				.multilineTextAlignment(.center)
+				.frame(maxWidth: .infinity, alignment: .center)
+				.fixedSize(horizontal: false, vertical: true)
 		}
+		.padding(.horizontal, 14)
+		.padding(.vertical, 12)
 		.frame(maxWidth: .infinity)
-		.frame(height: maxHeight)
 		.background(
-			RoundedRectangle(cornerRadius: 10, style: .continuous)
-				.fill(Color(.secondarySystemGroupedBackground))
+			RoundedRectangle(cornerRadius: 12, style: .continuous)
+				.fill(Color(.tertiarySystemFill))
+		)
+		.overlay(
+			RoundedRectangle(cornerRadius: 12, style: .continuous)
+				.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
 		)
 		.padding(.horizontal, 16)
-		.padding(.top, 8)
-		.padding(.bottom, 4)
+		.padding(.top, 10)
+		.padding(.bottom, 6)
 	}
 }

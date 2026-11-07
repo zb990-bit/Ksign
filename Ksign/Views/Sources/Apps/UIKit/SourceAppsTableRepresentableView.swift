@@ -222,7 +222,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         let root = AnyView(
             VStack(spacing: 0) {
                 if let bulletinText {
-                    SourceBulletinView(text: bulletinText, maxHeight: 96)
+                    SourceBulletinView(text: bulletinText)
                 }
                 if let news {
                     SourceNewsView(news: news)
