@@ -77,8 +77,10 @@ final class AppUpdateService: ObservableObject {
 			return
 		}
 
+		// IPA 直链：应用内下载；其余 http/https 网页地址用系统浏览器打开
 		let path = url.path.lowercased()
-		if path.hasSuffix(".ipa") || path.hasSuffix(".tipa") {
+		let isIPAFile = path.hasSuffix(".ipa") || path.hasSuffix(".tipa")
+		if isIPAFile, scheme == "http" || scheme == "https" {
 			_ = DownloadManager.shared.startDownload(
 				from: url,
 				id: "AppUpdate_\(info.version)_\(UUID().uuidString)"
