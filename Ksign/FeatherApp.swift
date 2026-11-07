@@ -19,6 +19,7 @@ struct FeatherApp: App {
     @StateObject var extractManager = ExtractManager.shared
 	@StateObject var logsManager = LogsManager.shared
 	@StateObject private var deviceGate = DeviceGateService.shared
+	@StateObject private var appUpdate = AppUpdateService.shared
 	@State private var _showLaunchSplash = true
 	let storage = Storage.shared
 
@@ -47,8 +48,19 @@ struct FeatherApp: App {
 				}
 
 				// 门禁弹窗改由 DeviceGateLockWindow（独立 UIWindow）展示，避免被闪屏/导航层级盖住或 SwiftUI 取消任务
+
+				if deviceGate.blockResult == nil, let update = appUpdate.pending {
+					AppUpdatePromptView(
+						info: update,
+						onUpdate: { appUpdate.openUpdate() },
+						onLater: { appUpdate.dismissLater() }
+					)
+					.transition(.opacity)
+					.zIndex(40)
+				}
 			}
 			.animation(.easeOut(duration: 0.25), value: _showLaunchSplash)
+			.animation(.easeOut(duration: 0.2), value: appUpdate.pending)
 			.onReceive(accentColorManager.objectWillChange) { _ in
 				accentColorManager.updateGlobalTintColor()
 			}
@@ -56,6 +68,7 @@ struct FeatherApp: App {
 				accentColorManager.updateGlobalTintColor()
 				if logsManager.isCapturing { logsManager.startCapture() }
 				deviceGate.checkOnLaunch()
+				appUpdate.checkOnLaunch()
 				if let block = deviceGate.blockResult {
 					DeviceGateLockWindow.present(block)
 				}
