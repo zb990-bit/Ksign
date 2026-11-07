@@ -47,16 +47,10 @@ public enum ASFlexibleURL {
 		absolute(parse(raw), relativeTo: base)
 	}
 
-	/// Chinese sources often ship `http://` icon CDN links; iOS ATS blocks them → blank icons.
-	/// Prefer https when the URL is cleartext http.
+	/// 保留原始 URL。App 已开启 NSAllowsArbitraryLoads，http 图标可直连；
+	/// 强转 https 会导致部分仅 http 的源站 CDN 超时/空白，图标看起来一直固定不变。
 	public static func preferHTTPS(_ url: URL?) -> URL? {
-		guard let url else { return nil }
-		guard (url.scheme?.lowercased() == "http"),
-			  var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-			return url
-		}
-		comps.scheme = "https"
-		return comps.url ?? url
+		url
 	}
 
 }

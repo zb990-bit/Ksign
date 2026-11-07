@@ -8,17 +8,25 @@
 import SwiftUI
 import NimbleViews
 import NukeUI
+import AltSourceKit
 
 // MARK: - View
 struct SourcesCellView: View {
 	var source: AltSource
-	
+	@ObservedObject private var viewModel = SourcesViewModel.shared
+
+	/// 优先用源 JSON 里当前配置的图标；Core Data 里旧 iconURL 仅作兜底（避免一直固定首次添加时的图）
+	/// 保留 http（已开 ATS），勿强转 https，部分源 CDN 仅 http 可用。
+	private var resolvedIconURL: URL? {
+		viewModel.repository(for: source)?.currentIconURL ?? source.iconURL
+	}
+
 	// MARK: Body
 	var body: some View {
 		FRIconCellView(
 			title: source.name ?? .localized("Unknown"),
 			subtitle: source.sourceURL?.absoluteString ?? "",
-			iconUrl: source.iconURL
+			iconUrl: resolvedIconURL
 		)
 		.swipeActions {
 			_actions(for: source)

@@ -198,6 +198,8 @@ final class SourcesViewModel: ObservableObject {
 				for (key, repo, payload) in batchResults {
 					next[key] = repo
 					self._saveCache(payload, forKey: key)
+					// 同步源站配置的图标/名称到 Core Data，避免列表一直钉死首次添加时的旧图标
+					Self._syncSourceMetadata(key: key, repo: repo)
 				}
 				self.sources = next
 				self.contentRevision &+= 1
@@ -214,6 +216,28 @@ final class SourcesViewModel: ObservableObject {
 	}
 
 	// MARK: - Disk cache
+
+	@MainActor
+	private static func _syncSourceMetadata(key: String, repo: ASRepository) {
+		let sources = Storage.shared.getSources()
+		guard let match = sources.first(where: {
+			($0.identifier == key)
+				|| ($0.sourceURL?.absoluteString == key)
+				|| (Self.cacheKey(for: $0) == key)
+		}) else { return }
+		var dirty = false
+		if let name = repo.name, !name.isEmpty, match.name != name {
+			match.name = name
+			dirty = true
+		}
+		if let icon = repo.currentIconURL, match.iconURL != icon {
+			match.iconURL = icon
+			dirty = true
+		}
+		if dirty {
+			Storage.shared.saveContext()
+		}
+	}
 
 	private static func _hasDownloadableApps(_ repo: ASRepository) -> Bool {
 		repo.apps.contains { $0.currentDownloadUrl != nil }
