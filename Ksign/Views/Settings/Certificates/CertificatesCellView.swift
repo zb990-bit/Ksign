@@ -19,8 +19,17 @@ struct CertificatesCellView: View {
 		VStack(spacing: 6) {
 			
 			NBTitleWithSubtitleView(
-				title: cert.nickname ?? data?.Name ?? .localized("Unknown"),
-				subtitle: data?.AppIDName ?? .localized("Unknown")
+				// 仅改列表展示：标题用团队名称，副标题用团队标识符（不改导入/选证逻辑）
+				title: data?.TeamName
+					?? cert.nickname
+					?? data?.Name
+					?? .localized("Unknown"),
+				subtitle: {
+					if let id = data?.TeamIdentifier.first, !id.isEmpty {
+						return id
+					}
+					return data?.AppIDName ?? .localized("Unknown")
+				}()
 			)
 			
 			_certInfoPill(data: cert)
