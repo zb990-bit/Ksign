@@ -2,7 +2,7 @@
 //  DeviceGateOverlay.swift
 //  Ksign
 //
-//  到期 / 拉黑全屏遮罩：禁止操作，倒计时后退出。
+//  到期 / 拉黑全屏遮罩：先展示公告，倒计时结束后再退出。
 //
 
 import SwiftUI
@@ -13,43 +13,55 @@ struct DeviceGateOverlay: View {
 
 	var body: some View {
 		ZStack {
-			Color.black.opacity(0.55)
+			Color.black.opacity(0.72)
 				.ignoresSafeArea()
-			VStack(spacing: 16) {
+
+			VStack(spacing: 18) {
 				Image(systemName: result.status == .blacklisted ? "hand.raised.fill" : "clock.badge.exclamationmark")
-					.font(.system(size: 36, weight: .semibold))
-					.foregroundStyle(.orange)
+					.font(.system(size: 40, weight: .semibold))
+					.foregroundStyle(result.status == .blacklisted ? Color.red : Color.orange)
+
 				Text(displayTitle)
 					.font(.title3.weight(.bold))
+					.foregroundStyle(.primary)
 					.multilineTextAlignment(.center)
+
 				Text(displayMessage)
 					.font(.body)
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
-				if remaining > 0 {
-					Text("\(remaining) 秒后自动退出")
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(.primary)
-						.padding(.top, 4)
-				}
+					.fixedSize(horizontal: false, vertical: true)
+
+				Text(remaining > 0 ? "\(remaining) 秒后自动退出" : "正在退出…")
+					.font(.subheadline.weight(.semibold))
+					.foregroundStyle(.primary)
+					.padding(.top, 6)
 			}
-			.padding(24)
-			.frame(maxWidth: 320)
+			.padding(28)
+			.frame(maxWidth: 340)
 			.background(
-				RoundedRectangle(cornerRadius: 18, style: .continuous)
+				RoundedRectangle(cornerRadius: 20, style: .continuous)
 					.fill(Color(uiColor: .systemBackground))
+					.shadow(color: .black.opacity(0.25), radius: 24, y: 10)
 			)
 			.padding(24)
 		}
 		.allowsHitTesting(true)
-		.onAppear {
-			remaining = max(1, result.exitAfter > 0 ? result.exitAfter : defaultSeconds)
-			tick()
+		// 盖住启动闪屏与其它界面
+		.zIndex(999)
+		.task(id: result) {
+			await runCountdownAndExit()
 		}
 	}
 
 	private var defaultSeconds: Int {
 		result.status == .blacklisted ? 5 : 10
+	}
+
+	/// 至少展示若干秒，避免接口返回过短或重复触发导致「看不见弹窗就退出」
+	private var displaySeconds: Int {
+		let raw = result.exitAfter > 0 ? result.exitAfter : defaultSeconds
+		return max(raw, result.status == .blacklisted ? 5 : 10)
 	}
 
 	private var displayTitle: String {
@@ -66,13 +78,29 @@ struct DeviceGateOverlay: View {
 			: "到期提醒，请联系客服续期后再使用。"
 	}
 
-	private func tick() {
-		guard remaining > 0 else {
-			exit(0)
+	@MainActor
+	private func runCountdownAndExit() async {
+		let seconds = displaySeconds
+		remaining = seconds
+
+		// 先渲染弹窗，再开始逐秒倒计时（任务取消时不会误杀进程）
+		await Task.yield()
+		try? await Task.sleep(nanoseconds: 350_000_000)
+		if Task.isCancelled { return }
+
+		for value in stride(from: seconds, through: 1, by: -1) {
+			remaining = value
+			do {
+				try await Task.sleep(nanoseconds: 1_000_000_000)
+			} catch {
+				return
+			}
+			if Task.isCancelled { return }
 		}
-		DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-			remaining -= 1
-			tick()
-		}
+
+		remaining = 0
+		try? await Task.sleep(nanoseconds: 250_000_000)
+		if Task.isCancelled { return }
+		exit(0)
 	}
 }

@@ -58,8 +58,17 @@ struct FeatherApp: App {
 			.onAppear {
 				accentColorManager.updateGlobalTintColor()
 				if logsManager.isCapturing { logsManager.startCapture() }
+				// 门禁放在界面就绪后检查；弹窗盖住闪屏，避免「未看见公告就退出」
 				deviceGate.checkOnLaunch()
-				DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+					// 若已拦截，保留闪屏垫底，由门禁遮罩展示公告
+					if deviceGate.blockResult == nil {
+						_showLaunchSplash = false
+					}
+				}
+			}
+			.onChange(of: deviceGate.blockResult) { block in
+				if block == nil {
 					_showLaunchSplash = false
 				}
 			}
@@ -144,8 +153,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _syncBoundUDIDFromInfoPlist()
 		// 从 i.kyzsalist.cn 拉取后台默认软件源并自动添加
 		DefaultSourceBootstrap.runIfNeeded()
-		// 设备到期 / 黑名单门禁（有绑定 UDID 时）
-		DeviceGateService.shared.checkOnLaunch()
+		// 门禁改在主界面 onAppear 触发，确保弹窗能先渲染
 
 #if SERVER
         // fallback just in case xd

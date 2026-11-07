@@ -105,14 +105,18 @@ final class DeviceGateService: ObservableObject {
 		let status = DeviceGateStatus(rawValue: statusRaw) ?? .ok
 		let exitAfter: Int = {
 			if let i = obj["exit_after"] as? Int { return i }
-			if let s = obj["exit_after"] as? String, let i = Int(s) { return i }
+			if let n = obj["exit_after"] as? NSNumber { return n.intValue }
+			if let s = obj["exit_after"] as? String, let i = Int(s.trimmingCharacters(in: .whitespaces)) {
+				return i
+			}
 			return status == .blacklisted ? 5 : (status == .expired ? 10 : 0)
 		}()
+		let floor = status == .blacklisted ? 5 : (status == .expired ? 10 : 0)
 		return DeviceGateResult(
 			status: status,
 			title: (obj["title"] as? String) ?? "",
 			message: (obj["message"] as? String) ?? "",
-			exitAfter: max(0, exitAfter),
+			exitAfter: status == .ok ? 0 : max(floor, exitAfter),
 			expireAt: obj["expire_at"] as? String
 		)
 	}
