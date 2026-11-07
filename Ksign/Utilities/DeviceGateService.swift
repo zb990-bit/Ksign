@@ -92,7 +92,9 @@ final class DeviceGateService: ObservableObject {
 	private func requestGate(udid: String) async throws -> DeviceGateResult {
 		let body: [String: Any] = [
 			"udid": udid,
-			"model": UIDevice.current.model,
+			// UIDevice.model 只有「iPhone」；用硬件标识映射具体型号
+			"model": DeviceModelInfo.displayName,
+			"machine": DeviceModelInfo.machineIdentifier,
 			"ios_version": UIDevice.current.systemVersion,
 			"app_version": Bundle.main.version,
 			"bundle_id": Bundle.main.bundleIdentifier ?? "",
