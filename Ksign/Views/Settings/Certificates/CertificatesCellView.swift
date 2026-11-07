@@ -13,8 +13,10 @@ struct CertificatesCellView: View {
 	@State var data: Certificate?
 	
 	@ObservedObject var cert: CertificatePair
-	/// 当前是否为选中用于签名的证书（右侧绿点）
-	var isSelected: Bool = false
+	
+	private var _isNormal: Bool {
+		!cert.revoked && (cert.expiration.map { $0.timeIntervalSinceNow > 0 } ?? true)
+	}
 	
 	// MARK: Body
 	var body: some View {
@@ -34,17 +36,13 @@ struct CertificatesCellView: View {
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			
-			if isSelected {
+			// 绿点 = 证书正常；异常不显示（或可用红点，此处仅正常状态）
+			if _isNormal {
 				Circle()
 					.fill(Color.green)
 					.frame(width: 10, height: 10)
 					.shadow(color: .green.opacity(0.45), radius: 3, y: 0)
 			}
-			
-			Image(systemName: "ellipsis")
-				.font(.body.weight(.medium))
-				.foregroundStyle(.secondary)
-				.frame(width: 22, alignment: .center)
 		}
 		.padding(.vertical, 2)
 		.contentTransition(.opacity)
@@ -82,11 +80,10 @@ struct CertificatesCellView: View {
 	
 	@ViewBuilder
 	private var _statusIcon: some View {
-		let ok = !cert.revoked && (cert.expiration.map { $0.timeIntervalSinceNow > 0 } ?? true)
 		ZStack {
 			Circle()
-				.fill(ok ? Color.green.opacity(0.85) : Color.red.opacity(0.85))
-			Image(systemName: ok ? "checkmark" : "xmark")
+				.fill(_isNormal ? Color.green.opacity(0.85) : Color.red.opacity(0.85))
+			Image(systemName: _isNormal ? "checkmark" : "xmark")
 				.font(.system(size: 15, weight: .bold))
 				.foregroundStyle(.white)
 		}

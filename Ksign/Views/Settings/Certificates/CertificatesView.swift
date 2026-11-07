@@ -97,10 +97,7 @@ extension CertificatesView {
 		Button {
 			_selectedCertBinding.wrappedValue = index
 		} label: {
-			CertificatesCellView(
-				cert: cert,
-				isSelected: _selectedCertBinding.wrappedValue == index
-			)
+			CertificatesCellView(cert: cert)
 			.padding(.horizontal, 14)
 			.padding(.vertical, 12)
 			.background(
@@ -109,8 +106,12 @@ extension CertificatesView {
 			)
 			.overlay(
 				RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
-					.strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+					.strokeBorder(
+						_selectedCertBinding.wrappedValue == index ? Color.accentColor : Color.primary.opacity(0.06),
+						lineWidth: _selectedCertBinding.wrappedValue == index ? 2 : 1
+					)
 			)
+			// 长按菜单保持原逻辑（详情 / 删除）
 			.contextMenu {
 				_contextActions(for: cert)
 				Divider()
