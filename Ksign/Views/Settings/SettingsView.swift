@@ -86,9 +86,7 @@ struct SettingsView: View {
                 _deviceUDIDSection()
 
 				Section {
-                    NavigationLink(destination: AppIconView()) {
-                        Label(.localized("App Icon"), systemImage: "app.badge")
-                    }
+					// 应用图标功能保留（AppIconView / 备用图标），仅隐藏设置入口
 					NavigationLink(destination: AppearanceView()) {
                         Label(.localized("Appearance"), systemImage: "paintbrush")
                     }

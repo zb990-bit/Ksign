@@ -1269,7 +1269,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全部仓库"
+            "value": "全部软件源"
           }
         }
       }
@@ -10910,7 +10910,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仓库"
+            "value": "软件源"
           }
         }
       }
