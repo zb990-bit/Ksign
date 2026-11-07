@@ -22,6 +22,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
     var isRefreshing: Bool = false
     /// 进入页时自动弹出下拉刷新（仅触发一次由上层控制）
     var triggerAutoPull: Bool = false
+    /// 单源页显示软件源公告板（应用商店总览不显示）
+    var showBulletin: Bool = false
     
     func makeUIView(context: Context) -> UITableView {
         let tableView = UITableView(frame: .zero, style: .plain)
@@ -44,6 +46,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         // 新旧系统均可点进详情（旧系统此前 allowsSelection=false 导致点击无反应）
         tableView.allowsSelection = true
         
+        context.coordinator.showBulletin = showBulletin
         context.coordinator.rebuildTableHeader(on: tableView, sources: sources)
         
         tableView.alpha = 0
@@ -65,6 +68,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         let sortDirectionChanged = context.coordinator.sortAscending != sortAscending
         let categoryChanged = context.coordinator.categoryFilter != categoryFilter
         let paymentChanged = context.coordinator.paymentFilter != paymentFilter
+        let bulletinChanged = context.coordinator.showBulletin != showBulletin
         
         context.coordinator.sources = sources
         context.coordinator.searchText = searchText
@@ -72,13 +76,14 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         context.coordinator.sortAscending = sortAscending
         context.coordinator.categoryFilter = categoryFilter
         context.coordinator.paymentFilter = paymentFilter
+        context.coordinator.showBulletin = showBulletin
         
         if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged
             || categoryChanged || paymentChanged {
             context.coordinator.invalidateCache()
         }
         
-        if sourcesChanged || tableView.tableHeaderView == nil {
+        if sourcesChanged || bulletinChanged || tableView.tableHeaderView == nil {
             context.coordinator.rebuildTableHeader(on: tableView, sources: sources)
         }
         
@@ -108,7 +113,8 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
             categoryFilter: categoryFilter,
             paymentFilter: paymentFilter,
             onSelect: onSelect,
-            onRefresh: onRefresh
+            onRefresh: onRefresh,
+            showBulletin: showBulletin
         )
     }
 }
@@ -123,6 +129,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     var paymentFilter: SourceAppsPaymentFilter
     let onSelect: (SourceAppsView.SourceAppRoute) -> Void
     var onRefresh: (() async -> Void)?
+    var showBulletin: Bool
     var didAutoPull = false
     
     private var _groupedAppsByNameFirstLetter: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
@@ -154,7 +161,8 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         categoryFilter: String?,
         paymentFilter: SourceAppsPaymentFilter,
         onSelect: @escaping (SourceAppsView.SourceAppRoute) -> Void,
-        onRefresh: (() async -> Void)? = nil
+        onRefresh: (() async -> Void)? = nil,
+        showBulletin: Bool = false
     ) {
         self.sources = sources
         self.searchText = searchText
@@ -164,6 +172,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         self.paymentFilter = paymentFilter
         self.onSelect = onSelect
         self.onRefresh = onRefresh
+        self.showBulletin = showBulletin
         super.init()
         
         if sortOption != .default {
@@ -180,11 +189,21 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
             }
     }
     
-    /// 可选 News 作为 tableHeader（「最后更新」已移到导航栏标题旁）
+    /// 单源：公告板 + 可选 News（「最后更新」已移到导航栏标题旁）
     func rebuildTableHeader(
         on tableView: UITableView,
         sources: [ASRepository]
     ) {
+        let bulletinText: String? = {
+            guard
+                showBulletin,
+                sources.count == 1,
+                let text = sources.first?.message,
+                !text.isEmpty
+            else { return nil }
+            return text
+        }()
+        
         let news: [ASRepository.News]? = {
             guard
                 sources.count == 1,
@@ -194,16 +213,24 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
             return items
         }()
         
-        guard let news else {
+        guard bulletinText != nil || news != nil else {
             tableView.tableHeaderView = nil
             _headerHost = nil
             return
         }
         
         let root = AnyView(
-            SourceNewsView(news: news)
-                .frame(height: 161)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 0) {
+                if let bulletinText {
+                    SourceBulletinView(text: bulletinText, maxHeight: 96)
+                }
+                if let news {
+                    SourceNewsView(news: news)
+                        .frame(height: 161)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         )
         
         let host: UIHostingController<AnyView>

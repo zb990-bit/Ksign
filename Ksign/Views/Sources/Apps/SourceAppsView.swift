@@ -86,7 +86,9 @@ struct SourceAppsView: View {
                     },
                     isRefreshing: viewModel.isRefreshing,
                     // 进入商店由 AppstoreView 后台 refresh；此处不强制 contentOffset 动画
-                    triggerAutoPull: false
+                    triggerAutoPull: false,
+                    // 仅点进单个软件源时显示公告板；应用商店总览不动
+                    showBulletin: !fromAppStore && object.count == 1
                 )
             } else {
                 if #available(iOS 17, *) {

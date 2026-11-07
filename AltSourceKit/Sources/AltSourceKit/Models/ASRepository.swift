@@ -40,6 +40,8 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
     public var apps: [App]
     public var featuredApps: [App.ID]?
     public var news: [News]?
+    /// 软件源公告板（后台 fa_config.message，占位符已在服务端替换）
+    public var message: String?
 
     /// 源内是否仍有被锁定的应用（卡密到期）
     public var hasLockedApps: Bool {
@@ -129,6 +131,12 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
         self.featuredApps =
             try container.decodeIfPresent([App.ID].self, forKey: .featuredApps) ?? []
         self.news = try container.decodeIfPresent([News].self, forKey: .news) ?? []
+        if let rawMessage = try container.decodeIfPresent(String.self, forKey: .message) {
+            let trimmed = rawMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.message = trimmed.isEmpty ? nil : trimmed
+        } else {
+            self.message = nil
+        }
     }
 
     public enum CodingKeys: String, CodingKey {
@@ -148,6 +156,7 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
              apps,
              featuredApps,
              news,
+             message,
              payURL,
              payUrl,
              buyURL,
