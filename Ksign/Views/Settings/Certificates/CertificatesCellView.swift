@@ -13,80 +13,83 @@ struct CertificatesCellView: View {
 	@State var data: Certificate?
 	
 	@ObservedObject var cert: CertificatePair
+	/// 当前是否为选中用于签名的证书（右侧绿点）
+	var isSelected: Bool = false
 	
 	// MARK: Body
 	var body: some View {
-		VStack(spacing: 6) {
+		HStack(spacing: 12) {
+			_statusIcon
 			
-			NBTitleWithSubtitleView(
-				// 仅改列表展示：标题用团队名称，副标题用团队标识符（不改导入/选证逻辑）
-				title: data?.TeamName
-					?? cert.nickname
-					?? data?.Name
-					?? .localized("Unknown"),
-				subtitle: {
-					if let id = data?.TeamIdentifier.first, !id.isEmpty {
-						return id
-					}
-					return data?.AppIDName ?? .localized("Unknown")
-				}()
-			)
+			VStack(alignment: .leading, spacing: 4) {
+				Text(_titleText)
+					.font(.body.weight(.semibold))
+					.foregroundStyle(.primary)
+					.lineLimit(1)
+				
+				Text(_subtitleText)
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
 			
-			_certInfoPill(data: cert)
+			if isSelected {
+				Circle()
+					.fill(Color.green)
+					.frame(width: 10, height: 10)
+					.shadow(color: .green.opacity(0.45), radius: 3, y: 0)
+			}
+			
+			Image(systemName: "ellipsis")
+				.font(.body.weight(.medium))
+				.foregroundStyle(.secondary)
+				.frame(width: 22, alignment: .center)
 		}
-		.frame(height: 80)
+		.padding(.vertical, 2)
 		.contentTransition(.opacity)
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.onAppear {
-			withAnimation {
-				data = Storage.shared.getProvisionFileDecoded(for: cert)
-//                Storage.shared.revokagedCertificate(for: cert)
-			}
-		}
-	}
-}
-
-// MARK: - Extension: View
-extension CertificatesCellView {
-	@ViewBuilder
-	private func _certInfoPill(data: CertificatePair) -> some View {
-		let pillItems = _buildPills(from: data)
-		HStack(spacing: 6) {
-			ForEach(pillItems.indices, id: \.hashValue) { index in
-				let pill = pillItems[index]
-				NBPillView(
-					title: pill.title,
-					icon: pill.icon,
-					color: pill.color,
-					index: index,
-					count: pillItems.count
-				)
-			}
+			data = Storage.shared.getProvisionFileDecoded(for: cert)
 		}
 	}
 	
-	private func _buildPills(from cert: CertificatePair) -> [NBPillItem] {
-		var pills: [NBPillItem] = []
-		
-		if cert.ppQCheck == true {
-			pills.append(NBPillItem(title: .localized("PPQCheck"), icon: "checkmark.shield", color: .red))
+	private var _titleText: String {
+		data?.TeamName
+			?? cert.nickname
+			?? data?.Name
+			?? .localized("Unknown")
+	}
+	
+	private var _teamIdentifier: String {
+		if let id = data?.TeamIdentifier.first, !id.isEmpty {
+			return id
 		}
-        
-        if cert.revoked {
-            pills.append(NBPillItem(title: .localized("Revoked"), icon: "xmark.octagon", color: .red))
-        }
-        else {
-            pills.append(NBPillItem(title: .localized("Valid"), icon: "checkmark.circle", color: .green))
-        }
-		
-		if let info = cert.expiration?.expirationInfo() {
-			pills.append(NBPillItem(
-				title: info.formatted,
-				icon: info.icon,
-				color: info.color
-			))
+		return data?.AppIDName ?? .localized("Unknown")
+	}
+	
+	private var _subtitleText: String {
+		let id = _teamIdentifier
+		guard let expiration = cert.expiration else {
+			return id
 		}
-		
-		return pills
+		let daysLeft = Int(expiration.timeIntervalSinceNow / 86400)
+		if daysLeft < 0 || cert.revoked {
+			return "\(id) · \(String.localized("Expired"))"
+		}
+		return "\(id) · 还差 \(daysLeft) 天到期"
+	}
+	
+	@ViewBuilder
+	private var _statusIcon: some View {
+		let ok = !cert.revoked && (cert.expiration.map { $0.timeIntervalSinceNow > 0 } ?? true)
+		ZStack {
+			Circle()
+				.fill(ok ? Color.green.opacity(0.85) : Color.red.opacity(0.85))
+			Image(systemName: ok ? "checkmark" : "xmark")
+				.font(.system(size: 15, weight: .bold))
+				.foregroundStyle(.white)
+		}
+		.frame(width: 40, height: 40)
 	}
 }

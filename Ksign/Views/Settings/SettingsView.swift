@@ -11,24 +11,8 @@ import UIKit
 
 // MARK: - View
 struct SettingsView: View {
-    @AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
     @AppStorage("kyq.bound.udid") private var _storedBoundUDID: String = ""
     @State private var _didCopyUDID = false
-    @FetchRequest(
-        entity: CertificatePair.entity(),
-        sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)],
-        animation: .snappy
-    ) private var _certificates: FetchedResults<CertificatePair>
-    
-    private var selectedCertificate: CertificatePair? {
-        guard
-            _storedSelectedCert >= 0,
-            _storedSelectedCert < _certificates.count
-        else {
-            return nil
-        }
-        return _certificates[_storedSelectedCert]
-    }
 
     /// 签包装入的绑定 UDID：Info.plist / 包内文件 / UserDefaults
     private var boundUDID: String? {
@@ -93,18 +77,10 @@ struct SettingsView: View {
 				}
                 
                 NBSection(.localized("Certificates")) {
-                    
-                    if let cert = selectedCertificate {
-                        CertificatesCellView(cert: cert)
-                    } else {
-                        Text(.localized("No Certificate"))
-                            .font(.footnote)
-                            .foregroundColor(.disabled())
-                    }
+                    // 设置页仅保留入口按钮；证书详情在证书管理页展示
                     NavigationLink(destination: CertificatesView()) {
                         Label(.localized("Certificates"), systemImage: "signature")
                     }
-                 
                 } footer: {
                     Text(.localized("Add and manage certificates used for signing applications."))
                 }

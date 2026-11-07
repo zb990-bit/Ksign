@@ -98,19 +98,18 @@ extension CertificatesView {
 			_selectedCertBinding.wrappedValue = index
 		} label: {
 			CertificatesCellView(
-				cert: cert
+				cert: cert,
+				isSelected: _selectedCertBinding.wrappedValue == index
 			)
-			.padding()
+			.padding(.horizontal, 14)
+			.padding(.vertical, 12)
 			.background(
-				RoundedRectangle(cornerRadius: _cornerRadius)
-					.fill(Color(uiColor: .quaternarySystemFill))
+				RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
+					.fill(Color(uiColor: .secondarySystemGroupedBackground))
 			)
 			.overlay(
-				RoundedRectangle(cornerRadius: _cornerRadius)
-					.strokeBorder(
-						_selectedCertBinding.wrappedValue == index ? Color.accentColor : Color.clear,
-						lineWidth: 2
-					)
+				RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
+					.strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
 			)
 			.contextMenu {
 				_contextActions(for: cert)
