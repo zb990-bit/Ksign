@@ -21,8 +21,6 @@ struct CertificatesCellView: View {
 	// MARK: Body
 	var body: some View {
 		HStack(spacing: 12) {
-			_statusIcon
-			
 			VStack(alignment: .leading, spacing: 4) {
 				Text(_titleText)
 					.font(.body.weight(.semibold))
@@ -36,7 +34,7 @@ struct CertificatesCellView: View {
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			
-			// 绿点 = 证书正常；异常不显示（或可用红点，此处仅正常状态）
+			// 绿点 = 证书正常状态
 			if _isNormal {
 				Circle()
 					.fill(Color.green)
@@ -78,15 +76,4 @@ struct CertificatesCellView: View {
 		return "\(id) · 还差 \(daysLeft) 天到期"
 	}
 	
-	@ViewBuilder
-	private var _statusIcon: some View {
-		ZStack {
-			Circle()
-				.fill(_isNormal ? Color.green.opacity(0.85) : Color.red.opacity(0.85))
-			Image(systemName: _isNormal ? "checkmark" : "xmark")
-				.font(.system(size: 15, weight: .bold))
-				.foregroundStyle(.white)
-		}
-		.frame(width: 40, height: 40)
-	}
 }
