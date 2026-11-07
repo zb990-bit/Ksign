@@ -18,6 +18,7 @@ struct FeatherApp: App {
 	@StateObject var accentColorManager = AccentColorManager.shared
     @StateObject var extractManager = ExtractManager.shared
 	@StateObject var logsManager = LogsManager.shared
+	@StateObject private var deviceGate = DeviceGateService.shared
 	@State private var _showLaunchSplash = true
 	let storage = Storage.shared
 
@@ -36,11 +37,18 @@ struct FeatherApp: App {
 				}
 				.animation(.smooth, value: downloadManager.manualDownloads.description)
 				.animation(.smooth, value: extractManager.extractItems.description)
+				.disabled(deviceGate.blockResult != nil)
+				.allowsHitTesting(deviceGate.blockResult == nil)
 
 				if _showLaunchSplash {
 					LaunchSplashView()
 						.transition(.opacity)
 						.zIndex(1)
+				}
+
+				if let block = deviceGate.blockResult {
+					DeviceGateOverlay(result: block)
+						.zIndex(2)
 				}
 			}
 			.animation(.easeOut(duration: 0.25), value: _showLaunchSplash)
@@ -50,6 +58,7 @@ struct FeatherApp: App {
 			.onAppear {
 				accentColorManager.updateGlobalTintColor()
 				if logsManager.isCapturing { logsManager.startCapture() }
+				deviceGate.checkOnLaunch()
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
 					_showLaunchSplash = false
 				}
@@ -135,6 +144,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _syncBoundUDIDFromInfoPlist()
 		// 从 i.kyzsalist.cn 拉取后台默认软件源并自动添加
 		DefaultSourceBootstrap.runIfNeeded()
+		// 设备到期 / 黑名单门禁（有绑定 UDID 时）
+		DeviceGateService.shared.checkOnLaunch()
 
 #if SERVER
         // fallback just in case xd
