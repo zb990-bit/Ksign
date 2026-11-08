@@ -64,6 +64,7 @@ struct SigningView: View {
 		NBNavigationView(app.name ?? .localized("Unknown"), displayMode: .inline) {
 			Form {
 				_customizationOptions(for: app)
+				SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict)
 				_cert()
 				_customizationProperties(for: app)
 			}

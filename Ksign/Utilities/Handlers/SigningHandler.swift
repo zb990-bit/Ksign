@@ -195,6 +195,15 @@ extension SigningHandler {
 		if options.minimumAppRequirement != Options.defaultOptions.minimumAppRequirement {
 			infoDictionary.setObject(options.minimumAppRequirement, forKey: "MinimumOSVersion" as NSCopying)
 		}
+
+		// Custom Info.plist key-values (defaults / per-sign). Applied before name/version overrides.
+		if let plistChanges = options.infoPlistChanges {
+			for (key, value) in plistChanges {
+				let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+				guard !trimmed.isEmpty else { continue }
+				infoDictionary.setObject(value, forKey: trimmed as NSCopying)
+			}
+		}
 		
 		// this is because only zsign modified these
 		if options.onlyModify {

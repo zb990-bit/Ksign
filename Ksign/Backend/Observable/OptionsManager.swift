@@ -77,6 +77,8 @@ struct Options: Codable, Equatable {
 	var identifiers: [String: String]
 	/// App name list which matches and replaces
 	var displayNames: [String: String]
+	/// Extra Info.plist key-values to add or replace when signing
+	var infoPlistChanges: [String: String]?
 	/// Array of files (`.dylib`, `.deb` ) to extract and inject
 	var injectionFiles: [URL]
 	/// Mach-o load paths to remove (i.e. `@executable_path/demo1.dylib`)
@@ -143,6 +145,7 @@ struct Options: Codable, Equatable {
 		dynamicProtection: false,
 		identifiers: [:],
 		displayNames: [:],
+		infoPlistChanges: [:],
 		injectionFiles: [],
 		disInjectionFiles: [],
 		removeFiles: [],
