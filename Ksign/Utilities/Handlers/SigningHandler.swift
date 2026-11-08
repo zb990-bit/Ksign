@@ -60,9 +60,10 @@ final class SigningHandler: NSObject {
 		}
 		
 		guard
-			let infoDictionary = NSDictionary(
+			let rawInfo = NSDictionary(
 				contentsOf: movedAppPath.appendingPathComponent("Info.plist")
-			)!.mutableCopy() as? NSMutableDictionary
+			),
+			let infoDictionary = rawInfo.mutableCopy() as? NSMutableDictionary
 		else {
 			throw SigningFileHandlerError.infoPlistNotFound
 		}

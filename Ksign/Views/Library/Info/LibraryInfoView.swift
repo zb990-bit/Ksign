@@ -29,7 +29,10 @@ struct LibraryInfoView: View {
 				
 				Section {
 					Button(.localized("Open App Files"), systemImage: "folder") {
-						UIApplication.open(Storage.shared.getUuidDirectory(for: app)!.toSharedDocumentsURL()!)
+						if let dir = Storage.shared.getUuidDirectory(for: app),
+						   let url = dir.toSharedDocumentsURL() {
+							UIApplication.open(url)
+						}
 					}
 				}
 			}

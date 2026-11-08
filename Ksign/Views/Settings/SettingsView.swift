@@ -164,10 +164,14 @@ extension SettingsView {
 	private func _directories() -> some View {
 		NBSection(.localized("Misc")) {
 			Button(.localized("Open Documents"), systemImage: "folder") {
-				UIApplication.open(URL.documentsDirectory.toSharedDocumentsURL()!)
+				if let url = URL.documentsDirectory.toSharedDocumentsURL() {
+					UIApplication.open(url)
+				}
 			}
 			Button(.localized("Open Archives"), systemImage: "folder") {
-				UIApplication.open(FileManager.default.archives.toSharedDocumentsURL()!)
+				if let url = FileManager.default.archives.toSharedDocumentsURL() {
+					UIApplication.open(url)
+				}
 			}
 		} footer: {
 			Text(.localized("All of Ksign files except certificates are contained in the documents directory, here are some quick links to these."))

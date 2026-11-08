@@ -277,7 +277,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         let filesToCopy = ["server.crt", "server.pem", "commonName.txt"]
         
         for fileName in filesToCopy {
-            guard let bundleURL = Bundle.main.url(forResource: fileName.components(separatedBy: ".").first!, withExtension: fileName.components(separatedBy: ".").last!) else {
+            let parts = fileName.split(separator: ".", maxSplits: 1).map(String.init)
+            guard parts.count == 2,
+                  let bundleURL = Bundle.main.url(forResource: parts[0], withExtension: parts[1]) else {
                 print("File \(fileName) not found in app bundle")
                 continue
             }
