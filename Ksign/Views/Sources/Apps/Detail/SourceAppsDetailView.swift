@@ -28,9 +28,7 @@ struct SourceAppsDetailView: View {
 	
     var body: some View {
 		ScrollView {
-			if #available(iOS 18, *) {
-				_header().flexibleHeaderContent()
-			}
+			_headerBanner()
 			
 			VStack(alignment: .leading, spacing: 10) {
 				HStack(spacing: 10) {
@@ -71,7 +69,12 @@ struct SourceAppsDetailView: View {
                 if let notes = app.softwareNotes {
                     NBSection(.localized("Software Notes")) {
                         VStack(alignment: .leading, spacing: 2) {
-                            ExpandableText(text: notes, lineLimit: 4, initiallyExpanded: true)
+                            ExpandableText(
+								text: notes,
+								lineLimit: 3,
+								initiallyExpanded: false,
+								keepParagraphsOnOneLine: true
+							)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -195,13 +198,7 @@ struct SourceAppsDetailView: View {
 				}
 			}
 			.padding([.horizontal, .bottom])
-			.padding(.top, {
-				if #available(iOS 18, *) {
-					8
-				} else {
-					0
-				}
-			}())
+			.padding(.top, 8)
 		}
 		.flexibleHeaderScrollView()
 		.shouldSetInset()
@@ -244,11 +241,23 @@ struct SourceAppsDetailView: View {
 
 // MARK: - SourceAppsDetailView (Extension): Builders
 extension SourceAppsDetailView {
-	@available(iOS 18.0, *)
 	@ViewBuilder
-	private func _header() -> some View {
+	private func _headerBanner() -> some View {
+		if #available(iOS 18, *) {
+			_headerContent().flexibleHeaderContent()
+		} else {
+			// iOS 18 FlexibleHeader is unavailable; keep the same blurred banner height.
+			_headerContent()
+				.frame(height: UIScreen.main.bounds.height / 3.2)
+				.frame(maxWidth: .infinity)
+				.clipped()
+		}
+	}
+
+	@ViewBuilder
+	private func _headerContent() -> some View {
 		ZStack {
-			if let iconURL = source.currentIconURL {
+			if let iconURL = app.iconURL ?? source.currentIconURL {
 				LazyImage(url: iconURL) { state in
 					if let image = state.image {
 						image.resizable()
@@ -262,7 +271,7 @@ extension SourceAppsDetailView {
 			} else {
 				standardHeader
 			}
-			
+
 			NBVariableBlurView()
 				.rotationEffect(.degrees(-180))
 				.overlay(

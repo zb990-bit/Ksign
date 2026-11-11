@@ -73,10 +73,7 @@ extension View {
 	
 	@ViewBuilder
 	func shouldSetInset() -> some View {
-		if #available(iOS 18, *) {
-			self.ignoresSafeArea(edges: .top)
-		} else {
-			self
-		}
+		// Keep header under the translucent nav on all OS versions.
+		self.ignoresSafeArea(edges: .top)
 	}
 }

@@ -16750,7 +16750,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Less"
+            "value": "Collapse"
           }
         },
         "zh-Hans": {
@@ -16766,13 +16766,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "More"
+            "value": "Show More"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更多"
+            "value": "展开全部"
           }
         }
       }
