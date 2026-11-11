@@ -19,11 +19,12 @@ final class UDIDCaptureService: ObservableObject {
 		case idle
 		case preparing
 		case waitingInstall
-		case success(String)
 		case failed(String)
 	}
 
 	@Published private(set) var phase: Phase = .idle
+	/// In-app Safari sheet URL (not external Safari.app).
+	@Published var presentedProfileURL: URL?
 
 	private var server: UDIDLocalHTTPServer?
 	private var timeoutWork: DispatchWorkItem?
@@ -40,6 +41,7 @@ final class UDIDCaptureService: ObservableObject {
 	func startCapture() {
 		guard !isBusy else { return }
 		phase = .preparing
+		presentedProfileURL = nil
 		stopServer()
 
 		Task {
@@ -62,10 +64,8 @@ final class UDIDCaptureService: ObservableObject {
 				self.server = server
 				phase = .waitingInstall
 				scheduleTimeout()
-
-				await MainActor.run {
-					UIApplication.shared.open(server.profileURL, options: [:], completionHandler: nil)
-				}
+				// SFSafariViewController — same in-app prompt as 轻松签 (not Safari.app).
+				presentedProfileURL = server.profileURL
 			} catch {
 				phase = .failed(.localized("Could not start local UDID service. Port may be in use."))
 				stopServer()
@@ -73,9 +73,14 @@ final class UDIDCaptureService: ObservableObject {
 		}
 	}
 
+	func dismissBrowser() {
+		presentedProfileURL = nil
+	}
+
 	func cancel() {
 		timeoutWork?.cancel()
 		timeoutWork = nil
+		presentedProfileURL = nil
 		stopServer()
 		phase = .idle
 	}
@@ -84,9 +89,10 @@ final class UDIDCaptureService: ObservableObject {
 		timeoutWork?.cancel()
 		timeoutWork = nil
 		UserDefaults.standard.set(udid, forKey: BoundDeviceUDID.defaultsKey)
-		phase = .success(udid)
-		// Keep server briefly so iOS can finish the HTTP exchange, then stop.
-		DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+		// Close in-app browser; Settings UI will only show the UDID row.
+		presentedProfileURL = nil
+		phase = .idle
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
 			self?.stopServer()
 		}
 	}
@@ -96,6 +102,7 @@ final class UDIDCaptureService: ObservableObject {
 		let work = DispatchWorkItem { [weak self] in
 			guard let self else { return }
 			if case .waitingInstall = self.phase {
+				self.presentedProfileURL = nil
 				self.stopServer()
 				self.phase = .failed(.localized("Timed out waiting for profile install. Try again."))
 			}

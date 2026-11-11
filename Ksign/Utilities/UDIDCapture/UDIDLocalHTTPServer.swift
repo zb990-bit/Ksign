@@ -126,6 +126,30 @@ final class UDIDLocalHTTPServer {
 			return
 		}
 
+		if method == "GET", path == "/done" {
+			let html = """
+			<!doctype html><html><head><meta charset="utf-8">
+			<meta name="viewport" content="width=device-width,initial-scale=1">
+			<title>UDID</title></head>
+			<body style="font-family:-apple-system;padding:28px;text-align:center">
+			<h2>已获取 UDID</h2>
+			<p style="color:#666;line-height:1.5">请点左上角「完成」返回可玩签。<br>可在系统设置中删除临时描述文件。</p>
+			</body></html>
+			"""
+			let data = Data(html.utf8)
+			respond(
+				connection: connection,
+				status: "200 OK",
+				headers: [
+					"Content-Type: text/html; charset=utf-8",
+					"Content-Length: \(data.count)",
+					"Connection: close",
+				],
+				body: data
+			)
+			return
+		}
+
 		if method == "POST", path == Self.callbackPath || path.hasPrefix(Self.callbackPath + "/") {
 			receiveBody(connection: connection, expected: contentLength, soFar: bodySoFar) { [weak self] body in
 				guard let self else { return }
@@ -135,18 +159,17 @@ final class UDIDLocalHTTPServer {
 						self.onUDID(udid)
 					}
 				}
-				// Profile Service expects a redirect after capture.
-				let html = "<html><body>OK</body></html>"
-				let data = Data(html.utf8)
+				// Profile Service requires HTTP 301; otherwise Settings keeps spinning.
+				let location = "http://127.0.0.1:\(self.port)/done"
 				self.respond(
 					connection: connection,
-					status: "200 OK",
+					status: "301 Moved Permanently",
 					headers: [
-						"Content-Type: text/html; charset=utf-8",
-						"Content-Length: \(data.count)",
+						"Location: \(location)",
+						"Content-Length: 0",
 						"Connection: close",
 					],
-					body: data
+					body: Data()
 				)
 			}
 			return
