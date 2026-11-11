@@ -7,6 +7,10 @@
 
 import Foundation
 
+extension Notification.Name {
+	static let boundDeviceUDIDDidChange = Notification.Name("kyq.bound.udid.didChange")
+}
+
 enum BoundDeviceUDID {
 	static let defaultsKey = "kyq.bound.udid"
 
