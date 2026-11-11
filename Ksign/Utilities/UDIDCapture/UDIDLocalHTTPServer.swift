@@ -237,8 +237,9 @@ final class UDIDLocalHTTPServer {
 		payload.append(body)
 		connection.send(content: payload, completion: .contentProcessed { _ in
 			completion?()
-			// Delay close slightly so the peer can fully read the response.
-			DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+			// Delay close so Settings can fully read the empty Configuration response
+			// (轻松签-style finish); closing too early can leave the install spinner hanging.
+			DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
 				connection.cancel()
 			}
 		})

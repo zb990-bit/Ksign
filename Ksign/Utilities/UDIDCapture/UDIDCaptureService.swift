@@ -2,9 +2,10 @@
 //  UDIDCaptureService.swift
 //  Ksign
 //
-//  Open signed Profile Service from i.kyzsalist.cn (in-app Safari).
-//  Device POSTs UDID to HTTPS receive; server returns empty Configuration
-//  (no webpage). App polls by session id; UDID appears when user returns.
+//  对齐轻松签：本机 127.0.0.1 收 UDID。
+//  从 i.kyzsalist.cn 拉已签名 Profile Service（callback=127.0.0.1:5151/udid），
+//  由本地 HTTP 提供安装；安装完成后返回空 Configuration（不进网页），
+//  再 openURL 把可玩签唤回前台。
 //
 
 import Foundation
@@ -14,10 +15,9 @@ import UIKit
 final class UDIDCaptureService: ObservableObject {
 	static let shared = UDIDCaptureService()
 
-	static let remoteProfileBase = URL(string: "https://i.kyzsalist.cn/api/udid-profile.php")!
-	static let remotePollBase = URL(string: "https://i.kyzsalist.cn/api/udid-poll.php")!
+	static let remoteProfileURL = URL(string: "https://i.kyzsalist.cn/api/udid-profile.php")!
 	static let sessionTimeout: TimeInterval = 300
-	static let pollIntervalNanoseconds: UInt64 = 1_500_000_000
+	static let doneURL = URL(string: "playablesign://udid-done")!
 
 	enum Phase: Equatable {
 		case idle
@@ -30,9 +30,9 @@ final class UDIDCaptureService: ObservableObject {
 	/// In-app Safari sheet URL (SFSafariViewController).
 	@Published var presentedProfileURL: URL?
 
+	private var server: UDIDLocalHTTPServer?
 	private var timeoutWork: DispatchWorkItem?
-	private var sessionID: String?
-	private var pollTask: Task<Void, Never>?
+	private var stopServerWork: DispatchWorkItem?
 
 	private init() {}
 
@@ -47,30 +47,35 @@ final class UDIDCaptureService: ObservableObject {
 		guard !isBusy else { return }
 		phase = .preparing
 		presentedProfileURL = nil
-		stopPolling()
-
-		let sid = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-		sessionID = sid
-		guard var comps = URLComponents(url: Self.remoteProfileBase, resolvingAgainstBaseURL: false) else {
-			phase = .failed(.localized("Could not start UDID capture."))
-			return
-		}
-		comps.queryItems = [URLQueryItem(name: "sid", value: sid)]
-		guard let profileURL = comps.url else {
-			phase = .failed(.localized("Could not start UDID capture."))
-			return
-		}
+		stopServerWork?.cancel()
+		stopServer()
 
 		Task {
+			let profileData: Data
 			do {
-				_ = try await Self.fetchData(from: profileURL)
+				profileData = try await Self.fetchRemoteProfile()
 			} catch {
-				// Still open — install flow may work even if warm fetch fails.
+				// Fallback unsigned local profile if remote signed package unavailable.
+				let callback = "http://127.0.0.1:\(UDIDLocalHTTPServer.preferredPort)\(UDIDLocalHTTPServer.callbackPath)"
+				profileData = UDIDLocalHTTPServer.makeUnsignedProfileXML(callbackURL: callback)
 			}
-			phase = .waitingInstall
-			scheduleTimeout()
-			presentedProfileURL = profileURL
-			startPolling(sid: sid)
+
+			do {
+				let server = UDIDLocalHTTPServer(profileData: profileData) { [weak self] udid in
+					Task { @MainActor in
+						self?.handleCaptured(udid: udid)
+					}
+				}
+				try server.start()
+				self.server = server
+				phase = .waitingInstall
+				scheduleTimeout()
+				// Same in-app prompt style as 轻松签 (not Safari.app).
+				presentedProfileURL = server.profileURL
+			} catch {
+				phase = .failed(.localized("Could not start local UDID service. Port may be in use."))
+				stopServer()
+			}
 		}
 	}
 
@@ -81,59 +86,48 @@ final class UDIDCaptureService: ObservableObject {
 	func cancel() {
 		timeoutWork?.cancel()
 		timeoutWork = nil
-		stopPolling()
-		sessionID = nil
+		stopServerWork?.cancel()
+		stopServerWork = nil
 		presentedProfileURL = nil
+		stopServer()
 		phase = .idle
 	}
 
-	/// Legacy deep link fallback (playablesign://udid-done?udid=…).
+	/// Legacy / foreground deep link.
 	func handleDoneURL(_ url: URL) {
-		timeoutWork?.cancel()
-		timeoutWork = nil
-		stopPolling()
 		presentedProfileURL = nil
-
+		if case .waitingInstall = phase {
+			// UDID may already be applied via local callback; just clear waiting UI.
+			phase = .idle
+		}
 		if let udid = url.queryValue(for: "udid")?.trimmingCharacters(in: .whitespacesAndNewlines),
 		   UDIDLocalHTTPServer.isValidUDID(udid) {
-			applyCapturedUDID(udid)
+			UserDefaults.standard.set(udid, forKey: BoundDeviceUDID.defaultsKey)
+			NotificationCenter.default.post(name: .boundDeviceUDIDDidChange, object: udid)
+			phase = .idle
 		}
-		phase = .idle
 	}
 
-	private func applyCapturedUDID(_ udid: String) {
+	private func handleCaptured(udid: String) {
+		timeoutWork?.cancel()
+		timeoutWork = nil
 		UserDefaults.standard.set(udid, forKey: BoundDeviceUDID.defaultsKey)
 		NotificationCenter.default.post(name: .boundDeviceUDIDDidChange, object: udid)
-	}
+		phase = .idle
+		presentedProfileURL = nil
 
-	private func startPolling(sid: String) {
-		stopPolling()
-		pollTask = Task { [weak self] in
-			while !Task.isCancelled {
-				guard let self else { return }
-				if case .waitingInstall = self.phase {
-					if let udid = await Self.pollUDID(sid: sid) {
-						await MainActor.run {
-							self.timeoutWork?.cancel()
-							self.timeoutWork = nil
-							self.stopPolling()
-							self.presentedProfileURL = nil
-							self.applyCapturedUDID(udid)
-							self.phase = .idle
-						}
-						return
-					}
-				} else {
-					return
-				}
-				try? await Task.sleep(nanoseconds: Self.pollIntervalNanoseconds)
-			}
+		// 轻松签同款：安装收尾后由 App 自己 openURL 回到前台（不经过网页）。
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+			UIApplication.shared.open(Self.doneURL, options: [:], completionHandler: nil)
 		}
-	}
 
-	private func stopPolling() {
-		pollTask?.cancel()
-		pollTask = nil
+		// Keep local server briefly — Settings may still flush the HTTP exchange.
+		stopServerWork?.cancel()
+		let work = DispatchWorkItem { [weak self] in
+			self?.stopServer()
+		}
+		stopServerWork = work
+		DispatchQueue.main.asyncAfter(deadline: .now() + 45, execute: work)
 	}
 
 	private func scheduleTimeout() {
@@ -141,8 +135,8 @@ final class UDIDCaptureService: ObservableObject {
 		let work = DispatchWorkItem { [weak self] in
 			guard let self else { return }
 			if case .waitingInstall = self.phase {
-				self.stopPolling()
 				self.presentedProfileURL = nil
+				self.stopServer()
 				self.phase = .failed(.localized("Timed out waiting for profile install. Try again."))
 			}
 		}
@@ -150,25 +144,13 @@ final class UDIDCaptureService: ObservableObject {
 		DispatchQueue.main.asyncAfter(deadline: .now() + Self.sessionTimeout, execute: work)
 	}
 
-	private static func pollUDID(sid: String) async -> String? {
-		guard var comps = URLComponents(url: remotePollBase, resolvingAgainstBaseURL: false) else { return nil }
-		comps.queryItems = [URLQueryItem(name: "sid", value: sid)]
-		guard let url = comps.url else { return nil }
-		do {
-			let data = try await fetchData(from: url)
-			guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-			      let udid = obj["udid"] as? String,
-			      UDIDLocalHTTPServer.isValidUDID(udid) else {
-				return nil
-			}
-			return udid.trimmingCharacters(in: .whitespacesAndNewlines)
-		} catch {
-			return nil
-		}
+	private func stopServer() {
+		server?.stop()
+		server = nil
 	}
 
-	private static func fetchData(from url: URL) async throws -> Data {
-		var request = URLRequest(url: url)
+	private static func fetchRemoteProfile() async throws -> Data {
+		var request = URLRequest(url: remoteProfileURL)
 		request.timeoutInterval = 20
 		request.setValue("PlayableSign-UDID", forHTTPHeaderField: "User-Agent")
 		let (data, response) = try await URLSession.shared.data(for: request)

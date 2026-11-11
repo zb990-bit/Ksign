@@ -183,7 +183,7 @@ extension SettingsView {
 				.disabled(_udidCapture.isBusy)
 
 				if case .waitingInstall = _udidCapture.phase {
-					Text(.localized("Install the downloaded profile in Settings → General → VPN & Device Management, then return here. UDID will appear at the top automatically."))
+					Text(.localized("Install the downloaded profile in Settings → General → VPN & Device Management. After install finishes, you will return here automatically with UDID filled in."))
 						.font(.caption)
 						.foregroundStyle(.secondary)
 					Button(.localized("Cancel"), role: .cancel) {
