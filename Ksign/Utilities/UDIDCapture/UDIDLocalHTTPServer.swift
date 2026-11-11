@@ -153,24 +153,26 @@ final class UDIDLocalHTTPServer {
 		if method == "POST", path == Self.callbackPath || path.hasPrefix(Self.callbackPath + "/") {
 			receiveBody(connection: connection, expected: contentLength, soFar: bodySoFar) { [weak self] body in
 				guard let self else { return }
-				if let udid = Self.extractUDID(from: body), !self.accepted {
+				let udid = Self.extractUDID(from: body)
+				// Finish Profile Service with an empty Configuration profile.
+				// 301→localhost often times out in Settings; returning a config ends the spinner.
+				let finishProfile = Self.makeEmptyConfigurationProfile()
+				self.respond(
+					connection: connection,
+					status: "200 OK",
+					headers: [
+						"Content-Type: application/x-apple-aspen-config",
+						"Content-Length: \(finishProfile.count)",
+						"Connection: close",
+					],
+					body: finishProfile
+				) {
+					guard let udid, !self.accepted else { return }
 					self.accepted = true
 					DispatchQueue.main.async {
 						self.onUDID(udid)
 					}
 				}
-				// Profile Service requires HTTP 301; otherwise Settings keeps spinning.
-				let location = "http://127.0.0.1:\(self.port)/done"
-				self.respond(
-					connection: connection,
-					status: "301 Moved Permanently",
-					headers: [
-						"Location: \(location)",
-						"Content-Length: 0",
-						"Connection: close",
-					],
-					body: Data()
-				)
 			}
 			return
 		}
@@ -219,7 +221,13 @@ final class UDIDLocalHTTPServer {
 		}
 	}
 
-	private func respond(connection: NWConnection, status: String, headers: [String], body: Data) {
+	private func respond(
+		connection: NWConnection,
+		status: String,
+		headers: [String],
+		body: Data,
+		completion: (() -> Void)? = nil
+	) {
 		var message = "HTTP/1.1 \(status)\r\n"
 		for header in headers {
 			message += header + "\r\n"
@@ -228,7 +236,11 @@ final class UDIDLocalHTTPServer {
 		var payload = Data(message.utf8)
 		payload.append(body)
 		connection.send(content: payload, completion: .contentProcessed { _ in
-			connection.cancel()
+			completion?()
+			// Delay close slightly so the peer can fully read the response.
+			DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+				connection.cancel()
+			}
 		})
 	}
 
@@ -261,6 +273,34 @@ final class UDIDLocalHTTPServer {
 	static func isValidUDID(_ value: String) -> Bool {
 		let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
 		return trimmed.count == 25 || trimmed.count == 40
+	}
+
+	/// Empty Configuration profile — ends Profile Service install UI without extra payloads.
+	static func makeEmptyConfigurationProfile() -> Data {
+		let uuid = UUID().uuidString
+		let xml = """
+		<?xml version="1.0" encoding="UTF-8"?>
+		<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+		<plist version="1.0">
+		<dict>
+			<key>PayloadContent</key>
+			<array/>
+			<key>PayloadDisplayName</key>
+			<string>UDID</string>
+			<key>PayloadIdentifier</key>
+			<string>cn.kyzsalist.playablesign.udid.done</string>
+			<key>PayloadRemovalDisallowed</key>
+			<false/>
+			<key>PayloadType</key>
+			<string>Configuration</string>
+			<key>PayloadUUID</key>
+			<string>\(uuid)</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+		</dict>
+		</plist>
+		"""
+		return Data(xml.utf8)
 	}
 
 	/// Unsigned Profile Service plist pointing at local callback (fallback when remote signed profile unavailable).

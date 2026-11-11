@@ -94,6 +94,13 @@ struct FeatherApp: App {
 		let scheme = (url.scheme ?? "").lowercased()
 		// 自有协议 + 兼容轻松签：PlayableSign / ksign / esign
 		if scheme == "playablesign" || scheme == "ksign" || scheme == "esign" {
+			// playablesign://udid-done — return from profile install
+			let host = (url.host ?? "").lowercased()
+			if host == "udid-done" || url.path.lowercased().contains("udid-done") {
+				UDIDCaptureService.shared.handleDoneURL()
+				return
+			}
+
 			// PlayableSign://addsource?url=…  /  esign://addsource?url=…
 			if let sourceURL = url.queryValue(for: "url"),
 			   (url.host?.lowercased() == "addsource"

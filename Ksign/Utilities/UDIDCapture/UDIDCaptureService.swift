@@ -14,6 +14,7 @@ final class UDIDCaptureService: ObservableObject {
 
 	static let remoteProfileURL = URL(string: "https://i.kyzsalist.cn/api/udid-profile.php")!
 	static let sessionTimeout: TimeInterval = 300
+	static let doneURL = URL(string: "playablesign://udid-done")!
 
 	enum Phase: Equatable {
 		case idle
@@ -28,6 +29,7 @@ final class UDIDCaptureService: ObservableObject {
 
 	private var server: UDIDLocalHTTPServer?
 	private var timeoutWork: DispatchWorkItem?
+	private var stopServerWork: DispatchWorkItem?
 
 	private init() {}
 
@@ -42,6 +44,7 @@ final class UDIDCaptureService: ObservableObject {
 		guard !isBusy else { return }
 		phase = .preparing
 		presentedProfileURL = nil
+		stopServerWork?.cancel()
 		stopServer()
 
 		Task {
@@ -80,21 +83,40 @@ final class UDIDCaptureService: ObservableObject {
 	func cancel() {
 		timeoutWork?.cancel()
 		timeoutWork = nil
+		stopServerWork?.cancel()
+		stopServerWork = nil
 		presentedProfileURL = nil
 		stopServer()
 		phase = .idle
+	}
+
+	/// Called from URL scheme after profile install redirects back.
+	func handleDoneURL() {
+		presentedProfileURL = nil
+		if case .waitingInstall = phase {
+			phase = .idle
+		}
 	}
 
 	private func handleCaptured(udid: String) {
 		timeoutWork?.cancel()
 		timeoutWork = nil
 		UserDefaults.standard.set(udid, forKey: BoundDeviceUDID.defaultsKey)
-		// Close in-app browser; Settings UI will only show the UDID row.
-		presentedProfileURL = nil
 		phase = .idle
-		DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+		presentedProfileURL = nil
+
+		// Bring app back to foreground after Settings finishes installing the empty config.
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+			UIApplication.shared.open(Self.doneURL, options: [:], completionHandler: nil)
+		}
+
+		// Keep local server alive — Settings may still flush the HTTP exchange.
+		stopServerWork?.cancel()
+		let work = DispatchWorkItem { [weak self] in
 			self?.stopServer()
 		}
+		stopServerWork = work
+		DispatchQueue.main.asyncAfter(deadline: .now() + 45, execute: work)
 	}
 
 	private func scheduleTimeout() {
