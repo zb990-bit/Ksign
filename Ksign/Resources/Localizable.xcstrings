@@ -15378,6 +15378,118 @@
         }
       }
     },
+    "No bound UDID yet. Tap Get UDID to install a temporary profile.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No bound UDID yet. Tap Get UDID to install a temporary profile."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无绑定 UDID，可点「获取 UDID」安装临时描述文件。"
+          }
+        }
+      }
+    },
+    "Get UDID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get UDID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取 UDID"
+          }
+        }
+      }
+    },
+    "Waiting for profile install…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for profile install…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待安装描述文件…"
+          }
+        }
+      }
+    },
+    "Install the downloaded profile in Settings → General → VPN & Device Management. UDID will appear here automatically.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install the downloaded profile in Settings → General → VPN & Device Management. UDID will appear here automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请到「设置 → 通用 → VPN与设备管理」安装已下载的描述文件，完成后 UDID 会自动显示。"
+          }
+        }
+      }
+    },
+    "UDID captured. You can remove the temporary profile in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDID captured. You can remove the temporary profile in Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已获取 UDID。可在系统设置中删除临时描述文件。"
+          }
+        }
+      }
+    },
+    "Could not start local UDID service. Port may be in use.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start local UDID service. Port may be in use."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动本机 UDID 服务，端口可能被占用。"
+          }
+        }
+      }
+    },
+    "Timed out waiting for profile install. Try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out waiting for profile install. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待安装描述文件超时，请重试。"
+          }
+        }
+      }
+    },
     "Changes apply to the next install. No app restart required.": {
       "extractionState": "manual",
       "localizations": {

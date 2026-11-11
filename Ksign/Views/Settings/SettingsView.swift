@@ -13,6 +13,7 @@ import UIKit
 struct SettingsView: View {
     @AppStorage("kyq.bound.udid") private var _storedBoundUDID: String = ""
     @State private var _didCopyUDID = false
+	@ObservedObject private var _udidCapture = UDIDCaptureService.shared
 
     /// 签包装入的绑定 UDID：Info.plist / 包内文件 / UserDefaults
     private var boundUDID: String? {
@@ -153,10 +154,40 @@ extension SettingsView {
                     .tint(.accentColor)
                 }
             } else {
-                Text(.localized("No bound UDID yet. It appears after signing with a device UDID."))
+                Text(.localized("No bound UDID yet. Tap Get UDID to install a temporary profile."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+			Button {
+				_udidCapture.startCapture()
+			} label: {
+				if case .preparing = _udidCapture.phase {
+					ProgressView()
+				} else if case .waitingInstall = _udidCapture.phase {
+					Label(.localized("Waiting for profile install…"), systemImage: "hourglass")
+				} else {
+					Label(.localized("Get UDID"), systemImage: "qrcode.viewfinder")
+				}
+			}
+			.disabled(_udidCapture.isBusy)
+
+			if case .waitingInstall = _udidCapture.phase {
+				Text(.localized("Install the downloaded profile in Settings → General → VPN & Device Management. UDID will appear here automatically."))
+					.font(.caption)
+					.foregroundStyle(.secondary)
+				Button(.localized("Cancel"), role: .cancel) {
+					_udidCapture.cancel()
+				}
+			} else if case .failed(let message) = _udidCapture.phase {
+				Text(message)
+					.font(.caption)
+					.foregroundStyle(.red)
+			} else if case .success = _udidCapture.phase {
+				Text(.localized("UDID captured. You can remove the temporary profile in Settings."))
+					.font(.caption)
+					.foregroundStyle(.secondary)
+			}
         }
     }
 
