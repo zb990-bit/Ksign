@@ -165,7 +165,7 @@ extension SettingsView {
                     .tint(.accentColor)
                 }
             } else {
-                Text(.localized("No bound UDID yet. Tap Get UDID to install a temporary profile."))
+                Text("暂无绑定 UDID，可点「获取 UDID」安装临时描述文件。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -175,18 +175,18 @@ extension SettingsView {
 					if case .preparing = _udidCapture.phase {
 						ProgressView()
 					} else if case .waitingInstall = _udidCapture.phase {
-						Label(.localized("Waiting for profile install…"), systemImage: "hourglass")
+						Label("等待安装描述文件…", systemImage: "hourglass")
 					} else {
-						Label(.localized("Get UDID"), systemImage: "qrcode.viewfinder")
+						Label("获取 UDID", systemImage: "qrcode.viewfinder")
 					}
 				}
 				.disabled(_udidCapture.isBusy)
 
 				if case .waitingInstall = _udidCapture.phase {
-					Text(.localized("Install the downloaded profile in Settings → General → VPN & Device Management. After install finishes, you will return here automatically with UDID filled in."))
+					Text("请到系统「设置 → 通用 → VPN与设备管理」安装已下载的描述文件。安装完成后请手动返回可玩签，UDID 会显示在上方。")
 						.font(.caption)
 						.foregroundStyle(.secondary)
-					Button(.localized("Cancel"), role: .cancel) {
+					Button("取消", role: .cancel) {
 						_udidCapture.cancel()
 					}
 				} else if case .failed(let message) = _udidCapture.phase {
