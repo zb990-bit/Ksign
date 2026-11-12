@@ -22,45 +22,28 @@ struct SigningInfoPlistChangesView: View {
 	}
 
 	var body: some View {
-		Section {
-			ForEach(_sortedKeys, id: \.self) { key in
-				Button {
-					_openEditor(key: key, value: changes[key] ?? "")
-				} label: {
-					HStack {
-						Text(_displayRow(key: key, value: changes[key] ?? ""))
-							.foregroundStyle(.primary)
-							.lineLimit(1)
-						Spacer(minLength: 8)
-						Image(systemName: "chevron.right")
-							.font(.caption.weight(.semibold))
-							.foregroundStyle(.tertiary)
-					}
-				}
-				.swipeActions(edge: .trailing, allowsFullSwipe: true) {
-					Button(role: .destructive) {
-						changes.removeValue(forKey: key)
-					} label: {
-						Label(.localized("Delete"), systemImage: "trash")
-					}
-				}
-			}
-
+		ForEach(_sortedKeys, id: \.self) { key in
 			Button {
-				_openEditor(key: "", value: "")
+				_openEditor(key: key, value: changes[key] ?? "")
 			} label: {
-				HStack {
-					Text(.localized("Add Key - Value"))
-						.foregroundStyle(.primary)
-					Spacer(minLength: 8)
-					Image(systemName: "chevron.right")
-						.font(.caption.weight(.semibold))
-						.foregroundStyle(.tertiary)
+				_rowLabel(title: _displayRow(key: key, value: changes[key] ?? ""))
+			}
+			.buttonStyle(.plain)
+			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+				Button(role: .destructive) {
+					changes.removeValue(forKey: key)
+				} label: {
+					Label(.localized("Delete"), systemImage: "trash")
 				}
 			}
-		} header: {
-			Text(.localized("Add or replace Info.plist content"))
 		}
+
+		Button {
+			_openEditor(key: "", value: "")
+		} label: {
+			_rowLabel(title: .localized("Add Key - Value"))
+		}
+		.buttonStyle(.plain)
 		.alert("Info.plist", isPresented: $_isEditorPresented) {
 			TextField("Key", text: $_editorKey)
 			TextField(.localized("Please enter value"), text: $_editorValue)
@@ -71,8 +54,26 @@ struct SigningInfoPlistChangesView: View {
 				_commitEditor()
 			}
 		} message: {
-			Text(.localized("Add or replace Info.plist content"))
+			Text(.localized("Enter a key and value to add or replace."))
 		}
+	}
+
+	@ViewBuilder
+	private func _rowLabel(title: String) -> some View {
+		HStack {
+			Label {
+				Text(title)
+					.foregroundStyle(.primary)
+					.lineLimit(1)
+			} icon: {
+				Image(systemName: "list.bullet.rectangle")
+			}
+			Spacer(minLength: 8)
+			Image(systemName: "chevron.right")
+				.font(.caption.weight(.semibold))
+				.foregroundStyle(.tertiary)
+		}
+		.contentShape(Rectangle())
 	}
 }
 

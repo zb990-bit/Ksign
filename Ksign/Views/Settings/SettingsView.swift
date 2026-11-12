@@ -183,7 +183,7 @@ extension SettingsView {
 				.disabled(_udidCapture.isBusy)
 
 				if case .waitingInstall = _udidCapture.phase {
-					Text("请到系统「设置 → 通用 → VPN与设备管理」安装已下载的描述文件。安装完成后请手动返回可玩签，UDID 会显示在上方。")
+					Text("请到系统「设置 → 通用 → VPN与设备管理」安装已下载的描述文件。安装成功后请手动返回可玩签，UDID 会显示在上方。")
 						.font(.caption)
 						.foregroundStyle(.secondary)
 					Button("取消", role: .cancel) {

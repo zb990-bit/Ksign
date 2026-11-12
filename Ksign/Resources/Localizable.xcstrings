@@ -17496,6 +17496,23 @@
         }
       }
     },
+    "Enter a key and value to add or replace.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a key and value to add or replace."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入要添加或替换的键与值。"
+          }
+        }
+      }
+    },
     "Please enter value": {
       "extractionState": "manual",
       "localizations": {

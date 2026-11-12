@@ -23,6 +23,11 @@ struct SigningView: View {
 	@State private var _isSigning = false
 	@State private var _selectedPhoto: PhotosPickerItem? = nil
 	@State var appIcon: UIImage?
+	@FocusState private var _focusedField: SigningEditField?
+
+	private enum SigningEditField: Hashable {
+		case name, identifier, version
+	}
 	
 	var signAndInstall: Bool = false
 	
@@ -62,15 +67,26 @@ struct SigningView: View {
 	// MARK: Body
     var body: some View {
 		NBNavigationView(app.name ?? .localized("Unknown"), displayMode: .inline) {
-			Form {
-				_customizationOptions(for: app)
-				SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict)
-				_cert()
-				_customizationProperties(for: app)
+			ScrollViewReader { proxy in
+				Form {
+					_customizationOptions(for: app)
+					_cert()
+					_customizationProperties(for: app)
+				}
+				.disabled(_isSigning)
+				.scrollDismissesKeyboard(.interactively)
+				.onChange(of: _focusedField) { field in
+					guard let field else { return }
+					DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+						withAnimation(.easeInOut(duration: 0.2)) {
+							proxy.scrollTo(field, anchor: .center)
+						}
+					}
+				}
 			}
-			.disabled(_isSigning)
 			.safeAreaInset(edge: .bottom) {
 				Button {
+					_focusedField = nil
 					_start()
 				} label: {
 					NBSheetButton(title: .localized(_isSigning ? "Signing..." : "Start Signing"))
@@ -87,6 +103,14 @@ struct SigningView: View {
 				) {
 					_temporaryOptions = OptionsManager.shared.options
 					appIcon = nil
+					_focusedField = nil
+				}
+
+				ToolbarItemGroup(placement: .keyboard) {
+					Spacer()
+					Button(.localized("Done")) {
+						_focusedField = nil
+					}
 				}
 			}
 			.sheet(isPresented: $_isAltPickerPresenting) { SigningAlternativeIconView(app: app, appIcon: $appIcon, isModifing: .constant(true)) }
@@ -170,36 +194,61 @@ extension SigningView {
 				Button(.localized("Choose from Files")) { _isFilePickerPresenting = true }
 				Button(.localized("Choose from Photos")) { _isImagePickerPresenting = true }
 			} label: {
-				if let icon = appIcon {
-					Image(uiImage: icon)
-						.appIconStyle(size: 55)
-				} else {
-					FRAppIconView(app: app, size: 55)
+				HStack(spacing: 12) {
+					if let icon = appIcon {
+						Image(uiImage: icon)
+							.appIconStyle(size: 55)
+					} else {
+						FRAppIconView(app: app, size: 55)
+					}
+					Spacer(minLength: 8)
+					Image(systemName: "chevron.right")
+						.font(.caption.weight(.semibold))
+						.foregroundStyle(.tertiary)
+				}
+				.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+
+			_inlineEditCell(
+				title: .localized("Name"),
+				text: Binding(
+					get: { _temporaryOptions.appName ?? app.name ?? "" },
+					set: { _temporaryOptions.appName = $0 }
+				),
+				field: .name
+			)
+
+			_inlineEditCell(
+				title: .localized("Identifier"),
+				text: Binding(
+					get: { _temporaryOptions.appIdentifier ?? app.identifier ?? "" },
+					set: { _temporaryOptions.appIdentifier = $0 }
+				),
+				field: .identifier,
+				autocapitalization: .never
+			)
+
+			if let certAppId = _getCertAppID() {
+				Button {
+					_temporaryOptions.appIdentifier = certAppId
+				} label: {
+					Text(.localized("Matching Certificate's App ID"))
+						.font(.footnote)
 				}
 			}
-			
-			_infoCell(.localized("Name"), desc: _temporaryOptions.appName ?? app.name) {
-				SigningPropertiesView(
-					title: .localized("Name"),
-					initialValue: _temporaryOptions.appName ?? (app.name ?? ""),
-					bindingValue: $_temporaryOptions.appName
-				)
-			}
-			_infoCell(.localized("Identifier"), desc: _temporaryOptions.appIdentifier ?? app.identifier) {
-				SigningPropertiesView(
-					title: .localized("Identifier"),
-					initialValue: _temporaryOptions.appIdentifier ?? (app.identifier ?? ""),
-					certAppId: _getCertAppID(),
-					bindingValue: $_temporaryOptions.appIdentifier
-				)
-			}
-			_infoCell(.localized("Version"), desc: _temporaryOptions.appVersion ?? app.version) {
-				SigningPropertiesView(
-					title: .localized("Version"),
-					initialValue: _temporaryOptions.appVersion ?? (app.version ?? ""),
-					bindingValue: $_temporaryOptions.appVersion
-				)
-			}
+
+			_inlineEditCell(
+				title: .localized("Version"),
+				text: Binding(
+					get: { _temporaryOptions.appVersion ?? app.version ?? "" },
+					set: { _temporaryOptions.appVersion = $0 }
+				),
+				field: .version,
+				autocapitalization: .never
+			)
+
+			SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict)
 		}
 	}
 	
@@ -260,14 +309,27 @@ extension SigningView {
 	}
 	
 	@ViewBuilder
-	private func _infoCell<V: View>(_ title: String, desc: String?, @ViewBuilder destination: () -> V) -> some View {
-		NavigationLink {
-			destination()
-		} label: {
-			LabeledContent(title) {
-				Text(desc ?? .localized("Unknown"))
-			}
+	private func _inlineEditCell(
+		title: String,
+		text: Binding<String>,
+		field: SigningEditField,
+		autocapitalization: TextInputAutocapitalization = .sentences
+	) -> some View {
+		HStack(alignment: .center, spacing: 12) {
+			Text(title)
+				.foregroundStyle(.primary)
+				.fixedSize(horizontal: true, vertical: false)
+			TextField(title, text: text, axis: .horizontal)
+				.multilineTextAlignment(.trailing)
+				.textInputAutocapitalization(autocapitalization)
+				.autocorrectionDisabled()
+				.textFieldStyle(.plain)
+				.focused($_focusedField, equals: field)
+				.submitLabel(.done)
+				.onSubmit { _focusedField = nil }
 		}
+		// 避免键盘弹出时整页被顶到最上；仅保证当前输入行可见
+		.id(field)
 	}
 }
 

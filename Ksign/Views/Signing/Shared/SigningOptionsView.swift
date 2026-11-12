@@ -101,11 +101,11 @@ struct SigningOptionsView: View {
                     isOn: $options.ipadFullscreen,
                     temporaryValue: temporaryOptions?.ipadFullscreen
             )
+
+            SigningInfoPlistChangesView(changes: $options.infoPlistChangesDict)
         } footer: {
             Text(.localized("These options will change apps behaviours"))
         }
-
-        SigningInfoPlistChangesView(changes: $options.infoPlistChangesDict)
         
         NBSection(.localized("Removal")) {
             _toggle(.localized("Remove Supported Devices"),
