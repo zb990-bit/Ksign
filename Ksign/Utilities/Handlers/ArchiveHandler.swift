@@ -80,12 +80,19 @@ final class ArchiveHandler: NSObject {
 			bundleId: _app.identifier,
 			certificate: certName
 		)
-		let dest = _fileManager.archives.appendingPathComponent(appendingString)
+		var dest = _fileManager.archives.appendingPathComponent(appendingString)
 		
-		try? _fileManager.moveItem(
-			at: package,
-			to: dest
-		)
+		// Same name without timestamp used to fail silently (try? moveItem) and
+		// return the old path — overwrite, or fall back to a unique name.
+		if _fileManager.fileExists(atPath: dest.path) {
+			do {
+				try _fileManager.removeItem(at: dest)
+			} catch {
+				dest = _uniqueArchiveURL(beside: dest)
+			}
+		}
+		
+		try _fileManager.moveItem(at: package, to: dest)
 		
 		if shouldOpen {
 			await MainActor.run {
@@ -96,6 +103,19 @@ final class ArchiveHandler: NSObject {
 		}
 		
 		return dest
+	}
+	
+	private func _uniqueArchiveURL(beside preferred: URL) -> URL {
+		let dir = preferred.deletingLastPathComponent()
+		let stem = preferred.deletingPathExtension().lastPathComponent
+		let ext = preferred.pathExtension
+		for i in 2...99 {
+			let candidate = dir.appendingPathComponent("\(stem) (\(i)).\(ext)")
+			if !_fileManager.fileExists(atPath: candidate.path) {
+				return candidate
+			}
+		}
+		return dir.appendingPathComponent("\(stem)_\(Int(Date().timeIntervalSince1970)).\(ext)")
 	}
 	
 	static func getCompressionLevel() -> Int {
