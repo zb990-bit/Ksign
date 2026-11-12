@@ -49,15 +49,11 @@ struct SourceAppsDetailView: View {
 							.font(.title2)
 							.fontWeight(.semibold)
 							.foregroundColor(.primary)
-						Text(app.currentDescription ?? .localized("An awesome application"))
-							.font(.subheadline)
-							.foregroundColor(.secondary)
 						
 						Spacer()
 						
 						DownloadButtonView(source: source, app: app)
 					}
-					.lineLimit(2)
 					.frame(maxWidth: .infinity, alignment: .leading)
 				}
 				
