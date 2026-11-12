@@ -32,6 +32,7 @@ struct SigningOptionsView: View {
             } footer: {
                 Text(.localized("Enabling any protection will append a random string to the bundleidentifiers of the apps you sign, this is to ensure your Apple ID does not get flagged by Apple. However, when using a signing service you can ignore this."))
             }
+            _ipaFilenameRulesSection
             Section {
                 _toggle(.localized("Remove app after signed"),
                         systemImage: "trash",
@@ -174,6 +175,65 @@ struct SigningOptionsView: View {
         }
     }
     
+    private var _ipaFilenameRulesSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(.localized("IPA Filename Rules"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                
+                FlowLayout(spacing: 8) {
+                    ForEach(Options.IPAFilenameTag.allCases, id: \.self) { tag in
+                        let selected = options.effectiveIPAFilenameTags.contains(tag)
+                        Button {
+                            _toggleIPAFilenameTag(tag)
+                        } label: {
+                            Text(String.localized(tag.localizationKey))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(
+                                            selected ? Color.accentColor : Color.secondary.opacity(0.35),
+                                            lineWidth: 1
+                                        )
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                
+                Text(
+                    String.localized(
+                        "Example: %@",
+                        arguments: Options.IPAFilenameTag.previewExample(
+                            tags: options.effectiveIPAFilenameTags
+                        )
+                    )
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+    
+    private func _toggleIPAFilenameTag(_ tag: Options.IPAFilenameTag) {
+        var tags = options.effectiveIPAFilenameTags
+        if let index = tags.firstIndex(of: tag) {
+            // Keep at least one tag so export always has a usable name.
+            guard tags.count > 1 else { return }
+            tags.remove(at: index)
+        } else {
+            // Preserve CaseIterable display order.
+            tags.append(tag)
+            tags = Options.IPAFilenameTag.allCases.filter { tags.contains($0) }
+        }
+        options.effectiveIPAFilenameTags = tags
+    }
+    
     @ViewBuilder
     private func _picker<SelectionValue, T>(
         _ title: String,
@@ -209,5 +269,49 @@ struct SigningOptionsView: View {
                 Image(systemName: systemImage)
             }
         }
+    }
+}
+
+// Simple wrapping chip layout for filename tags.
+private struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let result = _arrange(proposal: proposal, subviews: subviews)
+        return result.size
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = _arrange(proposal: proposal, subviews: subviews)
+        for (index, frame) in result.frames.enumerated() {
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size)
+            )
+        }
+    }
+    
+    private func _arrange(proposal: ProposedViewSize, subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
+        let maxWidth = proposal.width ?? .infinity
+        var frames: [CGRect] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var width: CGFloat = 0
+        
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth, x > 0 {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            rowHeight = max(rowHeight, size.height)
+            x += size.width + spacing
+            width = max(width, x - spacing)
+        }
+        
+        return (CGSize(width: width, height: y + rowHeight), frames)
     }
 }

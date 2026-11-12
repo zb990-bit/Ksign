@@ -136,6 +136,8 @@ struct Options: Codable, Equatable {
 	var injectPath: InjectPath
 	/// Inject folder (i.e. `Frameworks/`)
 	var injectFolder: InjectFolder
+	/// Ordered tags used to build the exported `.ipa` filename (nil = default)
+	var ipaFilenameTags: [IPAFilenameTag]?
 	// default
 	static let defaultOptions = Options(
 		appAppearance: "Default",
@@ -174,8 +176,34 @@ struct Options: Codable, Equatable {
         saveAppStoreDownloadsToDownloadsFolder: true,
 		injectIntoExtensions: true,
 		injectPath: .executable_path,
-		injectFolder: .frameworks
+		injectFolder: .frameworks,
+		ipaFilenameTags: IPAFilenameTag.defaultSelection
 	)
+	
+	/// Effective ordered tags for IPA filename generation.
+	var effectiveIPAFilenameTags: [IPAFilenameTag] {
+		get { ipaFilenameTags ?? IPAFilenameTag.defaultSelection }
+		set { ipaFilenameTags = newValue }
+	}
+	
+	/// Builds an `.ipa` filename from selected tags and metadata.
+	static func buildIPAFilename(
+		tags: [IPAFilenameTag],
+		name: String?,
+		version: String?,
+		bundleId: String?,
+		certificate: String?,
+		date: Date = Date()
+	) -> String {
+		IPAFilenameTag.buildFilename(
+			tags: tags.isEmpty ? IPAFilenameTag.defaultSelection : tags,
+			name: name,
+			version: version,
+			bundleId: bundleId,
+			certificate: certificate,
+			date: date
+		)
+	}
 	// extraction library values
 	static let extractionLibraryValues = ["Zip", "ZIPFoundation"]
 	// duplicate values are not recommended!
@@ -197,6 +225,84 @@ struct Options: Codable, Equatable {
 	enum InjectFolder: String, Codable, CaseIterable, LocalizedDescribable {
 		case root = "/"
 		case frameworks = "/Frameworks/"
+	}
+	
+	enum IPAFilenameTag: String, Codable, CaseIterable, Equatable {
+		case name
+		case version
+		case bundleId
+		case certificate
+		case timestamp
+		
+		static let defaultSelection: [IPAFilenameTag] = [.name, .version, .bundleId]
+		
+		var localizationKey: String {
+			switch self {
+			case .name: return "IPA Filename Name"
+			case .version: return "IPA Filename Version"
+			case .bundleId: return "BundleId"
+			case .certificate: return "Certificate"
+			case .timestamp: return "Timestamp"
+			}
+		}
+		
+		static func buildFilename(
+			tags: [IPAFilenameTag],
+			name: String?,
+			version: String?,
+			bundleId: String?,
+			certificate: String?,
+			date: Date = Date()
+		) -> String {
+			let selected = Set(tags)
+			var nameVersion: [String] = []
+			if selected.contains(.name) {
+				nameVersion.append(sanitizeComponent(name ?? "App"))
+			}
+			if selected.contains(.version) {
+				nameVersion.append(sanitizeComponent(version ?? "0"))
+			}
+			
+			var result = nameVersion.joined(separator: "_")
+			
+			if selected.contains(.bundleId) {
+				let id = sanitizeComponent(bundleId ?? "bundle")
+				result = result.isEmpty ? id : "\(result)@\(id)"
+			}
+			if selected.contains(.certificate) {
+				let cert = sanitizeComponent(certificate ?? "Certificate")
+				result = result.isEmpty ? cert : "\(result)_\(cert)"
+			}
+			if selected.contains(.timestamp) {
+				let ts = String(Int(date.timeIntervalSince1970))
+				result = result.isEmpty ? ts : "\(result)_\(ts)"
+			}
+			
+			if result.isEmpty {
+				result = "App"
+			}
+			return result + ".ipa"
+		}
+		
+		static func previewExample(tags: [IPAFilenameTag]) -> String {
+			buildFilename(
+				tags: tags,
+				name: "AppDemo",
+				version: "1.0",
+				bundleId: "x.xx.xxx",
+				certificate: "Cert",
+				date: Date(timeIntervalSince1970: 1700000000)
+			)
+		}
+		
+		private static func sanitizeComponent(_ value: String) -> String {
+			let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
+			let cleaned = value
+				.components(separatedBy: invalid)
+				.joined()
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+			return cleaned.isEmpty ? "App" : cleaned
+		}
 	}
 }
 

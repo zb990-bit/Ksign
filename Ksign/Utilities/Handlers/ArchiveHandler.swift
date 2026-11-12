@@ -71,9 +71,15 @@ final class ArchiveHandler: NSObject {
 	}
 	
 	func moveToArchive(_ package: URL, shouldOpen: Bool = false) async throws -> URL? {
-		let name = _app.name ?? "App"
-		let version = _app.version ?? "0"
-		let appendingString = "\(name)_\(version)_\(Int(Date().timeIntervalSince1970)).ipa"
+		let tags = OptionsManager.shared.options.effectiveIPAFilenameTags
+		let certName = Storage.shared.getCertificate(from: _app)?.nickname
+		let appendingString = Options.buildIPAFilename(
+			tags: tags,
+			name: _app.name,
+			version: _app.version,
+			bundleId: _app.identifier,
+			certificate: certName
+		)
 		let dest = _fileManager.archives.appendingPathComponent(appendingString)
 		
 		try? _fileManager.moveItem(
