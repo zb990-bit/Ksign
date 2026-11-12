@@ -11,6 +11,8 @@ import NimbleViews
 // MARK: - View
 struct SigningInfoPlistChangesView: View {
 	@Binding var changes: [String: String]
+	/// 签名页不显示左侧图标；签名选项等页面保持显示。
+	var showsLeadingIcon: Bool = true
 
 	@State private var _isEditorPresented = false
 	@State private var _editorKey = ""
@@ -61,12 +63,18 @@ struct SigningInfoPlistChangesView: View {
 	@ViewBuilder
 	private func _rowLabel(title: String) -> some View {
 		HStack {
-			Label {
+			if showsLeadingIcon {
+				Label {
+					Text(title)
+						.foregroundStyle(.primary)
+						.lineLimit(1)
+				} icon: {
+					Image(systemName: "list.bullet.rectangle")
+				}
+			} else {
 				Text(title)
 					.foregroundStyle(.primary)
 					.lineLimit(1)
-			} icon: {
-				Image(systemName: "list.bullet.rectangle")
 			}
 			Spacer(minLength: 8)
 			Image(systemName: "chevron.right")

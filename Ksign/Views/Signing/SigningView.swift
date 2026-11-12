@@ -43,18 +43,6 @@ struct SigningView: View {
 		return certificates[_temporaryCertificate]
 	}
 	
-	private func _getCertAppID() -> String? {
-		guard
-			let cert = _selectedCert(),
-			let decoded = Storage.shared.getProvisionFileDecoded(for: cert),
-			let entitlements = decoded.Entitlements,
-			let appID = entitlements["application-identifier"]?.value as? String
-		else {
-			return nil
-		}
-		return appID.split(separator: ".").dropFirst().joined(separator: ".")
-	}
-	
 	var app: AppInfoPresentable
 	
 	init(app: AppInfoPresentable, signAndInstall: Bool = false) {
@@ -229,15 +217,6 @@ extension SigningView {
 				autocapitalization: .never
 			)
 
-			if let certAppId = _getCertAppID() {
-				Button {
-					_temporaryOptions.appIdentifier = certAppId
-				} label: {
-					Text(.localized("Matching Certificate's App ID"))
-						.font(.footnote)
-				}
-			}
-
 			_inlineEditCell(
 				title: .localized("Version"),
 				text: Binding(
@@ -248,7 +227,7 @@ extension SigningView {
 				autocapitalization: .never
 			)
 
-			SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict)
+			SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict, showsLeadingIcon: false)
 		}
 	}
 	
