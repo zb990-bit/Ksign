@@ -14,8 +14,9 @@ import OSLog
 struct InstallPreviewView: View {
 	@Environment(\.dismiss) var dismiss
 	
-	// Sharing
-	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = false
+	// Sharing — default must match ArchiveView (true). A false default here made
+	// Settings look "ON" while Export still jumped into Files.
+	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = true
 	
 	// Methods
 	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
@@ -122,6 +123,10 @@ struct InstallPreviewView: View {
             return
         }
 
+		let useShareSheet = _useShareSheet
+		let installationMethod = _installationMethod
+		let sharing = isSharing
+
 		Task.detached {
 			do {
 				let handler = await ArchiveHandler(app: app, viewModel: viewModel)
@@ -129,8 +134,8 @@ struct InstallPreviewView: View {
 				
 				let packageUrl = try await handler.archive()
 				
-				if await !isSharing {
-                    if await _installationMethod == 0 {
+				if !sharing {
+                    if installationMethod == 0 {
                         await MainActor.run {
                             installer.packageUrl = packageUrl
                             viewModel.status = .ready
@@ -147,23 +152,29 @@ struct InstallPreviewView: View {
                             }
                         }
                     }
-                    else if await _installationMethod == 1 {
+                    else if installationMethod == 1 {
                         let handler = await InstallationProxy(viewModel: viewModel)
                         try await handler.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
                     }
 				} else {
-					let package = try await handler.moveToArchive(packageUrl, shouldOpen: !_useShareSheet)
+					// Never jump to Files when share sheet is enabled; present after dismiss
+					// so topViewController is stable.
+					let package = try await handler.moveToArchive(
+						packageUrl,
+						shouldOpen: !useShareSheet
+					)
 					
-					if await !_useShareSheet {
+					if !useShareSheet {
 						await MainActor.run {
 							dismiss()
 						}
-					} else {
-						if let package {
-							await MainActor.run {
-								dismiss()
-								UIActivityViewController.show(activityItems: [package])
-							}
+					} else if let package {
+						await MainActor.run {
+							dismiss()
+						}
+						try? await Task.sleep(nanoseconds: 350_000_000)
+						await MainActor.run {
+							UIActivityViewController.show(activityItems: [package])
 						}
 					}
 				}
