@@ -157,24 +157,22 @@ struct InstallPreviewView: View {
                         try await handler.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
                     }
 				} else {
-					// Never jump to Files when share sheet is enabled; present after dismiss
-					// so topViewController is stable.
+					// Present share while this sheet is still the top presenter.
+					// Dismiss-then-present raced sheet teardown and often never showed.
 					let package = try await handler.moveToArchive(
 						packageUrl,
 						shouldOpen: !useShareSheet
 					)
 					
-					if !useShareSheet {
-						await MainActor.run {
+					await MainActor.run {
+						if !useShareSheet {
 							dismiss()
-						}
-					} else if let package {
-						await MainActor.run {
+						} else if let package {
+							UIActivityViewController.show(activityItems: [package]) {
+								dismiss()
+							}
+						} else {
 							dismiss()
-						}
-						try? await Task.sleep(nanoseconds: 350_000_000)
-						await MainActor.run {
-							UIActivityViewController.show(activityItems: [package])
 						}
 					}
 				}
