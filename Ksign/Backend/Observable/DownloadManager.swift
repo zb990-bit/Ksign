@@ -19,6 +19,7 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 	@Published var bytesDownloaded: Int64 = 0
 	@Published var totalBytes: Int64 = 0
 	@Published var unpackageProgress: Double = 0.0
+	@Published var isPaused: Bool = false
 	
 	var overallProgress: Double {
 		onlyArchiving
@@ -31,6 +32,11 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 	}
 	
 	var progressText: String {
+		if isPaused {
+			let downloadedStr = bytesDownloaded.formattedByteCount
+			let totalStr = totalBytes.formattedByteCount
+			return "\(downloadedStr) / \(totalStr) (\(Int(progress * 100))%) · \(String.localized("Paused"))"
+		}
 		if unpackageProgress > 0 {
 			return "\(Int(unpackageProgress * 100))%"
 		}
@@ -77,7 +83,8 @@ class DownloadManager: NSObject, ObservableObject {
     
     private func _updateBackgroundAudioState() {
         if #unavailable(iOS 26.0){
-            if !downloads.isEmpty {
+            let hasActive = downloads.contains { !$0.isPaused && !$0.onlyArchiving }
+            if hasActive || downloads.contains(where: { $0.onlyArchiving }) {
                 BackgroundAudioManager.shared.start()
             } else  {
                 BackgroundAudioManager.shared.stop()
@@ -204,22 +211,48 @@ class DownloadManager: NSObject, ObservableObject {
 		return download
 	}
     
+	/// Pause and keep resume data so the next start continues from the same offset.
+	func pauseDownload(_ download: Download) {
+		guard !download.onlyArchiving, !download.isPaused else { return }
+		guard let task = download.task else {
+			download.isPaused = true
+			objectWillChange.send()
+			return
+		}
+		task.cancel { [weak self, weak download] resumeData in
+			DispatchQueue.main.async {
+				guard let self, let download else { return }
+				download.resumeData = resumeData
+				download.task = nil
+				download.isPaused = true
+				self.objectWillChange.send()
+				self._updateBackgroundAudioState()
+			}
+		}
+	}
+	
     func resumeDownload(_ download: Download) {
+		download.isPaused = false
         if let resumeData = download.resumeData {
             let task = _session.downloadTask(withResumeData: resumeData)
             download.task = task
+			download.resumeData = nil
             task.resume()
             _updateBackgroundAudioState()
-        } else if let url = download.task?.originalRequest?.url {
+			objectWillChange.send()
+        } else if let url = download.task?.originalRequest?.url ?? Optional(download.url) {
             let task = _session.downloadTask(with: url)
             download.task = task
             task.resume()
             _updateBackgroundAudioState()
+			objectWillChange.send()
         }
     }
     
     func cancelDownload(_ download: Download) {
         download.task?.cancel()
+		download.resumeData = nil
+		download.isPaused = false
         
         if let index = downloads.firstIndex(where: { $0.id == download.id }) {
             downloads.remove(at: index)
@@ -348,17 +381,38 @@ extension DownloadManager: URLSessionDownloadDelegate {
     }
     
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard
-			let _ = error,
-			let downloadTask = task as? URLSessionDownloadTask,
-			let download = getDownloadTask(by: downloadTask)
-		else {
+		guard let error = error as NSError?,
+			  let downloadTask = task as? URLSessionDownloadTask else {
+			return
+		}
+		
+		// Prefer lookup by task; after pause, task may already be cleared — fall back by id map is N/A.
+		let download = getDownloadTask(by: downloadTask)
+			?? downloads.first(where: { $0.task == nil && $0.isPaused && $0.url == downloadTask.originalRequest?.url })
+		
+		guard let download else { return }
+		
+		// Pause / transient cancel with resume data — keep the download entry.
+		if let resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+			DispatchQueue.main.async {
+				download.resumeData = resumeData
+				download.task = nil
+				download.isPaused = true
+				self.objectWillChange.send()
+				self._updateBackgroundAudioState()
+			}
+			return
+		}
+		
+		// Already handled by pauseDownload completion.
+		if download.isPaused {
 			return
 		}
 		
 		DispatchQueue.main.async {
 			if let index = self.getDownloadIndex(by: download.id) {
 				self.downloads.remove(at: index)
+				self._updateBackgroundAudioState()
 			}
 		}
     }

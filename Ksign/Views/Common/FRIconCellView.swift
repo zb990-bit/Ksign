@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Nuke
 import NukeUI
 import NimbleViews
 
@@ -52,18 +53,7 @@ struct FRIconCellView: View {
 	@ViewBuilder
 	private var _icon: some View {
 		if let iconURL = iconUrl {
-			LazyImage(url: iconURL) { state in
-				if let image = state.image {
-					image.appIconStyle()
-				} else if state.error != nil {
-					_fallbackOrPlaceholder
-				} else {
-					// loading
-					standardIcon
-						.opacity(0.35)
-						.overlay { ProgressView().scaleEffect(0.7) }
-				}
-			}
+			_cachedLazyIcon(url: iconURL, allowFallback: true)
 		} else {
 			_fallbackOrPlaceholder
 		}
@@ -72,20 +62,44 @@ struct FRIconCellView: View {
 	@ViewBuilder
 	private var _fallbackOrPlaceholder: some View {
 		if let fallback = fallbackIconUrl {
-			LazyImage(url: fallback) { state in
-				if let image = state.image {
-					image.appIconStyle()
-				} else {
-					standardIcon
-				}
-			}
+			_cachedLazyIcon(url: fallback, allowFallback: false)
 		} else {
 			standardIcon
 		}
 	}
 	
+	/// Sync memory/disk cache first so tab switch / cell reuse does not flash placeholder.
+	@ViewBuilder
+	private func _cachedLazyIcon(url: URL, allowFallback: Bool) -> some View {
+		let warmed = Self.cachedUIImage(for: url)
+		LazyImage(url: url) { state in
+			if let image = state.image {
+				image.appIconStyle()
+			} else if let warmed {
+				Image(uiImage: warmed).appIconStyle()
+			} else if state.error != nil {
+				if allowFallback {
+					_fallbackOrPlaceholder
+				} else {
+					standardIcon
+				}
+			} else {
+				// Cold network load only — no ProgressView (that causes visible flicker).
+				standardIcon.opacity(0.35)
+			}
+		}
+		.transaction { $0.animation = nil }
+	}
+	
 	var standardIcon: some View {
 		Image("App_Unknown")
 			.appIconStyle()
+	}
+	
+	/// Immediate image from Nuke memory or disk cache (disk decode is sync for small icons).
+	static func cachedUIImage(for url: URL?) -> UIImage? {
+		guard let url else { return nil }
+		let request = ImageRequest(url: url)
+		return ImagePipeline.shared.cache.cachedImage(for: request)?.image
 	}
 }

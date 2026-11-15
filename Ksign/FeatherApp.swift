@@ -238,7 +238,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             let dataCache = try? DataCache(name: "thewonderofyou.Feather.datacache") // disk cache
             let imageCache = Nuke.ImageCache() // memory cache
             dataCache?.sizeLimit = 500 * 1024 * 1024
-            imageCache.costLimit = 100 * 1024 * 1024
+            // Keep more store icons in memory so tab switch does not fall back to disk decode flash.
+            imageCache.costLimit = 200 * 1024 * 1024
+            imageCache.countLimit = 500
             $0.dataCache = dataCache
             $0.imageCache = imageCache
             $0.dataLoader = dataLoader

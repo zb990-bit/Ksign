@@ -128,12 +128,71 @@ class IPADownloadManager: NSObject, ObservableObject {
     }
     
     
+    /// Pause and keep resume data so the next start continues from the same offset.
+    func pauseDownload(_ item: DownloadItem) {
+        guard !item.isFinished, !item.isPaused else { return }
+        
+        urlSession.getAllTasks { [weak self] tasks in
+            guard let self else { return }
+            guard let task = tasks.first(where: {
+                self.activeDownloads[$0.taskIdentifier] == item.id.uuidString
+            }) as? URLSessionDownloadTask else {
+                DispatchQueue.main.async {
+                    if let index = self.downloadItems.firstIndex(where: { $0.id == item.id }) {
+                        self.downloadItems[index].isPaused = true
+                    }
+                }
+                return
+            }
+            
+            task.cancel { [weak self] resumeData in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let index = self.downloadItems.firstIndex(where: { $0.id == item.id }) {
+                        var updated = self.downloadItems[index]
+                        updated.resumeData = resumeData
+                        updated.isPaused = true
+                        self.downloadItems[index] = updated
+                    }
+                    self.activeDownloads.removeValue(forKey: task.taskIdentifier)
+                }
+            }
+        }
+    }
+    
+    func resumeDownload(_ item: DownloadItem) {
+        guard !item.isFinished else { return }
+        guard let index = downloadItems.firstIndex(where: { $0.id == item.id }) else { return }
+        
+        var updated = downloadItems[index]
+        updated.isPaused = false
+        
+        let task: URLSessionDownloadTask
+        if let resumeData = updated.resumeData {
+            task = urlSession.downloadTask(withResumeData: resumeData)
+            updated.resumeData = nil
+        } else {
+            task = urlSession.downloadTask(with: updated.url)
+        }
+        
+        downloadItems[index] = updated
+        activeDownloads[task.taskIdentifier] = item.id.uuidString
+        task.resume()
+    }
+    
     func cancelDownload(_ item: DownloadItem) {
-        urlSession.getAllTasks { tasks in
-            if let task = tasks.first(where: { task in
-                self.activeDownloads[task.taskIdentifier] == item.id.uuidString
+        urlSession.getAllTasks { [weak self] tasks in
+            guard let self else { return }
+            if let task = tasks.first(where: {
+                self.activeDownloads[$0.taskIdentifier] == item.id.uuidString
             }) {
+                self.activeDownloads.removeValue(forKey: task.taskIdentifier)
                 task.cancel()
+            }
+            DispatchQueue.main.async {
+                if let index = self.downloadItems.firstIndex(where: { $0.id == item.id }) {
+                    self.downloadItems.remove(at: index)
+                }
             }
         }
     }
@@ -269,15 +328,41 @@ extension IPADownloadManager: URLSessionDownloadDelegate {
     }
     
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error = error {
-            guard let downloadItemId = activeDownloads[task.taskIdentifier],
-                  let index = downloadItems.firstIndex(where: { $0.id.uuidString == downloadItemId }) else { return }
-            
-            DispatchQueue.main.async { [weak self] in
-                self?.downloadItems.remove(at: index)
-                self?.activeDownloads.removeValue(forKey: task.taskIdentifier)
-            }
+        guard let error = error as NSError? else {
+            activeDownloads.removeValue(forKey: task.taskIdentifier)
+            return
         }
-        activeDownloads.removeValue(forKey: task.taskIdentifier)
+        
+        guard let downloadItemId = activeDownloads[task.taskIdentifier],
+              let index = downloadItems.firstIndex(where: { $0.id.uuidString == downloadItemId }) else {
+            activeDownloads.removeValue(forKey: task.taskIdentifier)
+            return
+        }
+        
+        // Pause / cancel(byProducingResumeData:) — keep the row and resume offset.
+        if let resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, index < self.downloadItems.count else { return }
+                var item = self.downloadItems[index]
+                item.resumeData = resumeData
+                item.isPaused = true
+                self.downloadItems[index] = item
+                self.activeDownloads.removeValue(forKey: task.taskIdentifier)
+            }
+            return
+        }
+        
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // Already handled by pauseDownload completion.
+            if index < self.downloadItems.count, self.downloadItems[index].isPaused {
+                self.activeDownloads.removeValue(forKey: task.taskIdentifier)
+                return
+            }
+            if index < self.downloadItems.count {
+                self.downloadItems.remove(at: index)
+            }
+            self.activeDownloads.removeValue(forKey: task.taskIdentifier)
+        }
     }
 }

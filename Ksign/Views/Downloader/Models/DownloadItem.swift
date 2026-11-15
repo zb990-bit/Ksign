@@ -16,6 +16,8 @@ struct DownloadItem: Identifiable {
     var progress: Double
     var totalBytes: Int64
     var bytesDownloaded: Int64
+    var isPaused: Bool = false
+    var resumeData: Data? = nil
 
     var formattedFileSize: String {
         return totalBytes.formattedByteCount
@@ -24,6 +26,10 @@ struct DownloadItem: Identifiable {
     var progressText: String {
         let downloadedStr = bytesDownloaded.formattedByteCount
         let totalStr = totalBytes.formattedByteCount
-        return "\(downloadedStr) / \(totalStr) (\(Int(progress * 100))%)"
+        let base = "\(downloadedStr) / \(totalStr) (\(Int(progress * 100))%)"
+        if isPaused {
+            return "\(base) · \(String.localized("Paused"))"
+        }
+        return base
     }
-} 
+}

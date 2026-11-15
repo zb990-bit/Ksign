@@ -44,7 +44,8 @@ struct DownloaderView: View {
                                 shareItems: $shareItems,
                                 importIpaToLibrary: { item in importIpaToLibrary(item) },
                                 exportToFiles: { item in exportToFiles(item) },
-                                deleteItem: { item in deleteItem(item) }
+                                deleteItem: { item in deleteItem(item) },
+                                pauseOrResumeItem: { item in pauseOrResumeItem(item) }
                             )
                         }
                     }
@@ -230,6 +231,14 @@ Enter the URL of the website containing the IPA file (Direct install/ITMS Servic
     func exportToFiles(_ item: DownloadItem) {
         fileToExport = item.localPath
         showDocumentPicker = true
+    }
+    
+    func pauseOrResumeItem(_ item: DownloadItem) {
+        if item.isPaused {
+            downloadManager.resumeDownload(item)
+        } else {
+            downloadManager.pauseDownload(item)
+        }
     }
     
     func deleteItem(_ item: DownloadItem) {

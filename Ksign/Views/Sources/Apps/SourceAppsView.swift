@@ -265,7 +265,11 @@ struct SourceAppsView: View {
                 loadedSources = Array(viewModel.sources.values)
             }
         }
-        _sources = loadedSources.isEmpty ? nil : loadedSources
+        let next: [ASRepository]? = loadedSources.isEmpty ? nil : loadedSources
+        // Avoid reassigning equal sources on every tab onAppear (prevents table rebuild / icon flicker).
+        if _sources != next {
+            _sources = next
+        }
         withAnimation(.easeIn(duration: 0.2)) {
             isLoading = false
         }

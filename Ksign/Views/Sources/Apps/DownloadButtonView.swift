@@ -49,7 +49,9 @@ struct DownloadButtonView: View {
 						.frame(width: 27, height: 27)
 						.animation(.smooth, value: downloadProgress)
 
-					Image(systemName: downloadProgress >= 0.75 ? "archivebox" : "square.fill")
+					Image(systemName: downloadProgress >= 0.75
+						  ? "archivebox"
+						  : (currentDownload.isPaused ? "play.fill" : "pause.fill"))
 						.foregroundStyle(.tint)
 						.font(.caption2).bold()
 				}
@@ -57,7 +59,11 @@ struct DownloadButtonView: View {
 				.contentShape(Rectangle())
 				.onTapGesture {
 					if downloadProgress <= 0.75 {
-						downloadManager.cancelDownload(currentDownload)
+						if currentDownload.isPaused {
+							downloadManager.resumeDownload(currentDownload)
+						} else {
+							downloadManager.pauseDownload(currentDownload)
+						}
 					}
 				}
 				.compatTransition()

@@ -32,13 +32,19 @@ struct SourceAppsCellView: View {
                 .overlay(alignment: .bottomLeading) {
                     if app.iconURL != nil,
                        let iconURL = ASFlexibleURL.preferHTTPS(source.iconURL ?? source.currentIconURL) {
+                        let warmed = FRIconCellView.cachedUIImage(for: iconURL)
                         LazyImage(url: iconURL) { state in
                             if let image = state.image {
                                 image
                                     .appIconStyle(size: 20, isCircle: true, background: Color(uiColor: .secondarySystemBackground))
                                     .offset(x: 41, y: 4)
+                            } else if let warmed {
+                                Image(uiImage: warmed)
+                                    .appIconStyle(size: 20, isCircle: true, background: Color(uiColor: .secondarySystemBackground))
+                                    .offset(x: 41, y: 4)
                             }
                         }
+                        .transaction { $0.animation = nil }
                     }
                 }
                 // 固定尾部宽度，保证「获取 / 进度圈 / 完成」左右居中对齐

@@ -15,6 +15,7 @@ struct DownloadItemRow: View {
     var importIpaToLibrary: (DownloadItem) -> Void
     var exportToFiles: (DownloadItem) -> Void
     var deleteItem: (DownloadItem) -> Void
+    var pauseOrResumeItem: ((DownloadItem) -> Void)?
 
     @State private var showingConfirmationDialog = false
 
@@ -23,13 +24,15 @@ struct DownloadItemRow: View {
         shareItems: Binding<[Any]>,
         importIpaToLibrary: @escaping (DownloadItem) -> Void,
         exportToFiles: @escaping (DownloadItem) -> Void,
-        deleteItem: @escaping (DownloadItem) -> Void
+        deleteItem: @escaping (DownloadItem) -> Void,
+        pauseOrResumeItem: ((DownloadItem) -> Void)? = nil
     ) {
         self.item = item
         self._shareItems = shareItems
         self.importIpaToLibrary = importIpaToLibrary
         self.exportToFiles = exportToFiles
         self.deleteItem = deleteItem
+        self.pauseOrResumeItem = pauseOrResumeItem
     }
     
     var body: some View {
@@ -41,7 +44,7 @@ struct DownloadItemRow: View {
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             } else {
-                if #available(iOS 17.0, *) {
+                if #available(iOS 17.0, *), !item.isPaused {
                     Image(systemName: "arrow.down.document")
                         .font(.title2)
                         .foregroundColor(.accentColor)
@@ -77,13 +80,13 @@ struct DownloadItemRow: View {
                         .frame(width: 31, height: 31)
                         .animation(.smooth, value: item.progress)
 
-                    Image(systemName: item.progress >= 0.75 ? "archivebox" : "square.fill")
+                    Image(systemName: controlIconName)
                         .foregroundStyle(.tint)
                         .font(.footnote).bold()
                 }
                 .onTapGesture {
                     if item.progress <= 0.75 {
-                        deleteItem(item)
+                        pauseOrResumeItem?(item)
                     }
                 }
                 .buttonStyle(.plain)
@@ -111,6 +114,11 @@ struct DownloadItemRow: View {
         .swipeActions(edge: .trailing) {
             swipeActions()
         }
+    }
+    
+    private var controlIconName: String {
+        if item.progress >= 0.75 { return "archivebox" }
+        return item.isPaused ? "play.fill" : "pause.fill"
     }
     
     @ViewBuilder
@@ -164,9 +172,14 @@ struct AppStoreDownloadItemRow: View {
     @ObservedObject var download: Download
 //    let app: ASRepository.App
     
+    private var controlIconName: String {
+        if download.overallProgress >= 0.75 { return "archivebox" }
+        return download.isPaused ? "play.fill" : "pause.fill"
+    }
+    
     var body: some View {
         HStack(spacing: 12) {
-            if #available(iOS 17.0, *) {
+            if #available(iOS 17.0, *), !download.isPaused {
                 Image(systemName: download.unpackageProgress > 0 ? "doc.zipper" : "arrow.down.document")
                     .font(.title2)
                     .foregroundColor(.accentColor)
@@ -200,17 +213,28 @@ struct AppStoreDownloadItemRow: View {
                     .frame(width: 31, height: 31)
                     .animation(.smooth, value:  download.overallProgress)
 
-                Image(systemName: download.overallProgress >= 0.75 ? "archivebox" : "square.fill")
+                Image(systemName: controlIconName)
                     .foregroundStyle(.tint)
                     .font(.footnote).bold()
                 }
                 .onTapGesture {
                     if download.overallProgress <= 0.75 {
-                        DownloadManager.shared.cancelDownload(download)
+                        if download.isPaused {
+                            DownloadManager.shared.resumeDownload(download)
+                        } else {
+                            DownloadManager.shared.pauseDownload(download)
+                        }
                     }
                 }
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                DownloadManager.shared.cancelDownload(download)
+            } label: {
+                Label(.localized("Delete"), systemImage: "trash")
+            }
+        }
     }
 }
