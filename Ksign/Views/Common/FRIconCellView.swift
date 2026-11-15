@@ -53,24 +53,23 @@ struct FRIconCellView: View {
 	@ViewBuilder
 	private var _icon: some View {
 		if let iconURL = iconUrl {
-			_cachedLazyIcon(url: iconURL, allowFallback: true)
-		} else {
-			_fallbackOrPlaceholder
-		}
-	}
-
-	@ViewBuilder
-	private var _fallbackOrPlaceholder: some View {
-		if let fallback = fallbackIconUrl {
-			_cachedLazyIcon(url: fallback, allowFallback: false)
+			_lazyIcon(url: iconURL, onError: .fallback)
+		} else if let fallback = fallbackIconUrl {
+			_lazyIcon(url: fallback, onError: .placeholder)
 		} else {
 			standardIcon
 		}
 	}
 	
+	private enum IconErrorStyle {
+		case fallback
+		case placeholder
+	}
+	
 	/// Sync memory/disk cache first so tab switch / cell reuse does not flash placeholder.
+	/// Keep error handling non-recursive — recursive ViewBuilder previously crashed CI type-check.
 	@ViewBuilder
-	private func _cachedLazyIcon(url: URL, allowFallback: Bool) -> some View {
+	private func _lazyIcon(url: URL, onError: IconErrorStyle) -> some View {
 		let warmed = Self.cachedUIImage(for: url)
 		LazyImage(url: url) { state in
 			if let image = state.image {
@@ -78,14 +77,34 @@ struct FRIconCellView: View {
 			} else if let warmed {
 				Image(uiImage: warmed).appIconStyle()
 			} else if state.error != nil {
-				if allowFallback {
-					_fallbackOrPlaceholder
-				} else {
+				switch onError {
+				case .fallback:
+					if let fallback = fallbackIconUrl {
+						_fallbackLazyIcon(url: fallback)
+					} else {
+						standardIcon
+					}
+				case .placeholder:
 					standardIcon
 				}
 			} else {
 				// Cold network load only — no ProgressView (that causes visible flicker).
 				standardIcon.opacity(0.35)
+			}
+		}
+		.transaction { $0.animation = nil }
+	}
+	
+	@ViewBuilder
+	private func _fallbackLazyIcon(url: URL) -> some View {
+		let warmed = Self.cachedUIImage(for: url)
+		LazyImage(url: url) { state in
+			if let image = state.image {
+				image.appIconStyle()
+			} else if let warmed {
+				Image(uiImage: warmed).appIconStyle()
+			} else {
+				standardIcon
 			}
 		}
 		.transaction { $0.animation = nil }

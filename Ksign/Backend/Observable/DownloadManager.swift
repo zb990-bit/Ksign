@@ -219,7 +219,7 @@ class DownloadManager: NSObject, ObservableObject {
 			objectWillChange.send()
 			return
 		}
-		task.cancel { [weak self, weak download] resumeData in
+		task.cancel(byProducingResumeData: { [weak self, weak download] resumeData in
 			DispatchQueue.main.async {
 				guard let self, let download else { return }
 				download.resumeData = resumeData
@@ -228,7 +228,7 @@ class DownloadManager: NSObject, ObservableObject {
 				self.objectWillChange.send()
 				self._updateBackgroundAudioState()
 			}
-		}
+		})
 	}
 	
     func resumeDownload(_ download: Download) {
@@ -240,8 +240,8 @@ class DownloadManager: NSObject, ObservableObject {
             task.resume()
             _updateBackgroundAudioState()
 			objectWillChange.send()
-        } else if let url = download.task?.originalRequest?.url ?? Optional(download.url) {
-            let task = _session.downloadTask(with: url)
+        } else {
+            let task = _session.downloadTask(with: download.url)
             download.task = task
             task.resume()
             _updateBackgroundAudioState()

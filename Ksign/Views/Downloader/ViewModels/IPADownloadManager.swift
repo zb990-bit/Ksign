@@ -145,7 +145,7 @@ class IPADownloadManager: NSObject, ObservableObject {
                 return
             }
             
-            task.cancel { [weak self] resumeData in
+            task.cancel(byProducingResumeData: { [weak self] resumeData in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     if let index = self.downloadItems.firstIndex(where: { $0.id == item.id }) {
@@ -156,7 +156,7 @@ class IPADownloadManager: NSObject, ObservableObject {
                     }
                     self.activeDownloads.removeValue(forKey: task.taskIdentifier)
                 }
-            }
+            })
         }
     }
     
