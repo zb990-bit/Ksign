@@ -107,7 +107,7 @@ struct PluginGroupEditorView: View {
 	private let _onSave: (PluginInjectGroup) -> Void
 
 	init(group: PluginInjectGroup, onSave: @escaping (PluginInjectGroup) -> Void) {
-		_group = State(initialValue: group)
+		__group = State(initialValue: group)
 		_onSave = onSave
 	}
 
