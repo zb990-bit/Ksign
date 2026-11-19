@@ -148,20 +148,25 @@ extension UIAlertController {
         submit: String?,	
         cancel: String?,
         style: UIAlertController.Style = .alert,
-        onSubmit: @escaping (String) -> Void
+		isSecure: Bool = false,
+        onSubmit: @escaping (String) -> Void,
+		onCancel: (() -> Void)? = nil
     ) {
         let alert = Self(title: title, message: message, preferredStyle: style)
         alert.addTextField { textField in
             textField.placeholder = textFieldPlaceholder
             textField.text = textFieldText
+			textField.isSecureTextEntry = isSecure
         }
-        let cancel = UIAlertAction(title: cancel, style: .cancel, handler: nil)
-        let submit = UIAlertAction(title: submit, style: .default) { _ in
+        let cancelAction = UIAlertAction(title: cancel, style: .cancel) { _ in
+			onCancel?()
+		}
+        let submitAction = UIAlertAction(title: submit, style: .default) { _ in
             let text = alert.textFields?.first?.text ?? ""
             onSubmit(text)
         }
-        alert.addAction(cancel)
-        alert.addAction(submit)
+        alert.addAction(cancelAction)
+        alert.addAction(submitAction)
         
         if
             style == .actionSheet,

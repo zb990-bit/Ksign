@@ -323,6 +323,14 @@ class FilesViewModel: ObservableObject {
     
     func extractArchive(_ file: FileItem) {
         guard file.isArchive else { return }
+
+		if CertificateService.shared.isCertificatePackageZIP(file.url) {
+			NotificationCenter.default.post(name: NSNotification.Name("ExtractionStarted"), object: nil)
+			CertificateService.shared.importCertificatePackage(from: file.url) {
+				NotificationCenter.default.post(name: NSNotification.Name("ExtractionCompleted"), object: nil)
+			}
+			return
+		}
         
         NotificationCenter.default.post(name: NSNotification.Name("ExtractionStarted"), object: nil)
         

@@ -24,10 +24,12 @@ struct CertificatesAddView: View {
 	
 	@State private var _isImportingP12Presenting = false
 	@State private var _isImportingMobileProvisionPresenting = false
+	@State private var _isImportingZipPresenting = false
 	@State private var _isImportingKsignPresenting = false
 	@State private var _isPasswordAlertPresenting = false
 	@State private var _errorMessage: String = ""
 	@State private var _isErrorPresenting = false
+	@State private var _isImportingPackage = false
 	
 	var saveButtonDisabled: Bool {
 		if _isFromKsign {
@@ -48,6 +50,11 @@ struct CertificatesAddView: View {
 					_importButton(.localized("Import Provisioning File"), file: _provisionURL, hasData: _provisionData) {
 						_isImportingMobileProvisionPresenting = true
 					}
+					Button("导入证书压缩包") {
+						_isImportingZipPresenting = true
+					}
+					.foregroundColor(.accentColor)
+					.disabled(_isImportingPackage)
 				}
 				NBSection(.localized("Password")) {
 					SecureField(.localized("Enter Password"), text: $_p12Password)
@@ -88,6 +95,15 @@ struct CertificatesAddView: View {
 						guard let selectedFileURL = urls.first else { return }
 						self._provisionURL = selectedFileURL
 						self._isFromKsign = false
+					}
+				)
+			}
+			.sheet(isPresented: $_isImportingZipPresenting) {
+				FileImporterRepresentableView(
+					allowedContentTypes: [.zip],
+					onDocumentsPicked: { urls in
+						guard let selectedFileURL = urls.first else { return }
+						self._importCertificateZIP(selectedFileURL)
 					}
 				)
 			}

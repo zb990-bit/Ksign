@@ -41,16 +41,74 @@ bool p12_password_check(NSString *file, NSString *pass) {
 		return false;
 	}
 	
-	if( PKCS12_verify_mac(p12, NULL, 0) ) {
-		return true;
-	} else if( PKCS12_verify_mac(p12, strPass.c_str(), -1) ) {
-		return true;
-	} else {
+	bool ok = false;
+	if (PKCS12_verify_mac(p12, NULL, 0)) {
+		ok = true;
+	} else if (PKCS12_verify_mac(p12, strPass.c_str(), -1)) {
+		ok = true;
+	}
+	PKCS12_free(p12);
+	return ok;
+}
+
+bool p12_matches_any_certificate(NSString *file, NSString *pass, NSArray<NSData *> *certificates) {
+	if (file.length == 0 || certificates.count == 0) {
 		return false;
 	}
-	
+
+	const std::string strFile = [file cStringUsingEncoding:NSUTF8StringEncoding];
+	const std::string strPass = [pass cStringUsingEncoding:NSUTF8StringEncoding];
+
+	BIO *bio = BIO_new_file(strFile.c_str(), "rb");
+	if (!bio) {
+		return false;
+	}
+
+	OSSL_PROVIDER_load(NULL, "legacy");
+	PKCS12 *p12 = d2i_PKCS12_bio(bio, NULL);
+	BIO_free(bio);
+	if (!p12) {
+		return false;
+	}
+
+	EVP_PKEY *evpPKey = NULL;
+	X509 *x509Cert = NULL;
+	if (0 == PKCS12_parse(p12, strPass.c_str(), &evpPKey, &x509Cert, NULL)) {
+		// empty password fallback
+		PKCS12_parse(p12, "", &evpPKey, &x509Cert, NULL);
+	}
 	PKCS12_free(p12);
-	return false;
+
+	if (!evpPKey) {
+		if (x509Cert) X509_free(x509Cert);
+		return false;
+	}
+
+	bool matched = false;
+	if (x509Cert && X509_check_private_key(x509Cert, evpPKey)) {
+		matched = true;
+	}
+
+	if (!matched) {
+		for (NSData *certData in certificates) {
+			if (certData.length == 0) continue;
+			BIO *bioCert = BIO_new_mem_buf(certData.bytes, (int)certData.length);
+			if (!bioCert) continue;
+			X509 *cand = d2i_X509_bio(bioCert, NULL);
+			BIO_free(bioCert);
+			if (!cand) continue;
+			if (X509_check_private_key(cand, evpPKey)) {
+				matched = true;
+				X509_free(cand);
+				break;
+			}
+			X509_free(cand);
+		}
+	}
+
+	EVP_PKEY_free(evpPKey);
+	if (x509Cert) X509_free(x509Cert);
+	return matched;
 }
 
 // This is fucking bullshit IMO.

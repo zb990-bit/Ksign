@@ -119,6 +119,19 @@ enum FR {
 		
 		return true
 	}
+
+	/// Password OK and P12 private key matches provision DeveloperCertificates.
+	static func p12MatchesProvision(
+		p12URL: URL,
+		password: String,
+		provisionURL: URL
+	) -> Bool {
+		guard p12_password_check(p12URL.path, password) else { return false }
+		guard let certs = CertificateReader(provisionURL).decoded?.DeveloperCertificates, !certs.isEmpty else {
+			return false
+		}
+		return p12_matches_any_certificate(p12URL.path, password, certs as NSArray)
+	}
 	
 	static func checkPasswordForCertificateData(
 		p12Data: Data,

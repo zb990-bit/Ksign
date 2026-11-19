@@ -366,6 +366,15 @@ struct FilesView: View {
     
     private func extractArchive(_ file: FileItem) {
         guard file.isArchive else { return }
+
+		// 证书压缩包：自动识别 → 弹 P12 密码 → 导入；其他压缩包仍走原解压
+		if CertificateService.shared.isCertificatePackageZIP(file.url) {
+			let extractItem = ExtractManager.shared.start(fileName: file.name)
+			CertificateService.shared.importCertificatePackage(from: file.url) {
+				ExtractManager.shared.finish(item: extractItem)
+			}
+			return
+		}
         
         let extractItem = ExtractManager.shared.start(fileName: file.name)
         ExtractionService.extractArchive(
