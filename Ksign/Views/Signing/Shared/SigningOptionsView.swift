@@ -12,7 +12,7 @@ import NimbleViews
 struct SigningOptionsView: View {
     @Binding var options: Options
     var temporaryOptions: Options?
-    /// 签名页传入：用于在「设置」内展示「修改」相关入口（动态库 / 框架 / 插件）
+    /// 签名页传入：用于在「设置」内展示「插件管理」相关入口（分组 / 动态库 / 框架 / 插件）
     var app: AppInfoPresentable? = nil
     
     // MARK: Body
@@ -88,16 +88,11 @@ struct SigningOptionsView: View {
                 )
             }
             
-            // 签名时选择预设分组（位于「仅修改」与「修改」之间）
-            Section {
+            // 「插件管理」：分组选择 + 动态库 / 框架 / 插件
+            DisclosureGroup {
                 _pluginGroupPicker
-            } footer: {
-                Text(.localized("Uses the group's plugins and injection settings for this signing session."))
-            }
-            
-            // 原签名页「修改」：放在「仅修改」与「应用功能」之间
-            if let app {
-                DisclosureGroup(.localized("Modify")) {
+                
+                if let app {
                     NavigationLink(.localized("Existing Dylibs")) {
                         SigningDylibView(
                             app: app,
@@ -124,6 +119,8 @@ struct SigningOptionsView: View {
                         )
                     }
                 }
+            } label: {
+                Label(.localized("Plugin Management"), systemImage: "puzzlepiece.extension")
             }
         }
         
