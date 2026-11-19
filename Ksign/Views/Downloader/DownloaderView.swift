@@ -19,48 +19,32 @@ struct DownloaderView: View {
     @State private var shareItems: [Any] = []
     @State private var showDocumentPicker = false
     @State private var fileToExport: URL?
-    @State private var _searchText = ""
-    
-    private var filteredDownloadItems: [DownloadItem] {
-        let items = downloadManager.finishedItems
-        if _searchText.isEmpty {
-            return items
-        } else {
-            return items.filter { $0.title.localizedCaseInsensitiveContains(_searchText) }
-        }
-    }
 
     var body: some View {
         NBNavigationView(.localized("Downloads"), displayMode: .inline) {
             List {
-                if !libraryManager.downloads.isEmpty || !downloadManager.activeItems.isEmpty {
-                    NBSection(.localized("Downloading"), secondary: (libraryManager.downloads.count + downloadManager.activeItems.count).description) {
-                        ForEach(libraryManager.downloads) { download in
-                            AppStoreDownloadItemRow(download: download)
-                        }
-                        ForEach(downloadManager.activeItems) { item in
-                            DownloadItemRow(
-                                item: item,
-                                shareItems: $shareItems,
-                                importIpaToLibrary: { item in importIpaToLibrary(item) },
-                                exportToFiles: { item in exportToFiles(item) },
-                                deleteItem: { item in deleteItem(item) },
-                                pauseOrResumeItem: { item in pauseOrResumeItem(item) }
-                            )
-                        }
-                    }
+                // 不分「下载中 / 已下载」：进行中的在前，已完成的在后
+                ForEach(libraryManager.downloads) { download in
+                    AppStoreDownloadItemRow(download: download)
                 }
-                
-                NBSection(.localized("Downloaded"), secondary: filteredDownloadItems.count.description) {
-                    ForEach(filteredDownloadItems) { item in
-                        DownloadItemRow(
-                            item: item,
-                            shareItems: $shareItems,
-                            importIpaToLibrary: { item in importIpaToLibrary(item) },
-                            exportToFiles: { item in exportToFiles(item) },
-                            deleteItem: { item in deleteItem(item) }
-                        )
-                    }
+                ForEach(downloadManager.activeItems) { item in
+                    DownloadItemRow(
+                        item: item,
+                        shareItems: $shareItems,
+                        importIpaToLibrary: { item in importIpaToLibrary(item) },
+                        exportToFiles: { item in exportToFiles(item) },
+                        deleteItem: { item in deleteItem(item) },
+                        pauseOrResumeItem: { item in pauseOrResumeItem(item) }
+                    )
+                }
+                ForEach(downloadManager.finishedItems) { item in
+                    DownloadItemRow(
+                        item: item,
+                        shareItems: $shareItems,
+                        importIpaToLibrary: { item in importIpaToLibrary(item) },
+                        exportToFiles: { item in exportToFiles(item) },
+                        deleteItem: { item in deleteItem(item) }
+                    )
                 }
             }
             .listStyle(.plain)
@@ -81,7 +65,6 @@ struct DownloaderView: View {
                     }
                 }
             }
-            .searchable(text: $_searchText, placement: .platform())
             .toolbar {
                 NBToolbarButton(
                     "Add",
