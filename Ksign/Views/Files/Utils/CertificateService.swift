@@ -142,10 +142,11 @@ final class CertificateService {
 				.appendingPathComponent("CertPackage-\(UUID().uuidString)", isDirectory: true)
 			do {
 				try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-				try self.extractZIP(zipURL, to: workDir)
-				let (p12s, provisions) = self.collectCertFiles(in: workDir)
+				// Always ZIPFoundation here: Chinese filenames in cert ZIPs break Zip/minizip on some devices.
+				try self.extractCertificateZIP(zipURL, to: workDir)
+				let collected = try self.collectCertFilesNormalized(in: workDir)
 
-				guard !p12s.isEmpty else {
+				guard !collected.p12.isEmpty else {
 					try? FileManager.default.removeItem(at: workDir)
 					DispatchQueue.main.async {
 						UIAlertController.showAlertWithOk(
@@ -160,8 +161,8 @@ final class CertificateService {
 				DispatchQueue.main.async {
 					let session = CertificatePackageImportSession(
 						workDir: workDir,
-						p12URLs: p12s,
-						provisionURLs: provisions,
+						p12Items: collected.p12,
+						provisionItems: collected.provisions,
 						completion: {
 							CertificateService.shared.activePackageSession = nil
 							completion?()
@@ -183,26 +184,33 @@ final class CertificateService {
 		}
 	}
 
-	private func extractZIP(_ zipURL: URL, to destination: URL) throws {
-		let library = UserDefaults.standard.string(forKey: "Feather.extractionLibrary") ?? "Zip"
-		if library == "ZIPFoundation" {
+	/// Cert packages: prefer ZIPFoundation (UTF-8 entry names). Fallback to Zip if needed.
+	private func extractCertificateZIP(_ zipURL: URL, to destination: URL) throws {
+		do {
 			guard let archive = Archive(url: zipURL, accessMode: .read) else {
 				throw ImportError.invalidFileFormat
 			}
 			for entry in archive {
-				let out = destination.appendingPathComponent(entry.path)
-				let parent = out.deletingLastPathComponent()
-				try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+				if entry.type == .directory { continue }
+				let name = (entry.path as NSString).lastPathComponent
+				guard !name.isEmpty, name != "." , name != ".." else { continue }
+				let out = destination.appendingPathComponent(name)
 				_ = try archive.extract(entry, to: out)
 			}
-		} else {
+		} catch {
 			try Zip.unzipFile(zipURL, destination: destination, overwrite: true, password: nil, progress: nil)
 		}
 	}
 
-	private func collectCertFiles(in root: URL) -> (p12: [URL], provisions: [URL]) {
-		var p12: [URL] = []
-		var provisions: [URL] = []
+	fileprivate struct NamedCertFile {
+		let displayName: String
+		let url: URL
+	}
+
+	/// Flatten + copy to ASCII-safe temp names so OpenSSL BIO_new_file never chokes on CJK paths.
+	private func collectCertFilesNormalized(in root: URL) throws -> (p12: [NamedCertFile], provisions: [NamedCertFile]) {
+		var p12Raw: [URL] = []
+		var provisionRaw: [URL] = []
 		guard let enumerator = FileManager.default.enumerator(
 			at: root,
 			includingPropertiesForKeys: [.isRegularFileKey],
@@ -212,12 +220,31 @@ final class CertificateService {
 		}
 		for case let url as URL in enumerator {
 			let ext = url.pathExtension.lowercased()
-			if ext == "p12" { p12.append(url) }
-			if ext == "mobileprovision" { provisions.append(url) }
+			if ext == "p12" { p12Raw.append(url) }
+			if ext == "mobileprovision" { provisionRaw.append(url) }
 		}
-		p12.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-		provisions.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-		return (p12, provisions)
+		p12Raw.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+		provisionRaw.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+
+		let safeDir = root.appendingPathComponent("_safe", isDirectory: true)
+		try FileManager.default.createDirectory(at: safeDir, withIntermediateDirectories: true)
+
+		func normalize(_ urls: [URL], prefix: String, ext: String) throws -> [NamedCertFile] {
+			try urls.enumerated().map { idx, src in
+				let display = src.lastPathComponent
+				let dest = safeDir.appendingPathComponent(String(format: "%@-%02d.%@", prefix, idx, ext))
+				if FileManager.default.fileExists(atPath: dest.path) {
+					try FileManager.default.removeItem(at: dest)
+				}
+				try FileManager.default.copyItem(at: src, to: dest)
+				return NamedCertFile(displayName: display, url: dest)
+			}
+		}
+
+		return (
+			try normalize(p12Raw, prefix: "cert", ext: "p12"),
+			try normalize(provisionRaw, prefix: "prov", ext: "mobileprovision")
+		)
 	}
 }
 
@@ -230,8 +257,8 @@ private final class CertificatePackageImportSession {
 	}
 
 	private let workDir: URL
-	private let p12URLs: [URL]
-	private var provisionURLs: [URL]
+	private let p12Items: [CertificateService.NamedCertFile]
+	private var provisionItems: [CertificateService.NamedCertFile]
 	private let completion: (() -> Void)?
 
 	private var importedCount = 0
@@ -239,85 +266,103 @@ private final class CertificatePackageImportSession {
 	private var skipped: [Issue] = []
 	private var index = 0
 
-	init(workDir: URL, p12URLs: [URL], provisionURLs: [URL], completion: (() -> Void)?) {
+	init(
+		workDir: URL,
+		p12Items: [CertificateService.NamedCertFile],
+		provisionItems: [CertificateService.NamedCertFile],
+		completion: (() -> Void)?
+	) {
 		self.workDir = workDir
-		self.p12URLs = p12URLs
-		self.provisionURLs = provisionURLs
+		self.p12Items = p12Items
+		self.provisionItems = provisionItems
 		self.completion = completion
 	}
 
 	func start() {
+		// Warm OpenSSL CMS path (same workaround as manual cert import).
+		if let firstProv = provisionItems.first {
+			password_check_fix(firstProv.url.path)
+			password_check_fix_free(firstProv.url.path)
+		}
 		processNext()
 	}
 
 	private func processNext() {
-		guard index < p12URLs.count else {
+		guard index < p12Items.count else {
 			finish()
 			return
 		}
-		let p12URL = p12URLs[index]
-		let total = p12URLs.count
+		let item = p12Items[index]
+		let total = p12Items.count
 		let title = total > 1 ? "P12 密码（\(index + 1)/\(total)）" : "P12 密码"
 
 		UIAlertController.showAlertWithTextBox(
 			title: title,
-			message: "输入 \(p12URL.lastPathComponent) 的导出密码",
+			message: "输入 \(item.displayName) 的导出密码",
 			textFieldPlaceholder: .localized("Password"),
 			textFieldText: "",
 			submit: .localized("Import"),
 			cancel: .localized("Cancel"),
 			isSecure: true,
 			onSubmit: { [weak self] password in
-				self?.handlePassword(password, for: p12URL)
+				self?.handlePassword(password, for: item)
 			},
 			onCancel: { [weak self] in
 				guard let self else { return }
-				self.skipped.append(Issue(fileName: p12URL.lastPathComponent, reason: "用户取消"))
+				self.skipped.append(Issue(fileName: item.displayName, reason: "用户取消"))
 				self.index += 1
 				self.processNext()
 			}
 		)
 	}
 
-	private func handlePassword(_ password: String, for p12URL: URL) {
-		guard p12_password_check(p12URL.path, password) else {
-			skipped.append(Issue(fileName: p12URL.lastPathComponent, reason: "P12 密码错误"))
+	private func handlePassword(_ password: String, for item: CertificateService.NamedCertFile) {
+		// Prefer the same path as Settings → Save (includes OpenSSL warm-up when provision exists).
+		let passwordOK: Bool = {
+			if let prov = provisionItems.first {
+				return FR.checkPasswordForCertificate(for: item.url, with: password, using: prov.url)
+			}
+			return p12_password_check(item.url.path, password)
+		}()
+
+		guard passwordOK else {
+			skipped.append(Issue(fileName: item.displayName, reason: "P12 密码错误"))
 			index += 1
 			processNext()
 			return
 		}
 
 		var matchedIndex: Int?
-		for (i, prov) in provisionURLs.enumerated() {
-			if FR.p12MatchesProvision(p12URL: p12URL, password: password, provisionURL: prov) {
+		for (i, prov) in provisionItems.enumerated() {
+			if FR.p12MatchesProvision(p12URL: item.url, password: password, provisionURL: prov.url) {
 				matchedIndex = i
 				break
 			}
 		}
-		if matchedIndex == nil, provisionURLs.count == 1 {
+		if matchedIndex == nil, provisionItems.count == 1 {
 			matchedIndex = 0
 		}
 
 		guard let idx = matchedIndex else {
-			skipped.append(Issue(fileName: p12URL.lastPathComponent, reason: "未找到匹配的描述文件"))
+			skipped.append(Issue(fileName: item.displayName, reason: "未找到匹配的描述文件"))
 			index += 1
 			processNext()
 			return
 		}
 
-		let provisionURL = provisionURLs.remove(at: idx)
-		let nickname = p12URL.deletingPathExtension().lastPathComponent
+		let provision = provisionItems.remove(at: idx)
+		let nickname = (item.displayName as NSString).deletingPathExtension
 
 		FR.handleCertificateFiles(
-			p12URL: p12URL,
-			provisionURL: provisionURL,
+			p12URL: item.url,
+			provisionURL: provision.url,
 			p12Password: password,
 			certificateName: nickname
 		) { [weak self] error in
 			DispatchQueue.main.async {
 				guard let self else { return }
 				if let error {
-					self.skipped.append(Issue(fileName: p12URL.lastPathComponent, reason: error.localizedDescription))
+					self.skipped.append(Issue(fileName: item.displayName, reason: error.localizedDescription))
 				} else {
 					self.importedCount += 1
 				}
@@ -328,9 +373,9 @@ private final class CertificatePackageImportSession {
 	}
 
 	private func finish() {
-		for prov in provisionURLs {
+		for prov in provisionItems {
 			unmatched.append(Issue(
-				fileName: prov.lastPathComponent,
+				fileName: prov.displayName,
 				reason: "描述文件里的 DeveloperCertificates 与已导入的任何一张 P12 都不匹配，请先导入对应的 P12"
 			))
 		}

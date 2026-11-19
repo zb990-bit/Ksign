@@ -22,30 +22,52 @@
 using namespace std;
 
 bool p12_password_check(NSString *file, NSString *pass) {
-	const std::string strFile = [file cStringUsingEncoding:NSUTF8StringEncoding];
-	const std::string strPass = [pass cStringUsingEncoding:NSUTF8StringEncoding];
-	
-	BIO *bio = BIO_new_file(strFile.c_str(), "rb");
-	if (!bio) {
-		NSLog(@"Failed to open .p12 file");
+	if (file.length == 0) {
 		return false;
 	}
-	
+	// Prefer filesystem representation over UTF8 cString (Chinese paths / NFD).
+	const char *fsPath = [file fileSystemRepresentation];
+	if (!fsPath) {
+		NSLog(@"Failed to resolve .p12 path");
+		return false;
+	}
+	NSString *passSafe = pass ?: @"";
+	const char *cPass = [passSafe UTF8String] ?: "";
+
+	BIO *bio = BIO_new_file(fsPath, "rb");
+	if (!bio) {
+		NSLog(@"Failed to open .p12 file: %s", fsPath);
+		return false;
+	}
+
+	OSSL_PROVIDER_load(NULL, "default");
 	OSSL_PROVIDER_load(NULL, "legacy");
-	
+
 	PKCS12 *p12 = d2i_PKCS12_bio(bio, NULL);
 	BIO_free(bio);
-	
+
 	if (!p12) {
 		NSLog(@"Failed to parse PKCS12");
 		return false;
 	}
-	
+
 	bool ok = false;
-	if (PKCS12_verify_mac(p12, NULL, 0)) {
+	// Empty password variants (OpenSSL treats NULL and "" differently across versions)
+	if (PKCS12_verify_mac(p12, NULL, 0) || PKCS12_verify_mac(p12, "", 0)) {
 		ok = true;
-	} else if (PKCS12_verify_mac(p12, strPass.c_str(), -1)) {
+	} else if (PKCS12_verify_mac(p12, cPass, -1)) {
 		ok = true;
+	} else {
+		// Some PKCS12 bags verify_mac flaky under OpenSSL 3; parse is the real check.
+		EVP_PKEY *evpPKey = NULL;
+		X509 *x509Cert = NULL;
+		if (PKCS12_parse(p12, cPass, &evpPKey, &x509Cert, NULL) == 1 && evpPKey) {
+			ok = true;
+		} else if (cPass[0] != '\0' && PKCS12_parse(p12, "", &evpPKey, &x509Cert, NULL) == 1 && evpPKey) {
+			ok = true;
+		}
+		if (evpPKey) EVP_PKEY_free(evpPKey);
+		if (x509Cert) X509_free(x509Cert);
 	}
 	PKCS12_free(p12);
 	return ok;
@@ -56,14 +78,19 @@ bool p12_matches_any_certificate(NSString *file, NSString *pass, NSArray<NSData 
 		return false;
 	}
 
-	const std::string strFile = [file cStringUsingEncoding:NSUTF8StringEncoding];
-	const std::string strPass = [pass cStringUsingEncoding:NSUTF8StringEncoding];
+	const char *fsPath = [file fileSystemRepresentation];
+	if (!fsPath) {
+		return false;
+	}
+	NSString *passSafe = pass ?: @"";
+	const char *cPass = [passSafe UTF8String] ?: "";
 
-	BIO *bio = BIO_new_file(strFile.c_str(), "rb");
+	BIO *bio = BIO_new_file(fsPath, "rb");
 	if (!bio) {
 		return false;
 	}
 
+	OSSL_PROVIDER_load(NULL, "default");
 	OSSL_PROVIDER_load(NULL, "legacy");
 	PKCS12 *p12 = d2i_PKCS12_bio(bio, NULL);
 	BIO_free(bio);
@@ -73,7 +100,7 @@ bool p12_matches_any_certificate(NSString *file, NSString *pass, NSArray<NSData 
 
 	EVP_PKEY *evpPKey = NULL;
 	X509 *x509Cert = NULL;
-	if (0 == PKCS12_parse(p12, strPass.c_str(), &evpPKey, &x509Cert, NULL)) {
+	if (0 == PKCS12_parse(p12, cPass, &evpPKey, &x509Cert, NULL)) {
 		// empty password fallback
 		PKCS12_parse(p12, "", &evpPKey, &x509Cert, NULL);
 	}
