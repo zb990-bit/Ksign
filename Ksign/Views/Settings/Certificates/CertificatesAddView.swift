@@ -145,6 +145,19 @@ extension CertificatesAddView {
 
 // MARK: - Extension: View (import)
 extension CertificatesAddView {
+	private func _importCertificateZIP(_ url: URL) {
+		guard CertificateService.shared.isCertificatePackageZIP(url) else {
+			_errorMessage = "未识别为证书压缩包（需含 .p12 与 .mobileprovision）"
+			_isErrorPresenting = true
+			return
+		}
+		_isImportingPackage = true
+		CertificateService.shared.importCertificatePackage(from: url) {
+			self._isImportingPackage = false
+			self.dismiss()
+		}
+	}
+
 	private func _saveCertificate() {
         guard
             let p12URL = _p12URL,

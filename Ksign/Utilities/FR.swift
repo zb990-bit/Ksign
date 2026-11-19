@@ -130,7 +130,7 @@ enum FR {
 		guard let certs = CertificateReader(provisionURL).decoded?.DeveloperCertificates, !certs.isEmpty else {
 			return false
 		}
-		return p12_matches_any_certificate(p12URL.path, password, certs as NSArray)
+		return p12_matches_any_certificate(p12URL.path, password, certs)
 	}
 	
 	static func checkPasswordForCertificateData(
