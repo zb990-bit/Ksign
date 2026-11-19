@@ -12,6 +12,8 @@ import NimbleViews
 struct SigningOptionsView: View {
     @Binding var options: Options
     var temporaryOptions: Options?
+    /// 签名页传入：用于在「设置」内展示「修改」相关入口（动态库 / 框架 / 插件）
+    var app: AppInfoPresentable? = nil
     
     // MARK: Body
     var body: some View {
@@ -42,6 +44,21 @@ struct SigningOptionsView: View {
             } footer: {
                 Text(.localized("This will remove app after signed (Downloaded apps)"))
             }
+            // 图一红框：插件分组预设
+            Section {
+                NavigationLink {
+                    PluginGroupsView()
+                } label: {
+                    HStack {
+                        Label(.localized("Plugin Groups"), systemImage: "puzzlepiece.extension")
+                        Spacer()
+                        Text("\(options.effectivePluginGroups.count)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text(.localized("Preset plugin packs for signing. Pick a group when signing an app."))
+            }
         } else {
             NBSection(.localized("General")) {
                 _picker(.localized("Appearance"),
@@ -69,6 +86,44 @@ struct SigningOptionsView: View {
                         isOn: $options.onlyModify,
                         temporaryValue: temporaryOptions?.onlyModify
                 )
+            }
+            
+            // 签名时选择预设分组（位于「仅修改」与「修改」之间）
+            Section {
+                _pluginGroupPicker
+            } footer: {
+                Text(.localized("Uses the group's plugins and injection settings for this signing session."))
+            }
+            
+            // 原签名页「修改」：放在「仅修改」与「应用功能」之间
+            if let app {
+                DisclosureGroup(.localized("Modify")) {
+                    NavigationLink(.localized("Existing Dylibs")) {
+                        SigningDylibView(
+                            app: app,
+                            options: $options.optional()
+                        )
+                    }
+                    
+                    NavigationLink(String.localized("Frameworks & PlugIns")) {
+                        SigningFrameworksView(
+                            app: app,
+                            options: $options.optional()
+                        )
+                    }
+                    #if NIGHTLY || DEBUG
+                    NavigationLink(String.localized("Entitlements")) {
+                        SigningEntitlementsView(
+                            bindingValue: $options.appEntitlementsFile
+                        )
+                    }
+                    #endif
+                    NavigationLink(String.localized("Tweaks")) {
+                        SigningTweaksView(
+                            options: $options
+                        )
+                    }
+                }
             }
         }
         
@@ -172,6 +227,37 @@ struct SigningOptionsView: View {
             )
         } footer: {
             Text(.localized("This option force converts apps to try to use the new liquid glass redesign iOS 26 introduced, this may not work for all applications due to differing frameworks."))
+        }
+    }
+    
+    private var _pluginGroupPicker: some View {
+        let groups = OptionsManager.shared.options.effectivePluginGroups
+        return Picker(selection: Binding(
+            get: { options.selectedPluginGroupId ?? "" },
+            set: { newValue in
+                if newValue.isEmpty {
+                    let missing = options.applyPluginGroup(nil)
+                    _ = missing
+                } else if let group = OptionsManager.shared.options.pluginGroup(id: newValue) {
+                    let missing = options.applyPluginGroup(group)
+                    if !missing.isEmpty {
+                        UIAlertController.showAlertWithOk(
+                            title: .localized("Plugin Groups"),
+                            message: .localized(
+                                "Missing %lld plugin(s) in this group; they were skipped.",
+                                arguments: Int64(missing.count)
+                            )
+                        )
+                    }
+                }
+            }
+        )) {
+            Text(.localized("None")).tag("")
+            ForEach(groups) { group in
+                Text(group.name).tag(group.id)
+            }
+        } label: {
+            Label(.localized("Plugin Group"), systemImage: "puzzlepiece.extension")
         }
     }
     

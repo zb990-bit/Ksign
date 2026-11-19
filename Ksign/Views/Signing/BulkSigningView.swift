@@ -46,7 +46,8 @@ struct BulkSigningView: View {
 		let storedCert = UserDefaults.standard.integer(forKey: "feather.selectedCert")
 		__temporaryCertificate = State(initialValue: storedCert)
 		
-		let defaultOptions = OptionsManager.shared.options
+		var defaultOptions = OptionsManager.shared.options
+		_ = defaultOptions.applyDefaultPluginGroup()
 		__configs = State(initialValue: apps.map { AppSignConfig(app: $0, options: defaultOptions, icon: nil) })
 	}
 
@@ -77,7 +78,8 @@ struct BulkSigningView: View {
 					style: .text,
 					placement: .topBarTrailing
 				) {
-					let defaultOptions = OptionsManager.shared.options
+					var defaultOptions = OptionsManager.shared.options
+					_ = defaultOptions.applyDefaultPluginGroup()
 					for i in _configs.indices {
 						_configs[i].options = defaultOptions
 						_configs[i].icon = nil
@@ -190,40 +192,13 @@ extension BulkSigningView {
 	
 	@ViewBuilder
 	private func _customizationProperties(for config: Binding<AppSignConfig>) -> some View {
-			DisclosureGroup(.localized("Modify")) {
-				NavigationLink(.localized("Existing Dylibs")) {
-					SigningDylibView(
-						app: config.app.wrappedValue,
-						options: config.options.optional()
-					)
-				}
-				
-				NavigationLink(String.localized("Frameworks & PlugIns")) {
-					SigningFrameworksView(
-						app: config.app.wrappedValue,
-						options: config.options.optional()
-					)
-				}
-				#if NIGHTLY || DEBUG
-				NavigationLink(String.localized("Entitlements")) {
-					SigningEntitlementsView(
-						bindingValue: config.options.appEntitlementsFile
-					)
-				}
-				#endif
-				NavigationLink(String.localized("Tweaks")) {
-					SigningTweaksView(
-						options: config.options
-					)
-				}
-			}
-			
-			NavigationLink(String.localized("Properties")) {
-				Form { SigningOptionsView(
-					options: config.options,
-					temporaryOptions: _optionsManager.options
-				)}
-			.navigationTitle(.localized("Properties"))
+		NavigationLink(String.localized("Settings")) {
+			Form { SigningOptionsView(
+				options: config.options,
+				temporaryOptions: _optionsManager.options,
+				app: config.app.wrappedValue
+			)}
+			.navigationTitle(.localized("Settings"))
 		}
 	}
 

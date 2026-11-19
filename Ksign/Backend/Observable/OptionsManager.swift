@@ -51,6 +51,39 @@ class OptionsManager: ObservableObject {
 		options = Options.defaultOptions
 		saveOptions()
 	}
+
+	// MARK: Plugin groups
+
+	func upsertPluginGroup(_ group: PluginInjectGroup) {
+		var groups = options.effectivePluginGroups
+		if let index = groups.firstIndex(where: { $0.id == group.id }) {
+			groups[index] = group
+		} else {
+			groups.append(group)
+		}
+		options.effectivePluginGroups = groups
+		saveOptions()
+	}
+
+	func deletePluginGroup(id: String) {
+		options.effectivePluginGroups = options.effectivePluginGroups.filter { $0.id != id }
+		if options.defaultPluginGroupId == id {
+			options.defaultPluginGroupId = nil
+		}
+		if options.selectedPluginGroupId == id {
+			options.selectedPluginGroupId = nil
+		}
+		saveOptions()
+	}
+
+	func setDefaultPluginGroup(id: String?) {
+		if let id, options.pluginGroup(id: id) == nil {
+			options.defaultPluginGroupId = nil
+		} else {
+			options.defaultPluginGroupId = id
+		}
+		saveOptions()
+	}
 }
 
 // MARK: - Class Options
@@ -138,6 +171,12 @@ struct Options: Codable, Equatable {
 	var injectFolder: InjectFolder
 	/// Ordered tags used to build the exported `.ipa` filename (nil = default)
 	var ipaFilenameTags: [IPAFilenameTag]?
+	/// Preset plugin inject groups (nil = none). File refs are Tweaks directory basenames.
+	var pluginGroups: [PluginInjectGroup]?
+	/// Global default group applied when opening a signing session (nil = no inject).
+	var defaultPluginGroupId: String?
+	/// Currently selected group for this signing session (nil = no inject).
+	var selectedPluginGroupId: String?
 	// default
 	static let defaultOptions = Options(
 		appAppearance: "Default",
@@ -177,13 +216,56 @@ struct Options: Codable, Equatable {
 		injectIntoExtensions: true,
 		injectPath: .executable_path,
 		injectFolder: .frameworks,
-		ipaFilenameTags: IPAFilenameTag.defaultSelection
+		ipaFilenameTags: IPAFilenameTag.defaultSelection,
+		pluginGroups: [],
+		defaultPluginGroupId: nil,
+		selectedPluginGroupId: nil
 	)
 	
 	/// Effective ordered tags for IPA filename generation.
 	var effectiveIPAFilenameTags: [IPAFilenameTag] {
 		get { ipaFilenameTags ?? IPAFilenameTag.defaultSelection }
 		set { ipaFilenameTags = newValue }
+	}
+	
+	/// Effective plugin groups list.
+	var effectivePluginGroups: [PluginInjectGroup] {
+		get { pluginGroups ?? [] }
+		set { pluginGroups = newValue }
+	}
+	
+	func pluginGroup(id: String?) -> PluginInjectGroup? {
+		guard let id, !id.isEmpty else { return nil }
+		return effectivePluginGroups.first { $0.id == id }
+	}
+	
+	/// Apply a plugin group into this signing-session options (replaces injectionFiles).
+	/// Returns missing plugin file names still referenced by the group.
+	@discardableResult
+	mutating func applyPluginGroup(
+		_ group: PluginInjectGroup?,
+		tweaksDirectory: URL = FileManager.default.tweaks
+	) -> [String] {
+		guard let group else {
+			selectedPluginGroupId = nil
+			injectionFiles = []
+			return []
+		}
+		selectedPluginGroupId = group.id
+		injectPath = group.injectPath
+		injectFolder = group.injectFolder
+		injectIntoExtensions = group.injectIntoExtensions
+		let resolved = group.resolvedPluginURLs(in: tweaksDirectory)
+		injectionFiles = resolved.found
+		return resolved.missing
+	}
+	
+	/// Apply the global default group (or clear injection if none).
+	@discardableResult
+	mutating func applyDefaultPluginGroup(
+		tweaksDirectory: URL = FileManager.default.tweaks
+	) -> [String] {
+		applyPluginGroup(pluginGroup(id: defaultPluginGroupId), tweaksDirectory: tweaksDirectory)
 	}
 	
 	/// Builds an `.ipa` filename from selected tags and metadata.
@@ -303,6 +385,66 @@ struct Options: Codable, Equatable {
 				.trimmingCharacters(in: .whitespacesAndNewlines)
 			return cleaned.isEmpty ? "App" : cleaned
 		}
+	}
+}
+
+// MARK: - Plugin Inject Group
+
+/// A reusable preset of plugins + inject parameters for signing.
+/// `pluginFileNames` are basenames under the Tweaks directory (not absolute URLs).
+struct PluginInjectGroup: Codable, Equatable, Identifiable, Hashable {
+	var id: String
+	var name: String
+	var pluginFileNames: [String]
+	var injectPath: Options.InjectPath
+	var injectFolder: Options.InjectFolder
+	var injectIntoExtensions: Bool
+
+	static func make(
+		name: String,
+		injectPath: Options.InjectPath = .executable_path,
+		injectFolder: Options.InjectFolder = .frameworks,
+		injectIntoExtensions: Bool = true
+	) -> PluginInjectGroup {
+		PluginInjectGroup(
+			id: UUID().uuidString,
+			name: name,
+			pluginFileNames: [],
+			injectPath: injectPath,
+			injectFolder: injectFolder,
+			injectIntoExtensions: injectIntoExtensions
+		)
+	}
+
+	/// Resolve Tweaks-directory filenames to real URLs; report missing names separately.
+	func resolvedPluginURLs(
+		in tweaksDirectory: URL = FileManager.default.tweaks
+	) -> (found: [URL], missing: [String]) {
+		var found: [URL] = []
+		var missing: [String] = []
+		var seen = Set<String>()
+		for rawName in pluginFileNames {
+			let name = (rawName as NSString).lastPathComponent
+			guard !name.isEmpty, seen.insert(name).inserted else { continue }
+			let url = tweaksDirectory.appendingPathComponent(name)
+			if FileManager.default.fileExists(atPath: url.path) {
+				found.append(url)
+			} else {
+				missing.append(name)
+			}
+		}
+		return (found, missing)
+	}
+
+	mutating func setPluginFileNames(from urls: [URL]) {
+		var names: [String] = []
+		var seen = Set<String>()
+		for url in urls {
+			let name = url.lastPathComponent
+			guard !name.isEmpty, seen.insert(name).inserted else { continue }
+			names.append(name)
+		}
+		pluginFileNames = names
 	}
 }
 

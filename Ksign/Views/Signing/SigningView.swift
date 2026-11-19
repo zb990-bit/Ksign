@@ -90,6 +90,7 @@ struct SigningView: View {
 					placement: .topBarTrailing
 				) {
 					_temporaryOptions = OptionsManager.shared.options
+					_ = _temporaryOptions.applyDefaultPluginGroup()
 					appIcon = nil
 					_focusedField = nil
 				}
@@ -168,6 +169,9 @@ struct SigningView: View {
 				
 				_temporaryOptions.appName = name
 			}
+			
+			// 应用默认插件分组（文件名 → injectionFiles）
+			_ = _temporaryOptions.applyDefaultPluginGroup()
 		}
     }
 }
@@ -249,40 +253,13 @@ extension SigningView {
 	@ViewBuilder
 	private func _customizationProperties(for app: AppInfoPresentable) -> some View {
 		NBSection(.localized("Advanced")) {
-			DisclosureGroup(.localized("Modify")) {
-				NavigationLink(.localized("Existing Dylibs")) {
-					SigningDylibView(
-						app: app,
-						options: $_temporaryOptions.optional()
-					)
-				}
-				
-				NavigationLink(String.localized("Frameworks & PlugIns")) {
-					SigningFrameworksView(
-						app: app,
-						options: $_temporaryOptions.optional()
-					)
-				}
-				#if NIGHTLY || DEBUG
-				NavigationLink(String.localized("Entitlements")) {
-					SigningEntitlementsView(
-						bindingValue: $_temporaryOptions.appEntitlementsFile
-					)
-				}
-				#endif
-				NavigationLink(String.localized("Tweaks")) {
-					SigningTweaksView(
-						options: $_temporaryOptions
-					)
-				}
-			}
-			
-			NavigationLink(String.localized("Properties")) {
+			NavigationLink(String.localized("Settings")) {
 				Form { SigningOptionsView(
 					options: $_temporaryOptions,
-					temporaryOptions: _optionsManager.options
+					temporaryOptions: _optionsManager.options,
+					app: app
 				)}
-				.navigationTitle(.localized("Properties"))
+				.navigationTitle(.localized("Settings"))
 			}
 		}
 	}
