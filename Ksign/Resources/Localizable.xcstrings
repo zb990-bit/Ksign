@@ -17906,6 +17906,23 @@
           }
         }
       }
+    },
+    "Inject Plugins": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inject Plugins"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注入插件"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

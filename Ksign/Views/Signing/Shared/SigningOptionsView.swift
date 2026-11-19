@@ -113,7 +113,7 @@ struct SigningOptionsView: View {
                         )
                     }
                     #endif
-                    NavigationLink(String.localized("Tweaks")) {
+                    NavigationLink(.localized("Inject Plugins")) {
                         SigningTweaksView(
                             options: $options
                         )
@@ -254,7 +254,7 @@ struct SigningOptionsView: View {
                 Text(group.name).tag(group.id)
             }
         } label: {
-            Label(.localized("Plugin Group"), systemImage: "puzzlepiece.extension")
+            Text(.localized("Plugin Group"))
         }
     }
     
@@ -330,7 +330,7 @@ struct SigningOptionsView: View {
     ) -> some View where SelectionValue: Hashable {
         Picker(selection: selection) {
             ForEach(values, id: id) { value in
-                Text(String(describing: value))
+                Text(.localized(String(describing: value)))
             }
         } label: {
             Label(title, systemImage: systemImage)
