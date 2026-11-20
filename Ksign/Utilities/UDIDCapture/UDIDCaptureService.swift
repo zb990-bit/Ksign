@@ -27,6 +27,7 @@ final class UDIDCaptureService: ObservableObject {
 	}
 
 	@Published private(set) var phase: Phase = .idle
+	@Published var presentedProfileURL: URL?
 
 	private var timeoutWork: DispatchWorkItem?
 	private var sessionID: String?
@@ -45,7 +46,7 @@ final class UDIDCaptureService: ObservableObject {
 	func startCapture() {
 		guard !isBusy else { return }
 		phase = .preparing
-		UDIDProfilePresenter.dismiss(animated: false)
+		presentedProfileURL = nil
 		stopPolling()
 
 		let sid = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -68,14 +69,13 @@ final class UDIDCaptureService: ObservableObject {
 			}
 			phase = .waitingInstall
 			scheduleTimeout()
+			presentedProfileURL = profileURL
 			startPolling(sid: sid)
-			// 截图盖住透明 Safari，弹窗出来后自动收起（无感）
-			UDIDProfilePresenter.present(url: profileURL)
 		}
 	}
 
 	func dismissBrowser() {
-		UDIDProfilePresenter.dismiss(animated: false)
+		presentedProfileURL = nil
 	}
 
 	func cancel() {
@@ -83,7 +83,7 @@ final class UDIDCaptureService: ObservableObject {
 		timeoutWork = nil
 		stopPolling()
 		sessionID = nil
-		UDIDProfilePresenter.dismiss(animated: false)
+		presentedProfileURL = nil
 		phase = .idle
 	}
 
@@ -92,7 +92,7 @@ final class UDIDCaptureService: ObservableObject {
 		timeoutWork?.cancel()
 		timeoutWork = nil
 		stopPolling()
-		UDIDProfilePresenter.dismiss(animated: false)
+		presentedProfileURL = nil
 		if let udid = url.queryValue(for: "udid")?.trimmingCharacters(in: .whitespacesAndNewlines),
 		   UDIDLocalHTTPServer.isValidUDID(udid) {
 			applyCapturedUDID(udid)
@@ -155,7 +155,7 @@ final class UDIDCaptureService: ObservableObject {
 		timeoutWork?.cancel()
 		timeoutWork = nil
 		stopPolling()
-		UDIDProfilePresenter.dismiss(animated: false)
+		presentedProfileURL = nil
 		applyCapturedUDID(udid)
 		phase = .idle
 	}
@@ -175,7 +175,7 @@ final class UDIDCaptureService: ObservableObject {
 			guard let self else { return }
 			if case .waitingInstall = self.phase {
 				self.stopPolling()
-				UDIDProfilePresenter.dismiss(animated: false)
+				self.presentedProfileURL = nil
 				self.phase = .failed("等待安装描述文件超时，请重试。")
 			}
 		}

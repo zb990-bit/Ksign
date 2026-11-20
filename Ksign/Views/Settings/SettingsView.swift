@@ -118,6 +118,17 @@ struct SettingsView: View {
 
             }
         }
+		.sheet(isPresented: Binding(
+			get: { _udidCapture.presentedProfileURL != nil },
+			set: { if !$0 { _udidCapture.dismissBrowser() } }
+		)) {
+			if let url = _udidCapture.presentedProfileURL {
+				UDIDSafariView(url: url) {
+					_udidCapture.dismissBrowser()
+				}
+				.ignoresSafeArea()
+			}
+		}
     }
 }
 
