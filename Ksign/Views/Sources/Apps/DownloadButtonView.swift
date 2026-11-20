@@ -154,12 +154,13 @@ struct DownloadButtonView: View {
 	private func _openCompletedDestination() {
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()
 		let id = app.currentUniqueId
-		if _isInLibrary() {
+		// 商店下载完成 = handlePackageFile 成功，即使 IPA 还留在下载文件夹，也优先进资料库。
+		// 以前用源站名称去匹配资料库常失败，导致误跳下载页。
+		if downloadManager.wasImportedToLibrary(id: id) || _isInLibrary() {
 			TabRouter.select(.library, librarySegment: 0)
 		} else if downloadManager.hasDownloadsIPA(forCompletedId: id) {
 			TabRouter.select(.downloader)
 		} else {
-			// 兜底：无 IPA 记录时仍进资料库已下载
 			TabRouter.select(.library, librarySegment: 0)
 		}
 	}
@@ -174,16 +175,7 @@ struct DownloadButtonView: View {
 				return true
 			}
 		}
-		let name = (app.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-		let version = (app.currentVersion ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-		guard !name.isEmpty else { return false }
-		if version.isEmpty {
-			request.predicate = NSPredicate(format: "name == %@", name)
-		} else {
-			request.predicate = NSPredicate(format: "name == %@ AND version == %@", name, version)
-		}
-		request.fetchLimit = 1
-		return ((try? context.count(for: request)) ?? 0) > 0
+		return false
 	}
 
 	private func setupObserver() {

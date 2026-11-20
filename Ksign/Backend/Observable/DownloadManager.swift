@@ -72,8 +72,11 @@ class DownloadManager: NSObject, ObservableObject {
 	@Published private(set) var completedIds: Set<String> = []
 	/// completedId → IPA file name under Documents/Downloads (used to clear 「完成」 when package is deleted)
 	private var completedFileNames: [String: String] = [:]
+	/// completedId → whether handlePackageFile imported into Library (资料库)
+	private var completedImportedFlags: [String: Bool] = [:]
 	private let _completedIdsKey = "Feather.completedSourceDownloadIds"
 	private let _completedFilesKey = "Feather.completedSourceDownloadFiles"
+	private let _completedImportedKey = "Feather.completedSourceDownloadImported"
 	
 	var manualDownloads: [Download] {
 		downloads.filter { isManualDownload($0.id) }
@@ -102,8 +105,11 @@ class DownloadManager: NSObject, ObservableObject {
 		if let savedFiles = UserDefaults.standard.dictionary(forKey: _completedFilesKey) as? [String: String] {
 			completedFileNames = savedFiles
 		}
+		if let savedImported = UserDefaults.standard.dictionary(forKey: _completedImportedKey) as? [String: Bool] {
+			completedImportedFlags = savedImported
+		}
 		reconcileCompletedDownloads()
-    }
+	}
 
 	func isCompleted(id: String) -> Bool {
 		completedIds.contains(id)
@@ -123,9 +129,16 @@ class DownloadManager: NSObject, ObservableObject {
 		return FileManager.default.fileExists(atPath: path)
 	}
 
-	func markCompleted(id: String, fileName: String? = nil) {
+	/// `handlePackageFile` 成功写入资料库时为 true。旧数据无记录时默认 true（完成即曾导入）。
+	func wasImportedToLibrary(id: String) -> Bool {
+		guard completedIds.contains(id) else { return false }
+		return completedImportedFlags[id] ?? true
+	}
+
+	func markCompleted(id: String, fileName: String? = nil, importedToLibrary: Bool = true) {
 		DispatchQueue.main.async {
 			self.completedIds.insert(id)
+			self.completedImportedFlags[id] = importedToLibrary
 			if let fileName, !fileName.isEmpty {
 				self.completedFileNames[id] = fileName
 			}
@@ -138,6 +151,7 @@ class DownloadManager: NSObject, ObservableObject {
 		DispatchQueue.main.async {
 			self.completedIds.remove(id)
 			self.completedFileNames.removeValue(forKey: id)
+			self.completedImportedFlags.removeValue(forKey: id)
 			self._persistCompleted()
 			self.objectWillChange.send()
 		}
@@ -156,6 +170,7 @@ class DownloadManager: NSObject, ObservableObject {
 			for id in toRemove {
 				self.completedIds.remove(id)
 				self.completedFileNames.removeValue(forKey: id)
+				self.completedImportedFlags.removeValue(forKey: id)
 			}
 			self._persistCompleted()
 			self.objectWillChange.send()
@@ -174,6 +189,7 @@ class DownloadManager: NSObject, ObservableObject {
 			for id in staleIds {
 				self.completedIds.remove(id)
 				self.completedFileNames.removeValue(forKey: id)
+				self.completedImportedFlags.removeValue(forKey: id)
 			}
 			self._persistCompleted()
 			self.objectWillChange.send()
@@ -188,6 +204,7 @@ class DownloadManager: NSObject, ObservableObject {
 	private func _persistCompleted() {
 		UserDefaults.standard.set(Array(completedIds), forKey: _completedIdsKey)
 		UserDefaults.standard.set(completedFileNames, forKey: _completedFilesKey)
+		UserDefaults.standard.set(completedImportedFlags, forKey: _completedImportedKey)
 	}
     
     func startDownload(
