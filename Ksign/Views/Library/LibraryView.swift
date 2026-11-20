@@ -171,6 +171,11 @@ struct LibraryView: View {
 				}
 			}
             .environment(\.editMode, $_isEditMode)
+			.onReceive(NotificationCenter.default.publisher(for: TabRouter.selectTabNotification)) { note in
+				if let segment = note.userInfo?["librarySegment"] as? Int {
+					_selectedTab = segment
+				}
+			}
 			.sheet(item: $_selectedInfoAppPresenting) { app in
 				LibraryInfoView(app: app.base)
 			}

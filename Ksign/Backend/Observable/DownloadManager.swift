@@ -109,6 +109,20 @@ class DownloadManager: NSObject, ObservableObject {
 		completedIds.contains(id)
 	}
 
+	/// IPA file name under Documents/Downloads when the package was kept there; nil if only imported.
+	func completedFileName(for id: String) -> String? {
+		completedFileNames[id]
+	}
+
+	func hasDownloadsIPA(forCompletedId id: String) -> Bool {
+		guard let fileName = completedFileNames[id], !fileName.isEmpty else { return false }
+		let path = URL.documentsDirectory
+			.appendingPathComponent("Downloads")
+			.appendingPathComponent(fileName)
+			.path
+		return FileManager.default.fileExists(atPath: path)
+	}
+
 	func markCompleted(id: String, fileName: String? = nil) {
 		DispatchQueue.main.async {
 			self.completedIds.insert(id)

@@ -20,5 +20,10 @@ struct TabbarView: View {
 					.tag(tab)
 			}
 		}
+		.onReceive(NotificationCenter.default.publisher(for: TabRouter.selectTabNotification)) { note in
+			guard let raw = note.userInfo?["tab"] as? String,
+				  let tab = TabEnum(rawValue: raw) else { return }
+			selectedTab = tab
+		}
 	}
 }

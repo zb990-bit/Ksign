@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Combine
+import CoreData
 import AltSourceKit
 import NimbleViews
 import UIKit
@@ -90,7 +91,7 @@ struct DownloadButtonView: View {
 					.background(Color(uiColor: .quaternarySystemFill))
 					.clipShape(Capsule())
 					.contentShape(Capsule())
-					.onTapGesture(perform: _startDownload)
+					.onTapGesture(perform: _openCompletedDestination)
 					.compatTransition()
 			} else {
 				Text(.localized("Get"))
@@ -147,6 +148,42 @@ struct DownloadButtonView: View {
 			return
 		}
 		_ = downloadManager.startDownload(from: url, id: app.currentUniqueId)
+	}
+
+	/// 「完成」：已导入资料库 → 资料库·已下载；仅留在下载页 → 下载 Tab。不重新下载。
+	private func _openCompletedDestination() {
+		UIImpactFeedbackGenerator(style: .light).impactOccurred()
+		let id = app.currentUniqueId
+		if _isInLibrary() {
+			TabRouter.select(.library, librarySegment: 0)
+		} else if downloadManager.hasDownloadsIPA(forCompletedId: id) {
+			TabRouter.select(.downloader)
+		} else {
+			// 兜底：无 IPA 记录时仍进资料库已下载
+			TabRouter.select(.library, librarySegment: 0)
+		}
+	}
+
+	private func _isInLibrary() -> Bool {
+		let context = Storage.shared.context
+		let request = Imported.fetchRequest()
+		if let bundleId = app.id?.trimmingCharacters(in: .whitespacesAndNewlines), !bundleId.isEmpty {
+			request.predicate = NSPredicate(format: "identifier == %@", bundleId)
+			request.fetchLimit = 1
+			if let count = try? context.count(for: request), count > 0 {
+				return true
+			}
+		}
+		let name = (app.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+		let version = (app.currentVersion ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !name.isEmpty else { return false }
+		if version.isEmpty {
+			request.predicate = NSPredicate(format: "name == %@", name)
+		} else {
+			request.predicate = NSPredicate(format: "name == %@ AND version == %@", name, version)
+		}
+		request.fetchLimit = 1
+		return ((try? context.count(for: request)) ?? 0) > 0
 	}
 
 	private func setupObserver() {

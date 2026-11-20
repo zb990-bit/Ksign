@@ -2,9 +2,9 @@
 //  UDIDCaptureService.swift
 //  Ksign
 //
-//  打开 i.kyzsalist.cn 已签名 Profile Service（应用内 Safari）。
-//  设备把 UDID POST 到 HTTPS 回传；服务器返回空 Configuration 结束安装转圈
-//  （不打开网页、不自动跳回 App）。App 按 sid 轮询；用户手动返回后即可看到 UDID。
+//  打开 i.kyzsalist.cn 已签名 Profile Service（应用内 Safari，轻松签同款）。
+//  安装后设备 POST UDID；服务端 301 → playablesign://udid-done?udid=…
+//  自动拉回 App。sid 轮询作兜底。
 //
 
 import Foundation
@@ -87,7 +87,7 @@ final class UDIDCaptureService: ObservableObject {
 		phase = .idle
 	}
 
-	/// 兼容旧深度链接；当前主流程不依赖自动跳转。
+	/// 服务端 301 / 完成页唤起：playablesign://udid-done?udid=…
 	func handleDoneURL(_ url: URL) {
 		timeoutWork?.cancel()
 		timeoutWork = nil
@@ -96,6 +96,19 @@ final class UDIDCaptureService: ObservableObject {
 		if let udid = url.queryValue(for: "udid")?.trimmingCharacters(in: .whitespacesAndNewlines),
 		   UDIDLocalHTTPServer.isValidUDID(udid) {
 			applyCapturedUDID(udid)
+			phase = .idle
+			return
+		}
+		// Scheme 未带 udid 时再试一次轮询兜底
+		if let sid = sessionID {
+			Task { @MainActor in
+				if let udid = await Self.pollUDID(sid: sid) {
+					self.finishWithUDID(udid)
+				} else {
+					self.phase = .idle
+				}
+			}
+			return
 		}
 		phase = .idle
 	}
