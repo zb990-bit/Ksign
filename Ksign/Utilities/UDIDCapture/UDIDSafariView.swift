@@ -2,10 +2,11 @@
 //  UDIDSafariView.swift
 //  Ksign
 //
-//  无感拉取描述文件：
-//  - 透明 SFSafariViewController（无整页灰网页）
-//  - 短时截图盖住加载闪动；系统弹窗出现后只揭盖，不立刻拆 Safari（避免弹窗被关掉）
-//  - 用户点「允许/忽略」后（回前台）再收掉 Safari
+//  隐藏 Safari 外观、保留描述文件下载：
+//  - 正常 present SFSafariViewController（系统弹窗依赖它，不可提前 dismiss）
+//  - 在 safari.view 上盖设置页截图，挡住灰网页
+//  - 「允许下载」弹窗叠在 VC 上，仍可点
+//  - 弹窗关闭后再收起 Safari，描述文件才会进系统设置
 //
 
 import UIKit
@@ -13,19 +14,19 @@ import SafariServices
 
 enum UDIDProfilePresenter {
 	private static var safari: SFSafariViewController?
-	private static var coverWindow: UIWindow?
-	private static var resignObserver: NSObjectProtocol?
+	private static var coverView: UIView?
+	private static var snapshotTemplate: UIView?
 	private static var activeObserver: NSObjectProtocol?
+	private static var resignObserver: NSObjectProtocol?
+	private static var pollTimer: Timer?
 	private static var sawResign = false
-	private static var coverRemoved = false
+	private static var sawAlert = false
 
-	/// 在当前界面上无感打开 profile URL。
 	@MainActor
 	static func present(url: URL) {
 		dismiss(animated: false)
 		sawResign = false
-		coverRemoved = false
-		PromptDelegate.shared.reset()
+		sawAlert = false
 
 		guard let scene = UIApplication.shared.connectedScenes
 			.compactMap({ $0 as? UIWindowScene })
@@ -38,46 +39,33 @@ enum UDIDProfilePresenter {
 			return
 		}
 
-		let presenter = topViewController(from: root)
-
-		// 短时截图：挡住 present 瞬间；窗口低于系统弹窗
-		let snapshot = sourceWindow.snapshotView(afterScreenUpdates: false) ?? {
+		let snap = sourceWindow.snapshotView(afterScreenUpdates: false) ?? {
 			let v = UIView(frame: sourceWindow.bounds)
 			v.backgroundColor = .systemBackground
 			return v
 		}()
-		snapshot.isUserInteractionEnabled = false
+		snapshotTemplate = snap
 
-		let cover = UIWindow(windowScene: scene)
-		cover.frame = sourceWindow.frame
-		cover.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1)
-		cover.backgroundColor = .clear
-		let host = UIViewController()
-		host.view.backgroundColor = .clear
-		snapshot.frame = host.view.bounds
-		snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-		host.view.addSubview(snapshot)
-		cover.rootViewController = host
-		cover.makeKeyAndVisible()
-		coverWindow = cover
-
+		let presenter = topViewController(from: root)
 		let config = SFSafariViewController.Configuration()
 		config.barCollapsingEnabled = false
 		config.entersReaderIfAvailable = false
 		let safari = SFSafariViewController(url: url, configuration: config)
 		safari.delegate = PromptDelegate.shared
 		safari.modalPresentationStyle = .overFullScreen
-		safari.view.alpha = 0.01
-		safari.view.backgroundColor = .clear
 		safari.modalTransitionStyle = .crossDissolve
 		self.safari = safari
 
-		PromptDelegate.shared.onLoad = {
-			// 加载完成：揭盖，露出底下设置页；透明 Safari 继续托住系统弹窗
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-				Task { @MainActor in
-					removeCoverOnly()
-				}
+		presenter.present(safari, animated: false) {
+			installCover(on: safari)
+			startPollingAlert(on: safari)
+		}
+		DispatchQueue.main.async {
+			installCover(on: safari)
+		}
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+			Task { @MainActor in
+				installCover(on: safari)
 			}
 		}
 
@@ -86,47 +74,83 @@ enum UDIDProfilePresenter {
 			object: nil,
 			queue: .main
 		) { _ in
-			Task { @MainActor in
-				sawResign = true
-				removeCoverOnly()
-			}
+			Task { @MainActor in sawResign = true }
 		}
-
 		activeObserver = NotificationCenter.default.addObserver(
 			forName: UIApplication.didBecomeActiveNotification,
 			object: nil,
 			queue: .main
 		) { _ in
 			Task { @MainActor in
-				// 用户已处理弹窗（允许/忽略）后回前台，再拆掉透明 Safari
 				guard sawResign else { return }
-				dismiss(animated: false)
-			}
-		}
-
-		presenter.present(safari, animated: false)
-		DispatchQueue.main.async {
-			coverWindow?.makeKeyAndVisible()
-		}
-		// 加载慢时也揭盖，避免一直冻屏；Safari 仍保留
-		DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-			Task { @MainActor in
-				removeCoverOnly()
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+					Task { @MainActor in
+						dismiss(animated: false)
+					}
+				}
 			}
 		}
 	}
 
 	@MainActor
-	private static func removeCoverOnly() {
-		guard !coverRemoved else { return }
-		coverRemoved = true
-		coverWindow?.isHidden = true
-		coverWindow?.rootViewController = nil
-		coverWindow = nil
+	private static func installCover(on safari: SFSafariViewController) {
+		coverView?.removeFromSuperview()
+		guard let template = snapshotTemplate,
+			  let snap = template.snapshotView(afterScreenUpdates: false) ?? optionalCopy(template)
+		else { return }
+
+		let cover = UIView(frame: safari.view.bounds)
+		cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		cover.backgroundColor = .systemBackground
+		snap.frame = cover.bounds
+		snap.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		cover.addSubview(snap)
+		// 挡住网页点击；系统 UIAlertController 在更高层，不受影响
+		cover.isUserInteractionEnabled = true
+		safari.view.addSubview(cover)
+		safari.view.bringSubviewToFront(cover)
+		coverView = cover
+	}
+
+	private static func optionalCopy(_ view: UIView) -> UIView? {
+		view.snapshotView(afterScreenUpdates: true)
+	}
+
+	/// 监测「允许/忽略」弹窗出现又消失 → 再 dismiss（此时描述文件已交给系统）
+	@MainActor
+	private static func startPollingAlert(on safari: SFSafariViewController) {
+		pollTimer?.invalidate()
+		pollTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+			Task { @MainActor in
+				guard let safari = self.safari else {
+					self.pollTimer?.invalidate()
+					self.pollTimer = nil
+					return
+				}
+				if safari.presentedViewController != nil {
+					sawAlert = true
+					// 弹窗期间确保盖层还在
+					if coverView?.superview == nil {
+						installCover(on: safari)
+					}
+				} else if sawAlert {
+					// 弹窗已关：允许或忽略；稍等让下载提交给系统
+					self.pollTimer?.invalidate()
+					self.pollTimer = nil
+					DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+						Task { @MainActor in
+							dismiss(animated: false)
+						}
+					}
+				}
+			}
+		}
 	}
 
 	@MainActor
 	static func dismiss(animated: Bool) {
+		pollTimer?.invalidate()
+		pollTimer = nil
 		if let resignObserver {
 			NotificationCenter.default.removeObserver(resignObserver)
 			self.resignObserver = nil
@@ -135,15 +159,17 @@ enum UDIDProfilePresenter {
 			NotificationCenter.default.removeObserver(activeObserver)
 			self.activeObserver = nil
 		}
-		removeCoverOnly()
+		coverView?.removeFromSuperview()
+		coverView = nil
+		snapshotTemplate = nil
 		if let safari {
 			self.safari = nil
 			if safari.presentingViewController != nil {
 				safari.dismiss(animated: animated)
 			}
 		}
-		PromptDelegate.shared.onLoad = nil
 		sawResign = false
+		sawAlert = false
 	}
 
 	private static func topViewController(from root: UIViewController) -> UIViewController {
@@ -168,26 +194,11 @@ enum UDIDProfilePresenter {
 
 	private final class PromptDelegate: NSObject, SFSafariViewControllerDelegate {
 		static let shared = PromptDelegate()
-		var onLoad: (() -> Void)?
-		private var didFire = false
-
-		func reset() {
-			didFire = false
-			onLoad = nil
-		}
 
 		func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
 			Task { @MainActor in
 				UDIDProfilePresenter.dismiss(animated: false)
 			}
-		}
-
-		func safariViewController(_ controller: SFSafariViewController, didCompleteInitialLoad didLoadSuccessfully: Bool) {
-			guard !didFire else { return }
-			didFire = true
-			let cb = onLoad
-			onLoad = nil
-			cb?()
 		}
 	}
 }
