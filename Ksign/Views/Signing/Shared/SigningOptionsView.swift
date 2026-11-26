@@ -18,22 +18,6 @@ struct SigningOptionsView: View {
     // MARK: Body
     var body: some View {
         if (temporaryOptions == nil) {
-            NBSection(.localized("Protection")) {
-                _toggle(.localized("PPQ Protection"),
-                        systemImage: "shield.fill",
-                        isOn: $options.ppqProtection,
-                        temporaryValue: temporaryOptions?.ppqProtection
-                )
-                #warning("add dynamic protect (itunes api)")
-//                _toggle("Dynamic Protection",
-//                        systemImage: "shield.lefthalf.filled",
-//                        isOn: $options.dynamicProtection,
-//                        temporaryValue: temporaryOptions?.dynamicProtection
-//                )
-//                    .disabled(!options.ppqProtection)
-            } footer: {
-                Text(.localized("Enabling any protection will append a random string to the bundleidentifiers of the apps you sign, this is to ensure your Apple ID does not get flagged by Apple. However, when using a signing service you can ignore this."))
-            }
             _ipaFilenameRulesSection
             Section {
                 _toggle(.localized("Remove app after signed"),
@@ -44,7 +28,6 @@ struct SigningOptionsView: View {
             } footer: {
                 Text(.localized("This will remove app after signed (Downloaded apps)"))
             }
-            // 图一红框：插件分组预设
             Section {
                 NavigationLink {
                     PluginGroupsView()
@@ -206,6 +189,40 @@ struct SigningOptionsView: View {
             )
         } footer: {
             Text(.localized("Only use this when you have Ad Hoc certificates"))
+        }
+        
+        // Settings only: Display Names / Identifiers / Prefix·Suffix / PPQ — below Advanced, above Experiments
+        if temporaryOptions == nil {
+            NavigationLink(.localized("Display Names"), destination: ConfigurationDictView(
+                title: .localized("Display Names"),
+                dataDict: $options.displayNames
+            ))
+            NavigationLink(.localized("Identifers"), destination: ConfigurationDictView(
+                title: .localized("Identifers"),
+                dataDict: $options.identifiers
+            ))
+            Section {
+                TextField(.localized("Prefix"), text: Binding(
+                    get: { options.prefix ?? "" },
+                    set: { options.prefix = $0.isEmpty ? nil : $0 }
+                ))
+                TextField(.localized("Suffix"), text: Binding(
+                    get: { options.suffix ?? "" },
+                    set: { options.suffix = $0.isEmpty ? nil : $0 }
+                ))
+            } footer: {
+                Text(.localized("Prefix/Suffix will be added to the app name before and after the app name."))
+            }
+            NBSection(.localized("Protection")) {
+                _toggle(.localized("PPQ Protection"),
+                        systemImage: "shield.fill",
+                        isOn: $options.ppqProtection,
+                        temporaryValue: temporaryOptions?.ppqProtection
+                )
+                #warning("add dynamic protect (itunes api)")
+            } footer: {
+                Text(.localized("Enabling any protection will append a random string to the bundleidentifiers of the apps you sign, this is to ensure your Apple ID does not get flagged by Apple. However, when using a signing service you can ignore this."))
+            }
         }
         
         NBSection(.localized("Experiments")) {
