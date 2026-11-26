@@ -66,38 +66,28 @@ struct LibraryView: View {
 		NBNavigationView("", displayMode: .inline) {
 			NBListAdaptable {
 				if _selectedTab == 0 {
-					NBSection(
-						.localized("Downloaded Apps"),
-						secondary: _filteredImportedApps.count.description
-					) {
-						ForEach(_filteredImportedApps, id: \.uuid) { app in
-							LibraryCellView(
-								app: app,
-								selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-								selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-								selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-								selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
-								selectedApps: $_selectedApps
-							)
-							.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
-						}
+					ForEach(_filteredImportedApps, id: \.uuid) { app in
+						LibraryCellView(
+							app: app,
+							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
+							selectedApps: $_selectedApps
+						)
+						.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
 					}
 				} else {
-					NBSection(
-						.localized("Signed Apps"),
-						secondary: _filteredSignedApps.count.description
-					) {
-						ForEach(_filteredSignedApps, id: \.uuid) { app in
-							LibraryCellView(
-								app: app,
-								selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-								selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-								selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-								selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
-								selectedApps: $_selectedApps
-							)
-							.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
-						}
+					ForEach(_filteredSignedApps, id: \.uuid) { app in
+						LibraryCellView(
+							app: app,
+							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
+							selectedApps: $_selectedApps
+						)
+						.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
 					}
 				}
 			}
