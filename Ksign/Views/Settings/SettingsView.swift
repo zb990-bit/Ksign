@@ -117,6 +117,7 @@ struct SettingsView: View {
 				_appVersionCard()
 
             }
+			.nbCompactGroupedList()
         }
 		.sheet(isPresented: Binding(
 			get: { _udidCapture.presentedProfileURL != nil },

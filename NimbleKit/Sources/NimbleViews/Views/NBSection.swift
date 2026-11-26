@@ -91,6 +91,7 @@ where 	Content: View,
 		) {
 			_content
 		}
-		.headerProminence(.increased)
+		// 高系统 .increased 会额外拉高分区头间距；用 standard 更接近低系统紧凑效果
+		.headerProminence(.standard)
 	}
 }
