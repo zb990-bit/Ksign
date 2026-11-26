@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import NimbleViews
 
 // MARK: - View
@@ -20,16 +21,12 @@ struct SigningInfoPlistChangesView: View {
 
 	var body: some View {
 		ForEach(_sortedKeys, id: \.self) { key in
-			NavigationLink {
-				SigningInfoPlistPairEditorView(
-					changes: $changes,
-					initialKey: key,
-					initialValue: changes[key] ?? "",
-					originalKey: key
-				)
+			Button {
+				_presentEditor(key: key, value: changes[key] ?? "", originalKey: key)
 			} label: {
 				_rowLabel(title: _displayRow(key: key, value: changes[key] ?? ""))
 			}
+			.buttonStyle(.borderless)
 			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
 				Button(role: .destructive) {
 					changes.removeValue(forKey: key)
@@ -39,16 +36,12 @@ struct SigningInfoPlistChangesView: View {
 			}
 		}
 
-		NavigationLink {
-			SigningInfoPlistPairEditorView(
-				changes: $changes,
-				initialKey: "",
-				initialValue: "",
-				originalKey: nil
-			)
+		Button {
+			_presentEditor(key: "", value: "", originalKey: nil)
 		} label: {
 			_rowLabel(title: .localized("Add Key - Value"))
 		}
+		.buttonStyle(.borderless)
 	}
 
 	@ViewBuilder
@@ -68,72 +61,53 @@ struct SigningInfoPlistChangesView: View {
 					.lineLimit(1)
 			}
 			Spacer(minLength: 8)
+			Image(systemName: "chevron.right")
+				.font(.caption.weight(.semibold))
+				.foregroundStyle(.tertiary)
 		}
+		.contentShape(Rectangle())
 	}
 
 	private func _displayRow(key: String, value: String) -> String {
 		"\(key)-\(value)"
 	}
-}
 
-// MARK: - Editor
-private struct SigningInfoPlistPairEditorView: View {
-	@Environment(\.dismiss) private var dismiss
-	@Binding var changes: [String: String]
+	/// 用 UIKit 弹窗，避免 SwiftUI `.alert` 挂在 List 行上时开关循环闪烁。
+	private func _presentEditor(key: String, value: String, originalKey: String?) {
+		guard let presenter = UIApplication.topViewController() else { return }
+		let binding = $changes
 
-	let initialKey: String
-	let initialValue: String
-	let originalKey: String?
-
-	@State private var keyText: String = ""
-	@State private var valueText: String = ""
-
-	private var canSave: Bool {
-		!keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-	}
-
-	var body: some View {
-		Form {
-			Section {
-				TextField("Key", text: $keyText)
-					.autocorrectionDisabled()
-					.textInputAutocapitalization(.never)
-				TextField(.localized("Please enter value"), text: $valueText)
-			} footer: {
-				Text(.localized("Enter a key and value to add or replace."))
-			}
+		let alert = UIAlertController(
+			title: "Info.plist",
+			message: .localized("Enter a key and value to add or replace."),
+			preferredStyle: .alert
+		)
+		alert.addTextField { field in
+			field.placeholder = "Key"
+			field.text = key
+			field.autocorrectionType = .no
+			field.autocapitalizationType = .none
+			field.clearButtonMode = .whileEditing
 		}
-		.navigationTitle("Info.plist")
-		.navigationBarTitleDisplayMode(.inline)
-		.toolbar {
-			ToolbarItem(placement: .cancellationAction) {
-				Button(.localized("Cancel")) {
-					dismiss()
-				}
-			}
-			ToolbarItem(placement: .confirmationAction) {
-				Button(.localized("Confirm")) {
-					_commit()
-				}
-				.disabled(!canSave)
-			}
+		alert.addTextField { field in
+			field.placeholder = .localized("Please enter value")
+			field.text = value
+			field.clearButtonMode = .whileEditing
 		}
-		.onAppear {
-			if keyText.isEmpty && valueText.isEmpty {
-				keyText = initialKey
-				valueText = initialValue
+		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel))
+		alert.addAction(UIAlertAction(title: .localized("Confirm"), style: .default) { _ in
+			let newKey = (alert.textFields?.first?.text ?? "")
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !newKey.isEmpty else { return }
+			let newValue = alert.textFields?.dropFirst().first?.text ?? ""
+			var next = binding.wrappedValue
+			if let originalKey, originalKey != newKey {
+				next.removeValue(forKey: originalKey)
 			}
-		}
-	}
-
-	private func _commit() {
-		let key = keyText.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard !key.isEmpty else { return }
-		if let original = originalKey, original != key {
-			changes.removeValue(forKey: original)
-		}
-		changes[key] = valueText
-		dismiss()
+			next[newKey] = newValue
+			binding.wrappedValue = next
+		})
+		presenter.present(alert, animated: true)
 	}
 }
 
