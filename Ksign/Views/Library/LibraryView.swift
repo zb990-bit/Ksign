@@ -91,6 +91,7 @@ struct LibraryView: View {
 					}
 				}
 			}
+			.environment(\.defaultMinListRowHeight, 52)
 			.searchable(text: $_searchText, placement: .platform())
             .overlay {
                 if

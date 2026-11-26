@@ -31,19 +31,19 @@ struct LibraryCellView: View {
 	// MARK: Body
 	var body: some View {
         let isEditing = editMode?.wrappedValue == .active
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
 			if isEditing {
 				Button {
 					_toggleSelection()
 				} label: {
 					Image(systemName: _isSelected ? "checkmark.circle.fill" : "circle")
 						.foregroundColor(_isSelected ? .accentColor : .secondary)
-						.font(.title2)
+						.font(.title3)
 				}
 				.buttonStyle(.borderless)
 			}
 			
-			FRAppIconView(app: app, size: 57)
+			FRAppIconView(app: app, size: 46)
 			
 			NBTitleWithSubtitleView(
 				title: app.name ?? .localized("Unknown"),
@@ -55,26 +55,27 @@ struct LibraryCellView: View {
 			
 			if !isEditing {
 				if app.isSigned, let certInfo = certInfo {
-					HStack(spacing: 4) {
+					HStack(spacing: 3) {
 						Image(systemName: "clock")
-							.font(.system(size: 11))
+							.font(.system(size: 10))
 	                    Text(certInfo.formatted)
-							.font(.system(size: 12))
+							.font(.system(size: 11))
 							.fontWeight(.semibold)
 					}
 					.foregroundColor(.white)
-					.padding(.horizontal, 10)
-					.padding(.vertical, 5)
+					.padding(.horizontal, 8)
+					.padding(.vertical, 4)
 					.background(certInfo.color)
 					.clipShape(Capsule())
-					.padding(.trailing, 4)
+					.padding(.trailing, 2)
 				}
 				
 				Image(systemName: "chevron.right")
 					.foregroundColor(.secondary)
-					.font(.footnote)
+					.font(.caption)
 			}
 		}
+		.padding(.vertical, 1)
 		.scaleEffect(_isSelected ? 0.98 : 1.0)
 		.contentShape(Rectangle())
 		.onTapGesture {

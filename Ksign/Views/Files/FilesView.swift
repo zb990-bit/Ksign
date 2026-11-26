@@ -199,6 +199,7 @@ struct FilesView: View {
             }
         }
         .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 40)
         .environment(\.editMode, $viewModel.isEditMode)
         .navigationDestination(isPresented: Binding(
             get: { navigateToDirectoryURL != nil },

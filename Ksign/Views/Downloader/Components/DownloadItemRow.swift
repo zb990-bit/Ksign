@@ -36,30 +36,30 @@ struct DownloadItemRow: View {
     }
     
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             if item.isFinished {
                 Image(systemName: "doc.zipper")
-                    .font(.title2)
+                    .font(.title3)
                     .foregroundColor(.accentColor)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             } else {
                 if #available(iOS 17.0, *), !item.isPaused {
                     Image(systemName: "arrow.down.document")
-                        .font(.title2)
+                        .font(.title3)
                         .foregroundColor(.accentColor)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                         .symbolEffect(.pulse)
                 } else {
                     Image(systemName: "arrow.down.document")
-                        .font(.title2)
+                        .font(.title3)
                         .foregroundColor(.accentColor)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
                     .font(.body)
                     .lineLimit(1)
@@ -75,14 +75,14 @@ struct DownloadItemRow: View {
                 ZStack {
                     Circle()
                         .trim(from: 0, to: item.progress)
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
+                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .frame(width: 31, height: 31)
+                        .frame(width: 28, height: 28)
                         .animation(.smooth, value: item.progress)
 
                     Image(systemName: controlIconName)
                         .foregroundStyle(.tint)
-                        .font(.footnote).bold()
+                        .font(.caption).bold()
                 }
                 .onTapGesture {
                     if item.progress <= 0.75 {
@@ -92,7 +92,7 @@ struct DownloadItemRow: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
         .contentShape(Rectangle())
         .onTapGesture {
             if item.isFinished {
@@ -178,23 +178,23 @@ struct AppStoreDownloadItemRow: View {
     }
     
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             if #available(iOS 17.0, *), !download.isPaused {
                 Image(systemName: download.unpackageProgress > 0 ? "doc.zipper" : "arrow.down.document")
-                    .font(.title2)
+                    .font(.title3)
                     .foregroundColor(.accentColor)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
                     .symbolEffect(.pulse)
             } else {
                 Image(systemName: download.unpackageProgress > 0 ? "doc.zipper" : "arrow.down.document")
-                    .font(.title2)
+                    .font(.title3)
                     .foregroundColor(.accentColor)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
             
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(download.fileName)
                     .font(.body)
                     .lineLimit(1)
@@ -208,14 +208,14 @@ struct AppStoreDownloadItemRow: View {
             ZStack {
                 Circle()
                     .trim(from: 0, to: download.overallProgress)
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
+                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .frame(width: 31, height: 31)
+                    .frame(width: 28, height: 28)
                     .animation(.smooth, value:  download.overallProgress)
 
                 Image(systemName: controlIconName)
                     .foregroundStyle(.tint)
-                    .font(.footnote).bold()
+                    .font(.caption).bold()
                 }
                 .onTapGesture {
                     if download.overallProgress <= 0.75 {
@@ -227,7 +227,7 @@ struct AppStoreDownloadItemRow: View {
                     }
                 }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
         .contentShape(Rectangle())
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {

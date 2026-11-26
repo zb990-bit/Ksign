@@ -56,7 +56,7 @@ struct FileRow: View {
     @State private var showingConfirmationDialog = false
     
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Group {
                 if file.isDirectory {
                     if file.isAppDirectory {
@@ -85,12 +85,12 @@ struct FileRow: View {
                         .foregroundColor(.accentColor)
                 }
             }
-            .font(.title2)
-            .frame(width: 32, height: 32)
+            .font(.title3)
+            .frame(width: 28, height: 28)
             .contentShape(Rectangle())
             .animation(.spring(), value: file.isDirectory)
             
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(file.name)
                     .font(.body)
                     .lineLimit(1)
@@ -126,16 +126,16 @@ struct FileRow: View {
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(.accentColor)
-                        .font(.system(size: 22))
+                        .font(.system(size: 20))
                 }
                 else {
                     Image(systemName: "circle")
                         .foregroundColor(.secondary)
-                        .font(.system(size: 22))
+                        .font(.system(size: 20))
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 1)
         .contentShape(Rectangle())
         .onTapGesture {
             if viewModel.isEditMode == .active {

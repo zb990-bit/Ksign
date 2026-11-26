@@ -29,7 +29,7 @@ struct ImageRow: View {
                     .font(.title2)
             }
         }
-        .frame(width: 32, height: 32)
+        .frame(width: 28, height: 28)
         .background(Color(.systemGray6))
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .onAppear {
