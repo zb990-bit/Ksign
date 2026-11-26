@@ -59,7 +59,7 @@ struct DownloadItemRow: View {
                         .contentShape(Rectangle())
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.body)
                     .lineLimit(1)
@@ -92,7 +92,7 @@ struct DownloadItemRow: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onTapGesture {
             if item.isFinished {
@@ -194,7 +194,7 @@ struct AppStoreDownloadItemRow: View {
                     .contentShape(Rectangle())
             }
             
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(download.fileName)
                     .font(.body)
                     .lineLimit(1)
@@ -227,7 +227,7 @@ struct AppStoreDownloadItemRow: View {
                     }
                 }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {

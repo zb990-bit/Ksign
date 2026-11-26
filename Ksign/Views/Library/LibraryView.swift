@@ -63,50 +63,40 @@ struct LibraryView: View {
 	
 	// MARK: Body
     var body: some View {
-		NBNavigationView(.localized("Library"), displayMode: .inline) {
-			VStack(spacing: 0) {
-				Picker("", selection: $_selectedTab) {
-					Text(.localized("Downloaded Apps")).tag(0)
-					Text(.localized("Signed Apps")).tag(1)
-				}
-				.pickerStyle(SegmentedPickerStyle())
-				.padding(.horizontal)
-				.padding(.vertical, 8)
-				
-				NBListAdaptable {
-					if _selectedTab == 0 {
-						NBSection(
-							.localized("Downloaded Apps"),
-							secondary: _filteredImportedApps.count.description
-						) {
-							ForEach(_filteredImportedApps, id: \.uuid) { app in
-								LibraryCellView(
-									app: app,
-									selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-									selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-									selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-									selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
-									selectedApps: $_selectedApps
-								)
-								.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
-							}
+		NBNavigationView("", displayMode: .inline) {
+			NBListAdaptable {
+				if _selectedTab == 0 {
+					NBSection(
+						.localized("Downloaded Apps"),
+						secondary: _filteredImportedApps.count.description
+					) {
+						ForEach(_filteredImportedApps, id: \.uuid) { app in
+							LibraryCellView(
+								app: app,
+								selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+								selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+								selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+								selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
+								selectedApps: $_selectedApps
+							)
+							.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
 						}
-					} else {
-						NBSection(
-							.localized("Signed Apps"),
-							secondary: _filteredSignedApps.count.description
-						) {
-							ForEach(_filteredSignedApps, id: \.uuid) { app in
-								LibraryCellView(
-									app: app,
-									selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-									selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-									selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-									selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
-									selectedApps: $_selectedApps
-								)
-								.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
-							}
+					}
+				} else {
+					NBSection(
+						.localized("Signed Apps"),
+						secondary: _filteredSignedApps.count.description
+					) {
+						ForEach(_filteredSignedApps, id: \.uuid) { app in
+							LibraryCellView(
+								app: app,
+								selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+								selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+								selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+								selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
+								selectedApps: $_selectedApps
+							)
+							.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
 						}
 					}
 				}
@@ -133,6 +123,14 @@ struct LibraryView: View {
                 }
             }
 			.toolbar {
+				ToolbarItem(placement: .principal) {
+					Picker("", selection: $_selectedTab) {
+						Text(.localized("Downloaded Apps")).tag(0)
+						Text(.localized("Signed Apps")).tag(1)
+					}
+					.pickerStyle(.segmented)
+					.frame(maxWidth: 220)
+				}
                 ToolbarItem(placement: .topBarLeading) {
                     EditButton()
                 }

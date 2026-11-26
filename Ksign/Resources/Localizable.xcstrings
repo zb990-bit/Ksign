@@ -3567,7 +3567,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已下载应用"
+            "value": "已下载"
           }
         }
       }
@@ -12609,7 +12609,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已签名应用"
+            "value": "已签名"
           }
         }
       }
@@ -17920,6 +17920,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "注入插件"
+          }
+        }
+      }
+    },
+    "Speed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速度优先"
+          }
+        }
+      }
+    },
+    "Best": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最佳压缩"
           }
         }
       }

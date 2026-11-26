@@ -6,6 +6,7 @@
 //
 
 import Zip
+import NimbleExtensions
 
 extension ZipCompression {
 	static var allCases: [ZipCompression] {
@@ -14,10 +15,10 @@ extension ZipCompression {
 	
 	var label: String {
 		switch self {
-		case .NoCompression: return "None"
-		case .BestSpeed: return "Speed"
-		case .DefaultCompression: return "Default"
-		case .BestCompression: return "Best"
+		case .NoCompression: return String.localized("None")
+		case .BestSpeed: return String.localized("Speed")
+		case .DefaultCompression: return String.localized("Default")
+		case .BestCompression: return String.localized("Best")
 		}
 	}
 }
