@@ -14,23 +14,22 @@ struct SigningInfoPlistChangesView: View {
 	/// 签名页不显示左侧图标；签名选项等页面保持显示。
 	var showsLeadingIcon: Bool = true
 
-	@State private var _isEditorPresented = false
-	@State private var _editorKey = ""
-	@State private var _editorValue = ""
-	@State private var _editingOriginalKey: String?
-
 	private var _sortedKeys: [String] {
 		changes.keys.sorted()
 	}
 
 	var body: some View {
 		ForEach(_sortedKeys, id: \.self) { key in
-			Button {
-				_openEditor(key: key, value: changes[key] ?? "")
+			NavigationLink {
+				SigningInfoPlistPairEditorView(
+					changes: $changes,
+					initialKey: key,
+					initialValue: changes[key] ?? "",
+					originalKey: key
+				)
 			} label: {
 				_rowLabel(title: _displayRow(key: key, value: changes[key] ?? ""))
 			}
-			.buttonStyle(.plain)
 			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
 				Button(role: .destructive) {
 					changes.removeValue(forKey: key)
@@ -40,23 +39,15 @@ struct SigningInfoPlistChangesView: View {
 			}
 		}
 
-		Button {
-			_openEditor(key: "", value: "")
+		NavigationLink {
+			SigningInfoPlistPairEditorView(
+				changes: $changes,
+				initialKey: "",
+				initialValue: "",
+				originalKey: nil
+			)
 		} label: {
 			_rowLabel(title: .localized("Add Key - Value"))
-		}
-		.buttonStyle(.plain)
-		.alert("Info.plist", isPresented: $_isEditorPresented) {
-			TextField("Key", text: $_editorKey)
-			TextField(.localized("Please enter value"), text: $_editorValue)
-			Button(.localized("Cancel"), role: .cancel) {
-				_resetEditor()
-			}
-			Button(.localized("Confirm")) {
-				_commitEditor()
-			}
-		} message: {
-			Text(.localized("Enter a key and value to add or replace."))
 		}
 	}
 
@@ -77,44 +68,72 @@ struct SigningInfoPlistChangesView: View {
 					.lineLimit(1)
 			}
 			Spacer(minLength: 8)
-			Image(systemName: "chevron.right")
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.tertiary)
 		}
-		.contentShape(Rectangle())
+	}
+
+	private func _displayRow(key: String, value: String) -> String {
+		"\(key)-\(value)"
 	}
 }
 
-// MARK: - Helpers
-private extension SigningInfoPlistChangesView {
-	func _displayRow(key: String, value: String) -> String {
-		"\(key)-\(value)"
+// MARK: - Editor
+private struct SigningInfoPlistPairEditorView: View {
+	@Environment(\.dismiss) private var dismiss
+	@Binding var changes: [String: String]
+
+	let initialKey: String
+	let initialValue: String
+	let originalKey: String?
+
+	@State private var keyText: String = ""
+	@State private var valueText: String = ""
+
+	private var canSave: Bool {
+		!keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 	}
 
-	func _openEditor(key: String, value: String) {
-		_editingOriginalKey = key.isEmpty ? nil : key
-		_editorKey = key
-		_editorValue = value
-		_isEditorPresented = true
-	}
-
-	func _resetEditor() {
-		_editingOriginalKey = nil
-		_editorKey = ""
-		_editorValue = ""
-	}
-
-	func _commitEditor() {
-		let key = _editorKey.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard !key.isEmpty else {
-			_resetEditor()
-			return
+	var body: some View {
+		Form {
+			Section {
+				TextField("Key", text: $keyText)
+					.autocorrectionDisabled()
+					.textInputAutocapitalization(.never)
+				TextField(.localized("Please enter value"), text: $valueText)
+			} footer: {
+				Text(.localized("Enter a key and value to add or replace."))
+			}
 		}
-		if let original = _editingOriginalKey, original != key {
+		.navigationTitle("Info.plist")
+		.navigationBarTitleDisplayMode(.inline)
+		.toolbar {
+			ToolbarItem(placement: .cancellationAction) {
+				Button(.localized("Cancel")) {
+					dismiss()
+				}
+			}
+			ToolbarItem(placement: .confirmationAction) {
+				Button(.localized("Confirm")) {
+					_commit()
+				}
+				.disabled(!canSave)
+			}
+		}
+		.onAppear {
+			if keyText.isEmpty && valueText.isEmpty {
+				keyText = initialKey
+				valueText = initialValue
+			}
+		}
+	}
+
+	private func _commit() {
+		let key = keyText.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !key.isEmpty else { return }
+		if let original = originalKey, original != key {
 			changes.removeValue(forKey: original)
 		}
-		changes[key] = _editorValue
-		_resetEditor()
+		changes[key] = valueText
+		dismiss()
 	}
 }
 
