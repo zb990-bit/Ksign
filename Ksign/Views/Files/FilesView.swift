@@ -176,7 +176,7 @@ struct FilesView: View {
     @ViewBuilder
     private var contentView: some View {
         List {
-            ForEach(filteredFiles) { file in
+            ForEach(Array(filteredFiles.enumerated()), id: \.element.id) { index, file in
                 FileRow(
                     file: file,
                     isSelected: viewModel.selectedItems.contains(file),
@@ -192,6 +192,7 @@ struct FilesView: View {
                     onImportIpa: importIpaToLibrary,
                     onNavigateToDirectory: navigateToDirectory
                 )
+                .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 .swipeActions(edge: .trailing) {
                     swipeActions(for: file)
                 }
@@ -199,6 +200,7 @@ struct FilesView: View {
             }
         }
         .listStyle(.plain)
+        .listSectionSeparator(.hidden, edges: .top)
         .environment(\.defaultMinListRowHeight, 40)
         .environment(\.editMode, $viewModel.isEditMode)
         .navigationDestination(isPresented: Binding(

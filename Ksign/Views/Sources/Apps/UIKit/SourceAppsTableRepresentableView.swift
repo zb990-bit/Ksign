@@ -36,6 +36,10 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         // 跟随系统安全区，避免底部悬浮 Tab 穿透遮挡列表
         tableView.contentInsetAdjustmentBehavior = .always
         tableView.insetsContentViewsToSafeArea = true
+        // 收紧搜索栏与首个分区标题（日期）之间的空白
+        if #available(iOS 15.0, *) {
+            tableView.sectionHeaderTopPadding = 0
+        }
         
         let refresh = UIRefreshControl()
         refresh.addTarget(context.coordinator, action: #selector(Coordinator.handlePullToRefresh), for: .valueChanged)
@@ -438,7 +442,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         config.text = title
         config.textProperties.font = .systemFont(ofSize: 13, weight: .semibold)
         config.textProperties.color = .secondaryLabel
-        config.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16)
+        config.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16)
         headerView?.contentConfiguration = config
         
         if #available(iOS 15.0, *) {
@@ -461,7 +465,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     }
     
     func tableView(_ tableView: UITableView, estimatedHeightForHeaderInSection section: Int) -> CGFloat {
-        28
+        22
     }
     
     func sectionIndexTitles(for tableView: UITableView) -> [String]? {

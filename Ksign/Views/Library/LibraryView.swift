@@ -66,7 +66,7 @@ struct LibraryView: View {
 		NBNavigationView("", displayMode: .inline) {
 			NBListAdaptable {
 				if _selectedTab == 0 {
-					ForEach(_filteredImportedApps, id: \.uuid) { app in
+					ForEach(Array(_filteredImportedApps.enumerated()), id: \.element.uuid) { index, app in
 						LibraryCellView(
 							app: app,
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
@@ -75,10 +75,11 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
+						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
 					}
 				} else {
-					ForEach(_filteredSignedApps, id: \.uuid) { app in
+					ForEach(Array(_filteredSignedApps.enumerated()), id: \.element.uuid) { index, app in
 						LibraryCellView(
 							app: app,
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
@@ -87,6 +88,7 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
+						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
 					}
 				}

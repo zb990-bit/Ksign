@@ -22,6 +22,8 @@ public struct NBListAdaptable<Content>: View where Content: View {
 				_content
 			}
 			.listStyle(.plain)
+			// 去掉搜索栏下方列表顶部横线，行与行之间的分隔线保留
+			.listSectionSeparator(.hidden, edges: .top)
 		} else {
 			NBGrid {
 				_content

@@ -24,10 +24,11 @@ struct DownloaderView: View {
         NBNavigationView(.localized("Downloads"), displayMode: .inline) {
             List {
                 // 不分「下载中 / 已下载」：进行中的在前，已完成的在后
-                ForEach(libraryManager.downloads) { download in
+                ForEach(Array(libraryManager.downloads.enumerated()), id: \.element.id) { index, download in
                     AppStoreDownloadItemRow(download: download)
+                        .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 }
-                ForEach(downloadManager.activeItems) { item in
+                ForEach(Array(downloadManager.activeItems.enumerated()), id: \.element.id) { index, item in
                     DownloadItemRow(
                         item: item,
                         shareItems: $shareItems,
@@ -36,8 +37,12 @@ struct DownloaderView: View {
                         deleteItem: { item in deleteItem(item) },
                         pauseOrResumeItem: { item in pauseOrResumeItem(item) }
                     )
+                    .listRowSeparator(
+                        (libraryManager.downloads.isEmpty && index == 0) ? .hidden : .automatic,
+                        edges: .top
+                    )
                 }
-                ForEach(downloadManager.finishedItems) { item in
+                ForEach(Array(downloadManager.finishedItems.enumerated()), id: \.element.id) { index, item in
                     DownloadItemRow(
                         item: item,
                         shareItems: $shareItems,
@@ -45,9 +50,16 @@ struct DownloaderView: View {
                         exportToFiles: { item in exportToFiles(item) },
                         deleteItem: { item in deleteItem(item) }
                     )
+                    .listRowSeparator(
+                        (libraryManager.downloads.isEmpty
+                         && downloadManager.activeItems.isEmpty
+                         && index == 0) ? .hidden : .automatic,
+                        edges: .top
+                    )
                 }
             }
             .listStyle(.plain)
+            .listSectionSeparator(.hidden, edges: .top)
             .environment(\.defaultMinListRowHeight, 40)
             .overlay {
                 if downloadManager.finishedItems.isEmpty && downloadManager.activeItems.isEmpty && libraryManager.downloads.isEmpty {
