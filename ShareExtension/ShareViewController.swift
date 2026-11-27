@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 import MobileCoreServices
 
 final class ShareViewController: UIViewController {
-	private static let appGroupID = "group.cn.kyzsalist.PlayableSign"
 	private static let inboxFolder = "SharedInbox"
 	private static let openURL = URL(string: "playablesign://import-shared")!
 	
@@ -22,13 +21,15 @@ final class ShareViewController: UIViewController {
 	
 	private func processShare() async {
 		let urls = await collectSharedFileURLs()
-		guard !urls.isEmpty else {
-			finish(openHost: false)
+		if urls.isEmpty {
+			// 即使没拿到文件，也尝试唤起主 App，避免「点了没反应」
+			finish(openHost: true)
 			return
 		}
 		
-		let saved = saveToSharedInbox(urls)
-		finish(openHost: !saved.isEmpty)
+		_ = saveToSharedInbox(urls)
+		// 无论写入是否成功都唤起主 App（写入失败时主 App 会显示空导入）
+		finish(openHost: true)
 	}
 	
 	private func collectSharedFileURLs() async -> [URL] {
@@ -54,13 +55,29 @@ final class ShareViewController: UIViewController {
 			UTType.url.identifier,
 			"public.file-url",
 			"public.url",
-			UTType.data.identifier,
-			UTType.item.identifier,
+			"public.data",
+			"public.item",
+			"public.content",
+			"public.executable",
+			"com.apple.mach-o-dylib",
+			"com.apple.mach-o-binary",
 			UTType.zip.identifier,
 			"com.apple.itunes.ipa",
+			"public.archive",
 		]
 		
-		for typeId in typeIds where provider.hasItemConformingToTypeIdentifier(typeId) {
+		// 先按已知类型；再扫 provider 自己声明的类型
+		var tried = Set<String>()
+		var ordered = typeIds
+		for typeId in provider.registeredTypeIdentifiers {
+			if !ordered.contains(typeId) {
+				ordered.append(typeId)
+			}
+		}
+		
+		for typeId in ordered where provider.hasItemConformingToTypeIdentifier(typeId) {
+			guard !tried.contains(typeId) else { continue }
+			tried.insert(typeId)
 			if let url = await loadURL(provider: provider, typeId: typeId) {
 				return url
 			}
@@ -87,9 +104,16 @@ final class ShareViewController: UIViewController {
 					}
 					return
 				}
-				if let str = item as? String, let url = URL(string: str), url.isFileURL {
-					continuation.resume(returning: url)
-					return
+				if let str = item as? String {
+					if let url = URL(string: str), url.isFileURL {
+						continuation.resume(returning: url)
+						return
+					}
+					let pathURL = URL(fileURLWithPath: str)
+					if FileManager.default.fileExists(atPath: pathURL.path) {
+						continuation.resume(returning: pathURL)
+						return
+					}
 				}
 				continuation.resume(returning: nil)
 			}
@@ -98,14 +122,19 @@ final class ShareViewController: UIViewController {
 	
 	@discardableResult
 	private func saveToSharedInbox(_ urls: [URL]) -> [URL] {
-		guard let container = FileManager.default.containerURL(
-			forSecurityApplicationGroupIdentifier: Self.appGroupID
-		) else {
+		guard let groupID = AppGroupResolver.activeGroupID(),
+			  let container = FileManager.default.containerURL(
+				forSecurityApplicationGroupIdentifier: groupID
+			  ) else {
 			return []
 		}
 		
 		let inbox = container.appendingPathComponent(Self.inboxFolder, isDirectory: true)
 		try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+		
+		// 记下实际使用的 group，主 App 侧也会自行探测；这里额外写标记文件方便排查
+		let marker = inbox.appendingPathComponent(".group_id")
+		try? groupID.data(using: .utf8)?.write(to: marker, options: .atomic)
 		
 		var saved: [URL] = []
 		for url in urls {
@@ -150,24 +179,52 @@ final class ShareViewController: UIViewController {
 			return
 		}
 		
-		// Share Extension 上 extensionContext.open 常失败，用 responder 链兜底
-		openHostApp(Self.openURL)
-		// 稍等再结束，给系统一点时间切换到主 App
-		DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-			complete()
+		openHostApp(Self.openURL) { _ in
+			// open 回调后再结束扩展，提高跳转成功率
+			DispatchQueue.main.async {
+				complete()
+			}
 		}
 	}
 	
-	private func openHostApp(_ url: URL) {
+	private func openHostApp(_ url: URL, completion: @escaping (Bool) -> Void) {
+		// 1) 官方接口（部分 iOS 版本对 Share Extension 可用）
+		if let context = extensionContext {
+			context.open(url) { opened in
+				if opened {
+					completion(true)
+					return
+				}
+				// 2) responder 链兜底
+				DispatchQueue.main.async {
+					let ok = self.openURLViaResponder(url)
+					completion(ok)
+				}
+			}
+			return
+		}
+		completion(openURLViaResponder(url))
+	}
+	
+	@discardableResult
+	private func openURLViaResponder(_ url: URL) -> Bool {
 		var responder: UIResponder? = self
-		let sel = sel_registerName("openURL:")
+		let openSel = sel_registerName("openURL:")
+		let openOptionsSel = sel_registerName("openURL:options:completionHandler:")
 		while let r = responder {
-			if r.responds(to: sel) {
-				r.perform(sel, with: url)
-				return
+			if r.responds(to: openOptionsSel) {
+				typealias OpenFn = @convention(c) (AnyObject, Selector, URL, NSDictionary, AnyObject?) -> Void
+				let imp = r.method(for: openOptionsSel)
+				let fn = unsafeBitCast(imp, to: OpenFn.self)
+				fn(r, openOptionsSel, url, [:], nil)
+				return true
+			}
+			if r.responds(to: openSel) {
+				r.perform(openSel, with: url)
+				return true
 			}
 			responder = r.next
 		}
-		extensionContext?.open(url, completionHandler: { _ in })
+		return false
 	}
 }

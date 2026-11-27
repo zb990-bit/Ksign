@@ -9,15 +9,15 @@ import Foundation
 import UIKit
 
 enum SharedInboxImporter {
-	static let appGroupID = "group.cn.kyzsalist.PlayableSign"
 	private static let inboxFolder = "SharedInbox"
 	
 	/// 把 SharedInbox 里的待处理文件导入资料库 / 文件目录。
 	@discardableResult
 	static func importPending(showAlert: Bool = true) -> Int {
-		guard let container = FileManager.default.containerURL(
-			forSecurityApplicationGroupIdentifier: appGroupID
-		) else {
+		guard let groupID = AppGroupResolver.activeGroupID(),
+			  let container = FileManager.default.containerURL(
+				forSecurityApplicationGroupIdentifier: groupID
+			  ) else {
 			return 0
 		}
 		
@@ -32,6 +32,9 @@ enum SharedInboxImporter {
 		
 		var count = 0
 		for url in files {
+			// 跳过内部标记
+			if url.lastPathComponent.hasPrefix(".") { continue }
+			
 			let isFile = (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) ?? true
 			guard isFile else { continue }
 			
