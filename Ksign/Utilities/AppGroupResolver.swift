@@ -38,28 +38,15 @@ enum AppGroupResolver {
 	}
 	
 	static func entitlementAppGroups() -> [String] {
-		var staticCode: SecStaticCode?
-		let status = SecStaticCodeCreateWithPath(
-			Bundle.main.bundleURL as CFURL,
-			[],
-			&staticCode
-		)
-		guard status == errSecSuccess, let staticCode else { return [] }
-		
-		var info: CFDictionary?
-		let copyStatus = SecCodeCopySigningInformation(
-			staticCode,
-			SecCSFlags(rawValue: kSecCSSigningInformation),
-			&info
-		)
-		guard copyStatus == errSecSuccess,
-			  let dict = info as? [String: Any] else {
+		guard let task = SecTaskCreateFromSelf(nil) else { return [] }
+		var error: Unmanaged<CFError>?
+		guard let value = SecTaskCopyValueForEntitlement(
+			task,
+			"com.apple.security.application-groups" as CFString,
+			&error
+		) else {
 			return []
 		}
-		
-		let entitlements =
-			(dict[kSecCodeInfoEntitlementsDict as String] as? [String: Any])
-			?? [:]
-		return (entitlements["com.apple.security.application-groups"] as? [String]) ?? []
+		return (value as? [String]) ?? []
 	}
 }

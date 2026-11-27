@@ -3,6 +3,7 @@
 //  ShareExtension
 //
 //  KYQ / 侧载重签常会改写 App Group ID；运行时探测实际可用分组。
+//  注意：Share Extension 不能用 SecStaticCode*，改用 SecTask。
 //
 
 import Foundation
@@ -38,28 +39,15 @@ enum AppGroupResolver {
 	}
 	
 	static func entitlementAppGroups() -> [String] {
-		var staticCode: SecStaticCode?
-		let status = SecStaticCodeCreateWithPath(
-			Bundle.main.bundleURL as CFURL,
-			[],
-			&staticCode
-		)
-		guard status == errSecSuccess, let staticCode else { return [] }
-		
-		var info: CFDictionary?
-		let copyStatus = SecCodeCopySigningInformation(
-			staticCode,
-			SecCSFlags(rawValue: kSecCSSigningInformation),
-			&info
-		)
-		guard copyStatus == errSecSuccess,
-			  let dict = info as? [String: Any] else {
+		guard let task = SecTaskCreateFromSelf(nil) else { return [] }
+		var error: Unmanaged<CFError>?
+		guard let value = SecTaskCopyValueForEntitlement(
+			task,
+			"com.apple.security.application-groups" as CFString,
+			&error
+		) else {
 			return []
 		}
-		
-		let entitlements =
-			(dict[kSecCodeInfoEntitlementsDict as String] as? [String: Any])
-			?? [:]
-		return (entitlements["com.apple.security.application-groups"] as? [String]) ?? []
+		return (value as? [String]) ?? []
 	}
 }
