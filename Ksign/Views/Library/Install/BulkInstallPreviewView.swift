@@ -33,20 +33,22 @@ struct BulkInstallPreviewView: View {
 			}
 		}
 		.padding(.horizontal, 16)
-		.padding(.top, 14)
-		.padding(.bottom, 18)
-		.frame(maxWidth: .infinity, alignment: .center)
+		.padding(.top, 20)
+		.padding(.bottom, 24)
+		.frame(maxWidth: .infinity, alignment: .top)
 		.background(Color(UIColor.secondarySystemBackground))
 	}
 	
-	/// 给 sheet presentationDetents 用的合适高度
+	/// 给 sheet presentationDetents 用的合适高度（含 grabber / 安全区余量）
 	static func preferredHeight(for count: Int) -> CGFloat {
-		// 单列内容约：图标40 + 间距 + 标题16 + 进度3 + 按钮26 + 内边距 ≈ 120
-		let row: CGFloat = 120
+		// 紧凑列：图标40 + 间距6×3 + 标题16 + 进度3 + 按钮≈32 ≈ 109
+		// 再加上下内边距 44 + grabber/底安全区 ≈ 56
+		let row: CGFloat = 170
+		let chrome: CGFloat = 56
 		if count <= 4 {
-			return row + 36
+			return row + chrome // ≈ 226，避免图标被裁切
 		}
 		let rows = ceil(Double(count) / 4.0)
-		return CGFloat(rows) * (row + 8) + 36
+		return CGFloat(rows) * (row + 12) + chrome
 	}
 }

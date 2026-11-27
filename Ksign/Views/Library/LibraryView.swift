@@ -211,7 +211,10 @@ struct LibraryView: View {
 					?? (_signedApps.first(where: { $0.uuid == id }) as AppInfoPresentable?)
 				}
                 BulkInstallPreviewView(apps: apps)
-					.presentationDetents([.height(BulkInstallPreviewView.preferredHeight(for: apps.count))])
+					.presentationDetents([
+						.height(BulkInstallPreviewView.preferredHeight(for: apps.count))
+					])
+					.presentationContentInteraction(.scrolls)
                 .presentationDragIndicator(.visible)
             }
 			.sheet(isPresented: $_isImportingPresenting) {
