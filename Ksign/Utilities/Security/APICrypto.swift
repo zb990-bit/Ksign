@@ -30,7 +30,7 @@ enum APICrypto {
 	static func seal(_ plain: Data) throws -> Data {
 		let sealed = try AES.GCM.seal(plain, using: key)
 		guard let combined = sealed.combined else {
-			throw URLError(.cannotEncodeContentData)
+			throw URLError(.cannotParseResponse)
 		}
 		// combined = nonce(12) + ciphertext + tag(16)
 		let nonce = combined.prefix(12)
