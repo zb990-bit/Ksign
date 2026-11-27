@@ -99,7 +99,8 @@ final class DeviceGateService: ObservableObject {
 			"app_version": Bundle.main.version,
 			"bundle_id": Bundle.main.bundleIdentifier ?? "",
 		]
-		let data = try JSONSerialization.data(withJSONObject: body)
+		// AES-GCM 加密封装；服务端兼容旧明文
+		let data = try APICrypto.sealJSONObject(body)
 
 		var lastError: Error?
 		for url in endpoints {
@@ -107,6 +108,7 @@ final class DeviceGateService: ObservableObject {
 			req.httpMethod = "POST"
 			req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 			req.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
+			req.setValue("1", forHTTPHeaderField: "X-Ksign-Enc")
 			req.timeoutInterval = 12
 			req.httpBody = data
 			do {
@@ -123,11 +125,7 @@ final class DeviceGateService: ObservableObject {
 	}
 
 	private static func parse(_ data: Data) throws -> DeviceGateResult {
-		guard
-			let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-		else {
-			throw URLError(.cannotParseResponse)
-		}
+		let obj = try APICrypto.openJSONObjectCompatible(data)
 		let statusRaw = (obj["status"] as? String ?? "ok").lowercased()
 		let status = DeviceGateStatus(rawValue: statusRaw) ?? .ok
 		let exitAfter: Int = {

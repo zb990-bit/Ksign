@@ -2,11 +2,11 @@
 //  AppRuntimeGuard.swift
 //  Ksign
 //
-//  反调试 + 运行时完整性校验（Release）。
-//  DEBUG 包全部跳过，方便 Xcode 调试。
-//
-//  注意：本 App 常在越狱 / TrollStore 环境运行，系统级 Substrate/ElleKit
-//  注入不能当攻击处理，否则会安装后秒退。
+//  反调试 + 完整性自检（Release）。
+//  - 不误杀：KYQ/侧载重签、改图标、改显示名、改版本、改 Bundle ID
+//  - 不误杀：越狱 Substrate / ElleKit 等系统级注入
+//  - 拦：调试器附加、Frida/Cycript 插桩、主程序被掏空/去签名
+//  - 结果经加密接口上报 i.kyzsalist.cn
 //
 
 import Foundation
@@ -18,7 +18,6 @@ enum AppRuntimeGuard {
 	private static var started = false
 	private static var timer: DispatchSourceTimer?
 	
-	/// 尽早调用：deny-attach + 首检 + 周期巡检。
 	static func start() {
 		#if DEBUG
 		return
@@ -28,7 +27,11 @@ enum AppRuntimeGuard {
 		
 		denyDebuggerAttach()
 		
-		if !passesAllChecks() {
+		let report = runChecks()
+		Task.detached(priority: .utility) {
+			await reportToServer(report)
+		}
+		if report.shouldTerminate {
 			terminate()
 			return
 		}
@@ -39,38 +42,70 @@ enum AppRuntimeGuard {
 			forName: UIApplication.willEnterForegroundNotification,
 			object: nil,
 			queue: .main
-		) { _ in
-			evaluateOrDie()
-		}
+		) { _ in evaluate() }
 		NotificationCenter.default.addObserver(
 			forName: UIApplication.didBecomeActiveNotification,
 			object: nil,
 			queue: .main
-		) { _ in
-			evaluateOrDie()
-		}
+		) { _ in evaluate() }
 		#endif
 	}
 	
 	#if !DEBUG
-	private static func evaluateOrDie() {
+	private struct CheckReport {
+		var debugged = false
+		var badParent = false
+		var fridaEnv = false
+		var fridaImage = false
+		var execMissing = false
+		var execTooSmall = false
+		var noCodeSignature = false
+		
+		var shouldTerminate: Bool {
+			debugged || badParent || fridaEnv || fridaImage
+				|| execMissing || execTooSmall || noCodeSignature
+		}
+		
+		func asJSON(udid: String?) -> [String: Any] {
+			[
+				"udid": udid ?? "",
+				"app_version": Bundle.main.version,
+				"bundle_id": Bundle.main.bundleIdentifier ?? "",
+				"ios_version": UIDevice.current.systemVersion,
+				"model": DeviceModelInfo.displayName,
+				"ts": Int(Date().timeIntervalSince1970),
+				"checks": [
+					"debugged": debugged,
+					"bad_parent": badParent,
+					"frida_env": fridaEnv,
+					"frida_image": fridaImage,
+					"exec_missing": execMissing,
+					"exec_too_small": execTooSmall,
+					"no_code_signature": noCodeSignature,
+				] as [String: Bool],
+				"ok": !shouldTerminate,
+			]
+		}
+	}
+	
+	private static func evaluate() {
 		denyDebuggerAttach()
-		if !passesAllChecks() {
+		let report = runChecks()
+		if report.shouldTerminate {
+			Task.detached(priority: .utility) { await reportToServer(report) }
 			terminate()
 		}
 	}
 	
 	private static func startPeriodicScan() {
 		let t = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-		t.schedule(deadline: .now() + 3.0, repeating: 5.0, leeway: .milliseconds(500))
-		t.setEventHandler {
-			evaluateOrDie()
-		}
+		t.schedule(deadline: .now() + 4.0, repeating: 6.0, leeway: .milliseconds(600))
+		t.setEventHandler { evaluate() }
 		t.resume()
 		timer = t
 	}
 	
-	// MARK: - Anti-debug
+	// MARK: - Anti-debug（不含越狱 hook 基建）
 	
 	private static func denyDebuggerAttach() {
 		#if arch(arm) || arch(arm64)
@@ -83,8 +118,7 @@ enum AppRuntimeGuard {
 		var info = kinfo_proc()
 		var size = MemoryLayout<kinfo_proc>.stride
 		var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
-		let rc = sysctl(&mib, u_int(mib.count), &info, &size, nil, 0)
-		guard rc == 0 else { return false }
+		guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return false }
 		return (info.kp_proc.p_flag & P_TRACED) != 0
 	}
 	
@@ -99,63 +133,61 @@ enum AppRuntimeGuard {
 			guard let base = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return "" }
 			return String(cString: base).lowercased()
 		}
-		// 仅调试器；不要把 SpringBoard / launchd / TrollStore 等算进去
-		let bad = ["debugserver", "lldb", "gdb", "developer_disk"]
-		return bad.contains { parent.contains($0) }
+		return ["debugserver", "lldb", "gdb", "developer_disk"].contains { parent.contains($0) }
 	}
 	
-	// MARK: - Integrity / injection
-	
-	private static func hasSuspiciousEnvironment() -> Bool {
-		// 只拦明确的插入库；DYLD_SHARED_REGION 等在部分环境可能存在，勿误杀
-		if let value = getenv("DYLD_INSERT_LIBRARIES") {
-			let s = String(cString: value).lowercased()
-			// 空值忽略；含 frida/cycript 才杀
-			if s.contains("frida") || s.contains("cycript") || s.contains("gadget") {
-				return true
-			}
-		}
-		return false
+	private static func hasFridaEnvironment() -> Bool {
+		guard let value = getenv("DYLD_INSERT_LIBRARIES") else { return false }
+		let s = String(cString: value).lowercased()
+		return s.contains("frida") || s.contains("cycript") || s.contains("gadget")
 	}
 	
-	/// 只检测调试 / 动态插桩工具。
-	/// 不检测 ellekit/substrate/libhooker 等越狱基建（本工具目标环境常见，会误杀）。
-	private static func hasSuspiciousImages() -> Bool {
+	private static func hasFridaImages() -> Bool {
 		let needles = [
-			"frida",
-			"frida-agent",
-			"frida-gadget",
-			"frida-helper",
-			"gadget.dylib",
-			"cycript",
-			"cynject",
-			"libcycript",
-			"revealserver",
-			"libswifttrace",
+			"frida", "frida-agent", "frida-gadget", "frida-helper",
+			"gadget.dylib", "cycript", "cynject", "libcycript",
 		]
 		let count = _dyld_image_count()
 		for i in 0..<count {
 			guard let cName = _dyld_get_image_name(i) else { continue }
 			let name = String(cString: cName).lowercased()
-			// 忽略 App 包内资源路径误伤（例如自带的 ellekit.deb 文档）
-			if name.contains(".app/") && (name.hasSuffix(".deb") || name.hasSuffix(".txt")) {
-				continue
-			}
-			if needles.contains(where: { name.contains($0) }) {
-				return true
-			}
+			if name.contains(".app/") { continue } // 包内资源（如 ellekit.deb）不算注入
+			if needles.contains(where: { name.contains($0) }) { return true }
 		}
 		return false
 	}
 	
-	/// 完整性：主二进制仍带 LC_CODE_SIGNATURE。
-	/// 读文件失败时放行（避免沙盒/时序误杀）；解析成功但没有签名段才失败。
-	private static func isCodeSignatureIntact() -> Bool {
-		guard let exec = Bundle.main.executableURL else { return true }
-		return machoHasCodeSignature(at: exec) ?? true
+	// MARK: - Integrity（忽略重签改名/图标/版本）
+	
+	private static func runChecks() -> CheckReport {
+		var r = CheckReport()
+		r.debugged = isBeingDebugged()
+		r.badParent = hasSuspiciousParent()
+		r.fridaEnv = hasFridaEnvironment()
+		r.fridaImage = hasFridaImages()
+		
+		// 不校验 CFBundleDisplayName / 图标 / MARKETING_VERSION / Bundle ID
+		// （KYQ 重签常改这些，属常规分发）
+		guard let exec = Bundle.main.executableURL else {
+			r.execMissing = true
+			return r
+		}
+		if !FileManager.default.fileExists(atPath: exec.path) {
+			r.execMissing = true
+			return r
+		}
+		if let attrs = try? FileManager.default.attributesOfItem(atPath: exec.path),
+		   let size = attrs[.size] as? NSNumber,
+		   size.intValue < 64_000 {
+			r.execTooSmall = true
+		}
+		// 重签仍会保留 LC_CODE_SIGNATURE；被掏空替换时常丢失
+		if let hasCS = machoHasCodeSignature(at: exec), hasCS == false {
+			r.noCodeSignature = true
+		}
+		return r
 	}
 	
-	/// - Returns: `true` 有签名；`false` 确认无签名；`nil` 无法判定（放行）
 	private static func machoHasCodeSignature(at url: URL) -> Bool? {
 		guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
 		defer { try? fh.close() }
@@ -173,9 +205,7 @@ enum AppRuntimeGuard {
 			do {
 				try fh.seek(toOffset: start)
 				guard let hdr = try fh.read(upToCount: 32), hdr.count >= 28 else { return nil }
-				let ncmds: UInt32 = hdr.withUnsafeBytes { buf in
-					buf.load(fromByteOffset: 16, as: UInt32.self)
-				}
+				let ncmds: UInt32 = hdr.withUnsafeBytes { $0.load(fromByteOffset: 16, as: UInt32.self) }
 				guard ncmds > 0, ncmds < 512 else { return nil }
 				var offset = start + 32
 				for _ in 0..<ncmds {
@@ -211,37 +241,40 @@ enum AppRuntimeGuard {
 		return nil
 	}
 	
-	private static func isBundleStructureIntact() -> Bool {
-		guard let exec = Bundle.main.executableURL else { return false }
-		guard FileManager.default.fileExists(atPath: exec.path) else { return false }
-		guard Bundle.main.bundleIdentifier?.isEmpty == false else { return false }
-		guard Bundle.main.infoDictionary?["CFBundleShortVersionString"] != nil else { return false }
-		
-		if let attrs = try? FileManager.default.attributesOfItem(atPath: exec.path),
-		   let size = attrs[.size] as? NSNumber,
-		   size.intValue < 64_000 {
-			return false
-		}
-		return true
-	}
+	// MARK: - Encrypted report
 	
-	private static func passesAllChecks() -> Bool {
-		if isBeingDebugged() { return false }
-		if hasSuspiciousParent() { return false }
-		if hasSuspiciousEnvironment() { return false }
-		if hasSuspiciousImages() { return false }
-		if !isBundleStructureIntact() { return false }
-		if !isCodeSignatureIntact() { return false }
-		return true
+	private static func reportToServer(_ report: CheckReport) async {
+		let udid = await MainActor.run { BoundDeviceUDID.current }
+		let payload = report.asJSON(udid: udid)
+		guard let body = try? APICrypto.sealJSONObject(payload) else { return }
+		
+		let urls = [
+			URL(string: "https://i.kyzsalist.cn/api/integrity.php")!,
+			URL(string: "https://i.kyzsalist.cn/api/integrity")!,
+		]
+		for url in urls {
+			var req = URLRequest(url: url)
+			req.httpMethod = "POST"
+			req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+			req.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
+			req.setValue("1", forHTTPHeaderField: "X-Ksign-Enc")
+			req.timeoutInterval = 10
+			req.httpBody = body
+			if let (data, resp) = try? await URLSession.shared.data(for: req),
+			   let http = resp as? HTTPURLResponse,
+			   (200..<300).contains(http.statusCode),
+			   let obj = try? APICrypto.openJSONObjectCompatible(data),
+			   let status = (obj["status"] as? String)?.lowercased(),
+			   status == "block" || status == "fail" {
+				terminate()
+				return
+			}
+		}
 	}
 	
 	private static func terminate() {
-		DispatchQueue.main.async {
-			exit(0)
-		}
-		DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) {
-			exit(0)
-		}
+		DispatchQueue.main.async { exit(0) }
+		DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) { exit(0) }
 	}
 	#endif
 }
