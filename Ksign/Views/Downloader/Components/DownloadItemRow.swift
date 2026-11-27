@@ -62,19 +62,20 @@ struct DownloadItemRow: View {
                     sizeText: item.sizeProgressText,
                     statusText: item.statusLabel,
                     statusTint: item.isPaused ? DownloadProgressStyle.accent : .secondary,
-                    showPauseControl: true,
-                    isPaused: item.isPaused,
-                    onTogglePause: { pauseOrResumeItem?(item) }
+                    isPaused: item.isPaused
                 )
             }
         }
         .padding(.vertical, 1)
         .contentShape(Rectangle())
         .onTapGesture {
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
             if item.isFinished {
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
                 showingConfirmationDialog = true
+            } else {
+                // 点击整行：暂停 / 继续
+                pauseOrResumeItem?(item)
             }
         }
         .confirmationDialog(
@@ -171,19 +172,22 @@ struct AppStoreDownloadItemRow: View {
                 sizeText: download.sizeProgressText,
                 statusText: download.statusLabel,
                 statusTint: statusTint,
-                showPauseControl: canPause,
-                isPaused: download.isPaused,
-                onTogglePause: {
-                    if download.isPaused {
-                        DownloadManager.shared.resumeDownload(download)
-                    } else {
-                        DownloadManager.shared.pauseDownload(download)
-                    }
-                }
+                isPaused: download.isPaused
             )
         }
         .padding(.vertical, 1)
         .contentShape(Rectangle())
+        .onTapGesture {
+            // 解压中不可打断；其余点击整行切换暂停/继续
+            guard canPause else { return }
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            if download.isPaused {
+                DownloadManager.shared.resumeDownload(download)
+            } else {
+                DownloadManager.shared.pauseDownload(download)
+            }
+        }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 DownloadManager.shared.cancelDownload(download)
@@ -251,9 +255,7 @@ private struct DownloadProgressContent: View {
     let sizeText: String
     let statusText: String
     let statusTint: Color
-    let showPauseControl: Bool
     let isPaused: Bool
-    let onTogglePause: () -> Void
     
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -282,38 +284,19 @@ private struct DownloadProgressContent: View {
                 
                 Spacer(minLength: 4)
                 
-                if showPauseControl {
-                    Button(action: {
-                        let generator = UIImpactFeedbackGenerator(style: .light)
-                        generator.impactOccurred()
-                        onTogglePause()
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                                .font(.system(size: 9, weight: .bold))
-                            Text(isPaused ? "继续" : statusText)
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundColor(isPaused ? DownloadProgressStyle.accent : statusTint)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(isPaused
-                                      ? DownloadProgressStyle.accent.opacity(0.14)
-                                      : Color.secondary.opacity(0.10))
-                        )
-                    }
-                    .buttonStyle(.plain)
-                } else {
+                // 状态提示；真正暂停/继续由整行点击触发
+                HStack(spacing: 4) {
+                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 9, weight: .bold))
                     Text(statusText)
                         .font(.caption2.weight(.semibold))
-                        .foregroundColor(statusTint)
-                        .lineLimit(1)
                 }
+                .foregroundColor(statusTint)
+                .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .allowsHitTesting(false)
     }
 }
 
