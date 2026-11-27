@@ -5,6 +5,9 @@
 //  反调试 + 运行时完整性校验（Release）。
 //  DEBUG 包全部跳过，方便 Xcode 调试。
 //
+//  注意：本 App 常在越狱 / TrollStore 环境运行，系统级 Substrate/ElleKit
+//  注入不能当攻击处理，否则会安装后秒退。
+//
 
 import Foundation
 import UIKit
@@ -59,7 +62,7 @@ enum AppRuntimeGuard {
 	
 	private static func startPeriodicScan() {
 		let t = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-		t.schedule(deadline: .now() + 2.5, repeating: 3.5, leeway: .milliseconds(400))
+		t.schedule(deadline: .now() + 3.0, repeating: 5.0, leeway: .milliseconds(500))
 		t.setEventHandler {
 			evaluateOrDie()
 		}
@@ -86,7 +89,6 @@ enum AppRuntimeGuard {
 	}
 	
 	private static func hasSuspiciousParent() -> Bool {
-		// 正常从 SpringBoard / launchd 拉起；调试器当父进程时常见 debugserver
 		let ppid = getppid()
 		guard ppid > 1 else { return false }
 		var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, ppid]
@@ -97,41 +99,48 @@ enum AppRuntimeGuard {
 			guard let base = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return "" }
 			return String(cString: base).lowercased()
 		}
-		let bad = ["debugserver", "lldb", "gdb", "frida", "developer_disk"]
+		// 仅调试器；不要把 SpringBoard / launchd / TrollStore 等算进去
+		let bad = ["debugserver", "lldb", "gdb", "developer_disk"]
 		return bad.contains { parent.contains($0) }
 	}
 	
 	// MARK: - Integrity / injection
 	
 	private static func hasSuspiciousEnvironment() -> Bool {
-		let keys = [
-			"DYLD_INSERT_LIBRARIES",
-			"DYLD_FORCE_FLAT_NAMESPACE",
-			"DYLD_PRINT_LIBRARIES",
-			"DYLD_PRINT_TO_FILE",
-			"DYLD_SHARED_REGION",
-		]
-		for key in keys {
-			if getenv(key) != nil { return true }
+		// 只拦明确的插入库；DYLD_SHARED_REGION 等在部分环境可能存在，勿误杀
+		if let value = getenv("DYLD_INSERT_LIBRARIES") {
+			let s = String(cString: value).lowercased()
+			// 空值忽略；含 frida/cycript 才杀
+			if s.contains("frida") || s.contains("cycript") || s.contains("gadget") {
+				return true
+			}
 		}
 		return false
 	}
 	
+	/// 只检测调试 / 动态插桩工具。
+	/// 不检测 ellekit/substrate/libhooker 等越狱基建（本工具目标环境常见，会误杀）。
 	private static func hasSuspiciousImages() -> Bool {
 		let needles = [
-			"frida", "frida-agent", "frida-gadget", "gadget.dylib",
-			"cycript", "cynject",
-			"substrate", "mobilesubstrate", "substitrate", "substitute",
-			"libhooker", "ellekit",
-			"sslkillswitch", "flex.dylib", "revealserver",
-			"libsparkappstore", "tweakinject", "tweakloader",
-			"cephei", "rocketbootstrap", "shadow.dylib", "choicy",
-			"libobjc-trampolines-hook", "inject.dylib",
+			"frida",
+			"frida-agent",
+			"frida-gadget",
+			"frida-helper",
+			"gadget.dylib",
+			"cycript",
+			"cynject",
+			"libcycript",
+			"revealserver",
+			"libswifttrace",
 		]
 		let count = _dyld_image_count()
 		for i in 0..<count {
 			guard let cName = _dyld_get_image_name(i) else { continue }
 			let name = String(cString: cName).lowercased()
+			// 忽略 App 包内资源路径误伤（例如自带的 ellekit.deb 文档）
+			if name.contains(".app/") && (name.hasSuffix(".deb") || name.hasSuffix(".txt")) {
+				continue
+			}
 			if needles.contains(where: { name.contains($0) }) {
 				return true
 			}
@@ -139,19 +148,19 @@ enum AppRuntimeGuard {
 		return false
 	}
 	
-	/// 完整性：主二进制仍带 LC_CODE_SIGNATURE（被掏空/替换时常丢失）。
-	/// iOS SDK 不对 Swift 开放 SecCode*，且 KYQ 重签后 CMS 校验易误杀，故只做 Mach-O 段检测。
+	/// 完整性：主二进制仍带 LC_CODE_SIGNATURE。
+	/// 读文件失败时放行（避免沙盒/时序误杀）；解析成功但没有签名段才失败。
 	private static func isCodeSignatureIntact() -> Bool {
-		guard let exec = Bundle.main.executableURL else { return false }
-		return machoHasCodeSignature(at: exec)
+		guard let exec = Bundle.main.executableURL else { return true }
+		return machoHasCodeSignature(at: exec) ?? true
 	}
 	
-	/// 粗检 Mach-O 是否仍含 LC_CODE_SIGNATURE（被掏空替换时常丢失）。
-	private static func machoHasCodeSignature(at url: URL) -> Bool {
-		guard let fh = try? FileHandle(forReadingFrom: url) else { return false }
+	/// - Returns: `true` 有签名；`false` 确认无签名；`nil` 无法判定（放行）
+	private static func machoHasCodeSignature(at url: URL) -> Bool? {
+		guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
 		defer { try? fh.close() }
 		
-		guard let magicData = try? fh.read(upToCount: 4), magicData.count == 4 else { return false }
+		guard let magicData = try? fh.read(upToCount: 4), magicData.count == 4 else { return nil }
 		let magic = magicData.withUnsafeBytes { $0.load(as: UInt32.self) }
 		
 		let MH_MAGIC_64: UInt32 = 0xfeedfacf
@@ -160,30 +169,30 @@ enum AppRuntimeGuard {
 		let FAT_CIGAM: UInt32 = 0xbebafeca
 		let LC_CODE_SIGNATURE: UInt32 = 0x1d
 		
-		func scanSlice(start: UInt64) -> Bool {
+		func scanSlice(start: UInt64) -> Bool? {
 			do {
 				try fh.seek(toOffset: start)
-				guard let hdr = try fh.read(upToCount: 32), hdr.count >= 28 else { return false }
+				guard let hdr = try fh.read(upToCount: 32), hdr.count >= 28 else { return nil }
 				let ncmds: UInt32 = hdr.withUnsafeBytes { buf in
-					// mach_header_64: magic(0) cputype(4) cpusubtype(8) filetype(12) ncmds(16)
 					buf.load(fromByteOffset: 16, as: UInt32.self)
 				}
-				var offset = start + 32 // sizeof(mach_header_64)
-				for _ in 0..<min(ncmds, 256) {
+				guard ncmds > 0, ncmds < 512 else { return nil }
+				var offset = start + 32
+				for _ in 0..<ncmds {
 					try fh.seek(toOffset: offset)
-					guard let cmdData = try fh.read(upToCount: 8), cmdData.count == 8 else { return false }
+					guard let cmdData = try fh.read(upToCount: 8), cmdData.count == 8 else { return nil }
 					let (cmd, cmdsize): (UInt32, UInt32) = cmdData.withUnsafeBytes { buf in
 						(buf.load(fromByteOffset: 0, as: UInt32.self),
 						 buf.load(fromByteOffset: 4, as: UInt32.self))
 					}
 					if cmd == LC_CODE_SIGNATURE { return true }
-					guard cmdsize >= 8 else { return false }
+					guard cmdsize >= 8 else { return nil }
 					offset += UInt64(cmdsize)
 				}
-			} catch {
 				return false
+			} catch {
+				return nil
 			}
-			return false
 		}
 		
 		if magic == MH_MAGIC_64 || magic == MH_CIGAM_64 {
@@ -191,26 +200,23 @@ enum AppRuntimeGuard {
 		}
 		if magic == FAT_MAGIC || magic == FAT_CIGAM {
 			try? fh.seek(toOffset: 0)
-			guard let fat = try? fh.read(upToCount: 8), fat.count == 8 else { return false }
+			guard let fat = try? fh.read(upToCount: 8), fat.count == 8 else { return nil }
 			let nfat = fat.withUnsafeBytes { $0.load(fromByteOffset: 4, as: UInt32.self).bigEndian }
-			guard nfat > 0 else { return false }
+			guard nfat > 0, nfat < 16 else { return nil }
 			try? fh.seek(toOffset: 8)
-			guard let arch = try? fh.read(upToCount: 20), arch.count >= 12 else { return false }
+			guard let arch = try? fh.read(upToCount: 20), arch.count >= 12 else { return nil }
 			let offset = arch.withUnsafeBytes { $0.load(fromByteOffset: 8, as: UInt32.self).bigEndian }
 			return scanSlice(start: UInt64(offset))
 		}
-		// 单架构 32-bit 极少见；放行以免误杀
-		return true
+		return nil
 	}
 	
-	/// 主包关键结构：可执行文件 + Info.plist 仍在。
 	private static func isBundleStructureIntact() -> Bool {
 		guard let exec = Bundle.main.executableURL else { return false }
 		guard FileManager.default.fileExists(atPath: exec.path) else { return false }
 		guard Bundle.main.bundleIdentifier?.isEmpty == false else { return false }
 		guard Bundle.main.infoDictionary?["CFBundleShortVersionString"] != nil else { return false }
 		
-		// 被掏空 / 替换常见痕迹：可执行文件过小
 		if let attrs = try? FileManager.default.attributesOfItem(atPath: exec.path),
 		   let size = attrs[.size] as? NSNumber,
 		   size.intValue < 64_000 {
@@ -230,11 +236,9 @@ enum AppRuntimeGuard {
 	}
 	
 	private static func terminate() {
-		// 不弹窗、不打日志，降低逆向面
 		DispatchQueue.main.async {
 			exit(0)
 		}
-		// 若主队列已被卡住，硬退
 		DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) {
 			exit(0)
 		}
