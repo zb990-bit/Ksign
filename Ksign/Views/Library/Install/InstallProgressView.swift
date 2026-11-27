@@ -45,14 +45,18 @@ struct InstallProgressView: View {
 				Button {
 					UIApplication.openApp(with: id)
 				} label: {
-					Label(.localized("Open"), systemImage: "arrow.up.forward.app.fill")
-						.font(.subheadline.weight(.semibold))
-						.padding(.horizontal, 22)
-						.padding(.vertical, 8)
+					HStack(spacing: 4) {
+						Image(systemName: "arrow.up.forward.app.fill")
+							.font(.system(size: 11, weight: .semibold))
+						Text(.localized("Open"))
+							.font(.caption.weight(.semibold))
+					}
+					.padding(.horizontal, 14)
+					.padding(.vertical, 6)
 				}
 				.buttonStyle(.borderedProminent)
-				.controlSize(.regular)
-				.padding(.top, 6)
+				.controlSize(.mini)
+				.padding(.top, 4)
 				.transition(.opacity.combined(with: .scale(scale: 0.96)))
 			}
 		}

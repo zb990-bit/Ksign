@@ -17959,5 +17959,39 @@
       }
     }
   },
-  "version": "1.1"
+  "version": "1.1",
+  "Imported %@": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Imported %@"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已导入 %@"
+        }
+      }
+    }
+  },
+  "Imported %lld file(s)": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Imported %lld file(s)"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已导入 %lld 个文件"
+        }
+      }
+    }
+  }
 }

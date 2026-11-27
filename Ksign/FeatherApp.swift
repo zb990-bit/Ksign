@@ -69,6 +69,8 @@ struct FeatherApp: App {
 				if logsManager.isCapturing { logsManager.startCapture() }
 				deviceGate.checkOnLaunch()
 				appUpdate.checkOnLaunch()
+				// Share Extension 写入 App Group 后，主 App 冷启动/回前台都扫一遍
+				_ = SharedInboxImporter.importPending(showAlert: true)
 				if let block = deviceGate.blockResult {
 					DeviceGateLockWindow.present(block)
 				}
@@ -78,6 +80,9 @@ struct FeatherApp: App {
 						_showLaunchSplash = false
 					}
 				}
+			}
+			.onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+				_ = SharedInboxImporter.importPending(showAlert: true)
 			}
 			.onChange(of: deviceGate.blockResult) { block in
 				if let block {
@@ -98,6 +103,12 @@ struct FeatherApp: App {
 			let host = (url.host ?? "").lowercased()
 			if host == "udid-done" || url.path.lowercased().contains("udid-done") {
 				UDIDCaptureService.shared.handleDoneURL(url)
+				return
+			}
+			
+			// playablesign://import-shared — Share Extension 写入 App Group 后唤起
+			if host == "import-shared" || url.path.lowercased().contains("import-shared") {
+				_ = SharedInboxImporter.importPending(showAlert: true)
 				return
 			}
 
@@ -139,20 +150,72 @@ struct FeatherApp: App {
 				)
 			}
 		} else {
-			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {
-				if FileManager.default.isFileFromFileProvider(at: url) {
-					guard url.startAccessingSecurityScopedResource() else { return }
-					FR.handlePackageFile(url) { _ in }
-				} else {
-					FR.handlePackageFile(url) { _ in }
-				}
-				
-				return
+			_handleIncomingFile(url)
+		}
+	}
+	
+	/// 其他 App「分享到 / 用可玩签打开」进来的本地文件
+	private func _handleIncomingFile(_ url: URL) {
+		let scoped = url.startAccessingSecurityScopedResource()
+		defer {
+			if scoped { url.stopAccessingSecurityScopedResource() }
+		}
+		
+		let ext = url.pathExtension.lowercased()
+		switch ext {
+		case "ipa", "tipa":
+			FR.handlePackageFile(url) { _ in }
+		case "ksign":
+			UIAlertController.showAlertWithOk(
+				title: .localized("Error"),
+				message: .localized("Ksign certificate file (.ksign) is now unsupported from v1.5.1, please refer to use .p12 and .mobileprovision instead.")
+			)
+		default:
+			_importSharedFileToDocuments(url)
+		}
+	}
+	
+	/// 把外部分享的文件拷进 App 文档目录（文件页可见）
+	private func _importSharedFileToDocuments(_ url: URL) {
+		let fm = FileManager.default
+		let docs = URL.documentsDirectory
+		try? fm.createDirectoryIfNeeded(at: docs)
+		
+		var dest = docs.appendingPathComponent(url.lastPathComponent)
+		if fm.fileExists(atPath: dest.path) {
+			let base = dest.deletingPathExtension().lastPathComponent
+			let ext = dest.pathExtension
+			var i = 2
+			repeat {
+				let name = ext.isEmpty ? "\(base)_\(i)" : "\(base)_\(i).\(ext)"
+				dest = docs.appendingPathComponent(name)
+				i += 1
+			} while fm.fileExists(atPath: dest.path)
+		}
+		
+		do {
+			// 安全作用域文件需先读入再写，避免跨沙盒 copy 失败
+			if fm.isFileFromFileProvider(at: url) || !url.isFileURL {
+				let data = try Data(contentsOf: url)
+				try data.write(to: dest, options: .atomic)
+			} else {
+				try fm.copyItem(at: url, to: dest)
 			}
 			
-            if url.pathExtension == "ksign" {
-                UIAlertController.showAlertWithOk(title: .localized("Error"), message: .localized("Ksign certificate file (.ksign) is now unsupported from v1.5.1, please refer to use .p12 and .mobileprovision instead."))
-            }
+			let name = dest.lastPathComponent
+			DispatchQueue.main.async {
+				UIAlertController.showAlertWithOk(
+					title: .localized("Success"),
+					message: .localized("Imported %@", arguments: name)
+				)
+			}
+		} catch {
+			DispatchQueue.main.async {
+				UIAlertController.showAlertWithOk(
+					title: .localized("Error"),
+					message: error.localizedDescription
+				)
+			}
 		}
 	}
 	
@@ -164,8 +227,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         
-        _createPipeline()
+		_createPipeline()
         _createSourcesDirectory()
+		// 冷启动静默清一次分享收件箱（扩展唤起失败时兜底）
+		DispatchQueue.main.async {
+			_ = SharedInboxImporter.importPending(showAlert: false)
+		}
         
         _clean()
         

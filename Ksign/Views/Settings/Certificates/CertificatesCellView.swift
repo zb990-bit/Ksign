@@ -51,7 +51,7 @@ struct CertificatesCellView: View {
 	/// 图一：图标 + 名称/ID + 「类型 · 状态」与到期同一行
 	@ViewBuilder
 	private var _cardBody: some View {
-		HStack(alignment: .top, spacing: 12) {
+		HStack(alignment: .center, spacing: 12) {
 			_certBadge(size: 40, corner: 10, iconSize: 18)
 			
 			VStack(alignment: .leading, spacing: 4) {
