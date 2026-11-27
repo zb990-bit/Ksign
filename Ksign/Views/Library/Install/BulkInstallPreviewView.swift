@@ -45,9 +45,9 @@ struct BulkInstallPreviewView: View {
 	
 	/// sheet 高度：液态外圈 padding + 内卡内容 + grabber
 	static func preferredHeight(for count: Int) -> CGFloat {
-		// 图标52 + 间距8×3 + 标题16 + 进度3 + 按钮28 ≈ 123；内边距40；外圈 padding 约32；grabber/安全区约40
-		let row: CGFloat = 140
-		let chrome: CGFloat = 100
+		// 图标60 + 间距24 + 标题18 + 进度3 + 按钮28 ≈ 133；内边距40；外圈≈32；grabber/安全区≈40
+		let row: CGFloat = 155
+		let chrome: CGFloat = 110
 		if count <= 4 {
 			return row + chrome
 		}

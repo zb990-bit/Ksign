@@ -43,9 +43,9 @@ struct InstallProgressView: View {
 	@ViewBuilder
 	private var _compactBody: some View {
 		VStack(spacing: 8) {
-			// 必须把 size 传给 FRAppIconView（默认 87）；批量图标略大，避免过小
-			_appIcon(size: 52)
-				.opacity(_isPulsing && !viewModel.isCompleted ? 0.72 : 1.0)
+			// 传真实 size；批量约 60，避免裁切又不显得过小
+			_appIcon(size: 60)
+				.opacity(_isPulsing && !viewModel.isCompleted ? 0.78 : 1.0)
 				.animation(
 					viewModel.isCompleted
 						? .smooth
@@ -55,17 +55,17 @@ struct InstallProgressView: View {
 				.onAppear { _isPulsing = true }
 			
 			Text(app.name ?? .localized("Unknown"))
-				.font(.caption2.weight(.semibold))
+				.font(.caption.weight(.semibold))
 				.foregroundStyle(.primary)
 				.lineLimit(1)
 				.minimumScaleFactor(0.75)
 				.multilineTextAlignment(.center)
-				.frame(width: 72, height: 16, alignment: .center)
+				.frame(width: 78, height: 18, alignment: .center)
 			
 			ProgressView(value: min(max(viewModel.overallProgress, 0), 1))
 				.progressViewStyle(.linear)
 				.tint(Color.accentColor)
-				.frame(width: 64, height: 3)
+				.frame(width: 68, height: 3)
 			
 			Group {
 				if viewModel.isCompleted, let id = app.identifier, !id.isEmpty {
@@ -92,15 +92,16 @@ struct InstallProgressView: View {
 			}
 			.frame(height: 26)
 		}
-		.frame(width: 84, alignment: .top)
+		.frame(width: 88, alignment: .top)
 	}
 	
 	// MARK: - Full (单应用安装)
 	@ViewBuilder
 	private var _fullBody: some View {
 		VStack(spacing: 12) {
-			_appIcon(size: 54)
-				.scaleEffect(_isPulsing && !viewModel.isCompleted ? 0.85 : 0.81)
+			// 原先 54×0.81≈44 视觉过小；改为 72，脉冲只轻微缩放
+			_appIcon(size: 72)
+				.scaleEffect(_isPulsing && !viewModel.isCompleted ? 0.96 : 0.92)
 				.animation(
 					viewModel.isCompleted
 						? .smooth
