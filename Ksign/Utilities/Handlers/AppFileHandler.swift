@@ -145,15 +145,23 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		}
 		
 		let bundle = Bundle(url: appUrl)
+		let uuid = _uuid
+		let appName = bundle?.name
+		let appIdentifier = bundle?.bundleIdentifier
+		let appVersion = bundle?.version
+		let appIcon = bundle?.iconFileName
 		
-		Storage.shared.addImported(
-			uuid: _uuid,
-			appName: bundle?.name,
-			appIdentifier: bundle?.bundleIdentifier,
-			appVersion: bundle?.version,
-			appIcon: bundle?.iconFileName
-		) { _ in
-			print("[\(self._uuid)] Added to database")
+		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+			Storage.shared.addImported(
+				uuid: uuid,
+				appName: appName,
+				appIdentifier: appIdentifier,
+				appVersion: appVersion,
+				appIcon: appIcon
+			) { _ in
+				print("[\(uuid)] Added to database")
+				continuation.resume()
+			}
 		}
 	}
 	

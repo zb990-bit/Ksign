@@ -165,6 +165,7 @@ class IPADownloadManager: NSObject, ObservableObject {
                 let fileSize = attributes[.size] as? Int64 ?? 0
                 
                 let item = DownloadItem(
+                    id: DownloadItem.stableId(forFileAt: fileURL),
                     title: fileURL.lastPathComponent,
                     url: fileURL,
                     localPath: fileURL,

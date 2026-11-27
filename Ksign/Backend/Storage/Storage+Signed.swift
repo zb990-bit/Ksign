@@ -22,23 +22,31 @@ extension Storage {
 		
 		completion: @escaping (Error?) -> Void
 	) {
-		let generator = UIImpactFeedbackGenerator(style: .light)
+		let work = {
+			let generator = UIImpactFeedbackGenerator(style: .light)
+			
+			let new = Signed(context: self.context)
+			
+			new.uuid = uuid
+			new.source = source
+			new.date = Date()
+			new.certificate = certificate
+			new.identifier = appIdentifier
+			new.name = appName
+			new.icon = appIcon
+			new.version = appVersion
+			
+			if self.context.hasChanges {
+				try? self.context.save()
+			}
+			generator.impactOccurred()
+			completion(nil)
+		}
 		
-		let new = Signed(context: context)
-		
-		new.uuid = uuid
-		new.source = source
-		new.date = Date()
-		// if nil, we assume adhoc or certificate was deleted afterwards
-		new.certificate = certificate
-		// could possibly be nil, but thats fine.
-		new.identifier = appIdentifier
-		new.name = appName
-		new.icon = appIcon
-		new.version = appVersion
-		
-        saveContext()
-        generator.impactOccurred()
-        completion(nil)
+		if Thread.isMainThread {
+			work()
+		} else {
+			DispatchQueue.main.async(execute: work)
+		}
 	}
 }

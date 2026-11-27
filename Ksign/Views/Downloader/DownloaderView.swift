@@ -20,12 +20,42 @@ struct DownloaderView: View {
     @State private var showDocumentPicker = false
     @State private var fileToExport: URL?
 
+    /// 解压中的 IPA 已落在 Downloads 目录时，不要再当「已完成」重复显示一行
+    private var finishedItemsExcludingActive: [DownloadItem] {
+        let activeBases = Set(
+            libraryManager.downloads.compactMap { download -> String? in
+                let base = ((download.fileName as NSString).deletingPathExtension as String)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+                return base.isEmpty ? nil : base
+            }
+        )
+        guard !activeBases.isEmpty else { return downloadManager.finishedItems }
+        return downloadManager.finishedItems.filter { item in
+            let base = ((item.localPath.lastPathComponent as NSString).deletingPathExtension as String)
+                .lowercased()
+            if activeBases.contains(base) { return false }
+            // 并发落盘生成的 `name_2.ipa` 也视为同一任务
+            if let stripped = Self._stripNumericSuffix(base), activeBases.contains(stripped) {
+                return false
+            }
+            return true
+        }
+    }
+    
+    private static func _stripNumericSuffix(_ base: String) -> String? {
+        guard let range = base.range(of: #"_(\d+)$"#, options: .regularExpression) else { return nil }
+        let stripped = String(base[..<range.lowerBound])
+        return stripped.isEmpty ? nil : stripped
+    }
+
     var body: some View {
         NBNavigationView(.localized("Downloads"), displayMode: .inline) {
             List {
                 // 不分「下载中 / 已下载」：进行中的在前，已完成的在后
                 ForEach(Array(libraryManager.downloads.enumerated()), id: \.element.id) { index, download in
                     AppStoreDownloadItemRow(download: download)
+                        .id(download.id)
                         .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 }
                 ForEach(Array(downloadManager.activeItems.enumerated()), id: \.element.id) { index, item in
@@ -37,12 +67,13 @@ struct DownloaderView: View {
                         deleteItem: { item in deleteItem(item) },
                         pauseOrResumeItem: { item in pauseOrResumeItem(item) }
                     )
+                    .id(item.id)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty && index == 0) ? .hidden : .automatic,
                         edges: .top
                     )
                 }
-                ForEach(Array(downloadManager.finishedItems.enumerated()), id: \.element.id) { index, item in
+                ForEach(Array(finishedItemsExcludingActive.enumerated()), id: \.element.id) { index, item in
                     DownloadItemRow(
                         item: item,
                         shareItems: $shareItems,
@@ -50,6 +81,7 @@ struct DownloaderView: View {
                         exportToFiles: { item in exportToFiles(item) },
                         deleteItem: { item in deleteItem(item) }
                     )
+                    .id(item.id)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty
                          && downloadManager.activeItems.isEmpty
@@ -62,7 +94,7 @@ struct DownloaderView: View {
             .listSectionSeparator(.hidden, edges: .top)
             .environment(\.defaultMinListRowHeight, 40)
             .overlay {
-                if downloadManager.finishedItems.isEmpty && downloadManager.activeItems.isEmpty && libraryManager.downloads.isEmpty {
+                if finishedItemsExcludingActive.isEmpty && downloadManager.activeItems.isEmpty && libraryManager.downloads.isEmpty {
                     if #available(iOS 17, *) {
                         ContentUnavailableView {
                             Label(.localized("No downloaded IPAs"), systemImage: "square.and.arrow.down.fill")

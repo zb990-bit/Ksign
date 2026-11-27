@@ -17,15 +17,19 @@ struct FRAppIconView: View {
 	}
 	
 	var body: some View {
-		if
-			let iconFilePath = Storage.shared.getAppDirectory(for: _app)?.appendingPathComponent(_app.icon ?? ""),
-			let uiImage = UIImage(contentsOfFile: iconFilePath.path)
-		{
-			Image(uiImage: uiImage)
-				.appIconStyle(size: _size)
-		} else {
-			Image("App_Unknown")
-				.appIconStyle(size: _size)
+		Group {
+			if
+				let iconFilePath = Storage.shared.getAppDirectory(for: _app)?.appendingPathComponent(_app.icon ?? ""),
+				let uiImage = UIImage(contentsOfFile: iconFilePath.path)
+			{
+				Image(uiImage: uiImage)
+					.appIconStyle(size: _size)
+			} else {
+				Image("App_Unknown")
+					.appIconStyle(size: _size)
+			}
 		}
+		// 强制按 app 身份刷新，避免并发导入时 SwiftUI 复用错图标
+		.id(_app.uuid ?? _app.identifier ?? "unknown")
 	}
 }

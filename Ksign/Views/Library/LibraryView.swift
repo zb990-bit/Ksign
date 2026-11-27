@@ -52,13 +52,13 @@ struct LibraryView: View {
 	@FetchRequest(
 		entity: Signed.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \Signed.date, ascending: false)],
-		animation: .snappy
+		animation: nil
 	) private var _signedApps: FetchedResults<Signed>
 	
 	@FetchRequest(
 		entity: Imported.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \Imported.date, ascending: false)],
-		animation: .snappy
+		animation: nil
 	) private var _importedApps: FetchedResults<Imported>
 	
 	// MARK: Body
@@ -66,7 +66,7 @@ struct LibraryView: View {
 		NBNavigationView("", displayMode: .inline) {
 			NBListAdaptable {
 				if _selectedTab == 0 {
-					ForEach(Array(_filteredImportedApps.enumerated()), id: \.element.uuid) { index, app in
+					ForEach(Array(_filteredImportedApps.enumerated()), id: \.element.objectID) { index, app in
 						LibraryCellView(
 							app: app,
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
@@ -75,11 +75,12 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
+						.id(app.objectID)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
-						.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
+						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
 				} else {
-					ForEach(Array(_filteredSignedApps.enumerated()), id: \.element.uuid) { index, app in
+					ForEach(Array(_filteredSignedApps.enumerated()), id: \.element.objectID) { index, app in
 						LibraryCellView(
 							app: app,
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
@@ -88,8 +89,9 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
+						.id(app.objectID)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
-						.compatMatchedTransitionSource(id: app.uuid ?? "", ns: _namespace)
+						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
 				}
 			}

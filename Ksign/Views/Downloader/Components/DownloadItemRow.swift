@@ -202,10 +202,12 @@ struct AppStoreDownloadItemRow: View {
                 Text(download.fileName)
                     .font(.body)
                     .lineLimit(1)
+                    .id(download.id + "-name")
                 
                 Text(download.progressText)
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .id(download.id + "-progress-\(download.progressText)")
             }
             
             Spacer()

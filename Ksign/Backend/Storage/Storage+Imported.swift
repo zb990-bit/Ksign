@@ -21,22 +21,31 @@ extension Storage {
 		
 		completion: @escaping (Error?) -> Void
 	) {
-		let generator = UIImpactFeedbackGenerator(style: .light)
+		let work = {
+			let generator = UIImpactFeedbackGenerator(style: .light)
+			
+			let new = Imported(context: self.context)
+			
+			new.uuid = uuid
+			new.source = source
+			new.date = Date()
+			new.identifier = appIdentifier
+			new.name = appName
+			new.icon = appIcon
+			new.version = appVersion
+			
+			if self.context.hasChanges {
+				try? self.context.save()
+			}
+			generator.impactOccurred()
+			completion(nil)
+		}
 		
-		let new = Imported(context: context)
-		
-		new.uuid = uuid
-		new.source = source
-		new.date = Date()
-		// could possibly be nil, but thats fine.
-		// ?
-		new.identifier = appIdentifier
-		new.name = appName
-		new.icon = appIcon
-		new.version = appVersion
-		
-        saveContext()
-        generator.impactOccurred()
-        completion(nil)
+		// viewContext 必须在主线程插入；并发下载时后台写入会导致资料库列表串行/错显
+		if Thread.isMainThread {
+			work()
+		} else {
+			DispatchQueue.main.async(execute: work)
+		}
 	}
 }

@@ -44,12 +44,14 @@ struct LibraryCellView: View {
 			}
 			
 			FRAppIconView(app: app, size: 46)
+				.id(app.uuid ?? "")
 			
 			NBTitleWithSubtitleView(
 				title: app.name ?? .localized("Unknown"),
 				subtitle: _desc,
 				linelimit: 0
 			)
+			.id("\(app.uuid ?? "")-\(app.name ?? "")-\(_desc)")
 			
 			Spacer()
 			

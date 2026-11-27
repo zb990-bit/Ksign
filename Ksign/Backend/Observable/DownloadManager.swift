@@ -383,17 +383,45 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		do {
 			try FileManager.default.createDirectoryIfNeeded(at: downloadDir)
 			let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
-			let destinationURL = downloadDir.appendingPathComponent(suggestedFileName)
-			try FileManager.default.removeFileIfNeeded(at: destinationURL)
+			// 并发完成时避免互相覆盖；解压中的文件也不要被下一任务删掉
+			let destinationURL = _uniqueDownloadURL(in: downloadDir, preferredName: suggestedFileName)
 			try FileManager.default.moveItem(at: location, to: destinationURL)
+			DispatchQueue.main.async {
+				// 刷新下载页列表；解压期间由 UI 侧隐藏「已完成」重复行
+				IPADownloadManager.shared.loadDownloadedIPAs()
+				self.objectWillChange.send()
+			}
 			self.handlePachageFile(url: destinationURL, dl: download) { err in
 				if let error = err {
 					print("Error handling downloaded file: \(error.localizedDescription)")
+				}
+				DispatchQueue.main.async {
+					IPADownloadManager.shared.loadDownloadedIPAs()
+					self.objectWillChange.send()
 				}
 			}
 		} catch {
 			print("Error handling downloaded file: \(error.localizedDescription)")
 		}
+	}
+	
+	/// 在目录中生成不冲突的目标路径（保留原始文件名优先）。
+	private func _uniqueDownloadURL(in directory: URL, preferredName: String) -> URL {
+		let safeName = (preferredName as NSString).lastPathComponent
+		let preferred = safeName.isEmpty ? "download.ipa" : safeName
+		var candidate = directory.appendingPathComponent(preferred)
+		if !FileManager.default.fileExists(atPath: candidate.path) {
+			return candidate
+		}
+		let base = (preferred as NSString).deletingPathExtension
+		let ext = (preferred as NSString).pathExtension
+		var index = 2
+		repeat {
+			let name = ext.isEmpty ? "\(base)_\(index)" : "\(base)_\(index).\(ext)"
+			candidate = directory.appendingPathComponent(name)
+			index += 1
+		} while FileManager.default.fileExists(atPath: candidate.path)
+		return candidate
 	}
     
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
