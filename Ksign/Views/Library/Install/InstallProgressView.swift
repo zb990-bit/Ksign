@@ -42,9 +42,9 @@ struct InstallProgressView: View {
 	// MARK: - Compact (批量安装)
 	@ViewBuilder
 	private var _compactBody: some View {
-		VStack(spacing: 6) {
-			// 必须把 size 传给 FRAppIconView（默认 87），否则外层 frame+clipped 只会裁切大图
-			_appIcon(size: 36)
+		VStack(spacing: 8) {
+			// 必须把 size 传给 FRAppIconView（默认 87）；批量图标略大，避免过小
+			_appIcon(size: 52)
 				.opacity(_isPulsing && !viewModel.isCompleted ? 0.72 : 1.0)
 				.animation(
 					viewModel.isCompleted
@@ -92,7 +92,7 @@ struct InstallProgressView: View {
 			}
 			.frame(height: 26)
 		}
-		.frame(width: 76, alignment: .top)
+		.frame(width: 84, alignment: .top)
 	}
 	
 	// MARK: - Full (单应用安装)

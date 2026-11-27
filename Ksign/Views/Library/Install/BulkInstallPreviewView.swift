@@ -13,19 +13,21 @@ struct BulkInstallPreviewView: View {
 	var apps: [AppInfoPresentable]
 	
 	private let columns = [
-		GridItem(.adaptive(minimum: 72), spacing: 10)
+		GridItem(.adaptive(minimum: 80), spacing: 12)
 	]
 	
 	var body: some View {
+		// 与单应用 InstallPreviewView 同款：内层灰卡 + 外圈 padding，
+		// 高系统 sheet 呈现「液态」白边框，低系统则为白色外边距。
 		Group {
 			if apps.count <= 4 {
-				HStack(alignment: .top, spacing: 10) {
+				HStack(alignment: .top, spacing: 12) {
 					ForEach(apps, id: \.uuid) { app in
 						BulkInstallProgressView(app: app)
 					}
 				}
 			} else {
-				LazyVGrid(columns: columns, spacing: 12) {
+				LazyVGrid(columns: columns, spacing: 14) {
 					ForEach(apps, id: \.uuid) { app in
 						BulkInstallProgressView(app: app)
 					}
@@ -33,22 +35,23 @@ struct BulkInstallPreviewView: View {
 			}
 		}
 		.padding(.horizontal, 16)
-		// grabber 约占顶部，上边距略加大；底边略收，避免「上少下多」
-		.padding(.top, 28)
-		.padding(.bottom, 16)
-		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+		.padding(.vertical, 20)
+		.frame(maxWidth: .infinity)
 		.background(Color(UIColor.secondarySystemBackground))
+		.cornerRadius(22.5)
+		.padding()
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 	}
 	
-	/// sheet 高度：内容 + grabber + 底指示条余量
+	/// sheet 高度：液态外圈 padding + 内卡内容 + grabber
 	static func preferredHeight(for count: Int) -> CGFloat {
-		// 紧凑列实测：图标36 + 间距18 + 标题16 + 进度3 + 按钮28 ≈ 101
-		let row: CGFloat = 120
-		let chrome: CGFloat = 72 // grabber ≈20 + 上下 padding ≈44 + 安全区余量
+		// 图标52 + 间距8×3 + 标题16 + 进度3 + 按钮28 ≈ 123；内边距40；外圈 padding 约32；grabber/安全区约40
+		let row: CGFloat = 140
+		let chrome: CGFloat = 100
 		if count <= 4 {
-			return row + chrome // ≈ 192，图标已真正缩小到 36，不再裁大切图
+			return row + chrome
 		}
 		let rows = ceil(Double(count) / 4.0)
-		return CGFloat(rows) * (row + 12) + chrome
+		return CGFloat(rows) * (row + 14) + chrome
 	}
 }
