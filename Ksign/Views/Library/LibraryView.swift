@@ -214,7 +214,6 @@ struct LibraryView: View {
 					.presentationDetents([
 						.height(BulkInstallPreviewView.preferredHeight(for: apps.count))
 					])
-					.presentationContentInteraction(.scrolls)
                 .presentationDragIndicator(.visible)
             }
 			.sheet(isPresented: $_isImportingPresenting) {
