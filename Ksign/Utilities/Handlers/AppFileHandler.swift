@@ -36,8 +36,21 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		super.init()
 		print("Import initiated for: \(_ipa.lastPathComponent) with ID: \(_uuid)")
 	}
+
+	/// 供串行 GCD 队列调用：全程同步，避免 iOS 16 上 Task+信号量不可靠
+	func performImportSync() throws {
+		try copySync()
+		try extractSync()
+		try moveSync()
+		try addToDatabaseSync()
+		try? cleanSync()
+	}
 	
 	func copy() async throws {
+		try copySync()
+	}
+
+	func copySync() throws {
 		try _fileManager.createDirectoryIfNeeded(at: _uniqueWorkDir)
 		
 		let destinationURL = _uniqueWorkDir.appendingPathComponent(_ipa.lastPathComponent)
@@ -50,13 +63,16 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 	
 	func extract() async throws {
+		try extractSync()
+	}
+
+	func extractSync() throws {
 		Zip.addCustomFileExtension("ipa")
 		Zip.addCustomFileExtension("tipa")
 		
 		let download = self._download
 		let library = UserDefaults.standard.string(forKey: "Feather.extractionLibrary") ?? "Zip"
 		
-		// 在当前任务线程同步解压，不再另开 global 队列，避免与串行门闩脱节后再次并发
 		do {
 			if library == "ZIPFoundation" {
 				try _ZIPFoundation(download: download)
@@ -116,11 +132,15 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 	
 	func move() async throws {
+		try moveSync()
+	}
+
+	func moveSync() throws {
 		guard let payloadURL = uniqueWorkDirPayload else {
 			throw ImportedFileHandlerError.payloadNotFound
 		}
 		
-		let destinationURL = try await _directory()
+		let destinationURL = _directoryURL()
 		
 		guard _fileManager.fileExists(atPath: payloadURL.path) else {
 			throw ImportedFileHandlerError.payloadNotFound
@@ -133,7 +153,11 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 	
 	func addToDatabase() async throws {
-		let app = try await _directory()
+		try addToDatabaseSync()
+	}
+
+	func addToDatabaseSync() throws {
+		let app = _directoryURL()
 		
 		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
 			throw ImportedFileHandlerError.payloadNotFound
@@ -145,8 +169,8 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		let appIdentifier = bundle?.bundleIdentifier
 		let appVersion = bundle?.version
 		let appIcon = bundle?.iconFileName
-		
-		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+
+		let runInsert = {
 			Storage.shared.addImported(
 				uuid: uuid,
 				appName: appName,
@@ -155,19 +179,38 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 				appIcon: appIcon
 			) { _ in
 				print("[\(uuid)] Added to database name=\(appName ?? "nil") id=\(appIdentifier ?? "nil")")
-				continuation.resume()
+				NotificationCenter.default.post(
+					name: .featherDidImportApp,
+					object: nil,
+					userInfo: ["uuid": uuid]
+				)
 			}
+		}
+
+		// Core Data viewContext：在主线程同步写入，避免 iOS 16 异步 continuation 丢回调
+		if Thread.isMainThread {
+			runInsert()
+		} else {
+			DispatchQueue.main.sync(execute: runInsert)
 		}
 	}
 	
-	private func _directory() async throws -> URL {
-		// Documents/Feather/Unsigned/\(UUID)
+	private func _directoryURL() -> URL {
 		_fileManager.unsigned(_uuid)
 	}
 	
 	func clean() async throws {
+		try cleanSync()
+	}
+
+	func cleanSync() throws {
 		try _fileManager.removeFileIfNeeded(at: _uniqueWorkDir)
 	}
+}
+
+extension Notification.Name {
+	static let featherDidImportApp = Notification.Name("Feather.didImportApp")
+	static let featherDidFinishPackageHandling = Notification.Name("Feather.didFinishPackageHandling")
 }
 
 enum ImportedFileHandlerError: Error, CustomStringConvertible {

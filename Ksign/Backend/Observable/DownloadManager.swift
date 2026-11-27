@@ -342,9 +342,12 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 			}
 			DispatchQueue.main.async {
-				if let dl = dl, let index = DownloadManager.shared.getDownloadIndex(by: dl.id) {
-					DownloadManager.shared.downloads.remove(at: index)
+				// iOS 16：整表替换比 remove(at:) 更能触发 SwiftUI List 刷新，避免「Extracting 100%」残影
+				if let dl = dl {
+					self.downloads = self.downloads.filter { $0.id != dl.id }
 				}
+				self._updateBackgroundAudioState()
+				self.objectWillChange.send()
 				if err == nil {
 					if let dl = dl {
 						let downloadsDir = URL.documentsDirectory.appendingPathComponent("Downloads")
@@ -356,6 +359,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 					}
 					self._notifyDownloadCompleted(fileName: url.lastPathComponent)
 				}
+				IPADownloadManager.shared.loadDownloadedIPAs()
 				completion(err)
 			}
 		}

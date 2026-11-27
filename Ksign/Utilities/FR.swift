@@ -14,7 +14,7 @@ import AltSourceKit
 import IDeviceSwift
 
 enum FR {
-	/// 真正不可重入的串行队列（Swift actor 在 await 时会重入，不能用来互斥 Zip）
+	/// 不可重入串行队列：iOS 16 上不用 Task+信号量（易卡死/丢回调），全程同步解压入库
 	private static let _packageQueue = DispatchQueue(
 		label: "cn.kyzsalist.PlayableSign.packageImport",
 		qos: .userInitiated
@@ -36,30 +36,22 @@ enum FR {
 		}
 
 		_packageQueue.async {
-			let semaphore = DispatchSemaphore(value: 0)
-			let errorBox = PackageImportErrorBox()
-
-			Task {
-				let handler = AppFileHandler(file: ipa, download: download)
-				do {
-					try await handler.copy()
-					try await handler.extract()
-					try await handler.move()
-					try await handler.addToDatabase()
-					try? await handler.clean()
-				} catch {
-					try? await handler.clean()
-					errorBox.error = error
-				}
-				semaphore.signal()
+			let handler = AppFileHandler(file: ipa, download: download)
+			var resultError: Error?
+			do {
+				try handler.performImportSync()
+			} catch {
+				try? handler.cleanSync()
+				resultError = error
 			}
-
-			// 必须等当前包真正结束再放行下一包（不可用超时提前放行，否则又会并发解压）
-			semaphore.wait()
-			let resultError = errorBox.error
 
 			DispatchQueue.main.async {
 				completion(resultError)
+				NotificationCenter.default.post(
+					name: .featherDidFinishPackageHandling,
+					object: nil,
+					userInfo: ["fileName": ipa.lastPathComponent]
+				)
 			}
 		}
 	}
@@ -283,8 +275,4 @@ enum FR {
 
 private enum CertificateHandlerError: Error {
 	case invalidCertificate
-}
-
-private final class PackageImportErrorBox: @unchecked Sendable {
-	var error: Error?
 }

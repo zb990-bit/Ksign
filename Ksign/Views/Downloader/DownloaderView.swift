@@ -19,6 +19,8 @@ struct DownloaderView: View {
     @State private var shareItems: [Any] = []
     @State private var showDocumentPicker = false
     @State private var fileToExport: URL?
+    /// iOS 16：下载/解压结束后强制重建 List，避免 Extracting 100% 残影与重复行
+    @State private var listEpoch = UUID()
 
     /// 解压中的 IPA 已落在 Downloads 目录时，不要再当「已完成」重复显示一行
     private var finishedItemsExcludingActive: [DownloadItem] {
@@ -95,6 +97,7 @@ struct DownloaderView: View {
                     )
                 }
             }
+            .id(listEpoch)
             .listStyle(.plain)
             .listSectionSeparator(.hidden, edges: .top)
             .environment(\.defaultMinListRowHeight, 40)
@@ -130,9 +133,18 @@ struct DownloaderView: View {
             }
             .onChange(of: libraryManager.downloads.count) { _ in
                 downloadManager.loadDownloadedIPAs()
+                listEpoch = UUID()
             }
             .onChange(of: downloadManager.activeItems.count) { _ in
                 downloadManager.loadDownloadedIPAs()
+                listEpoch = UUID()
+            }
+            .onChange(of: downloadManager.finishedItems.count) { _ in
+                listEpoch = UUID()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .featherDidFinishPackageHandling)) { _ in
+                downloadManager.loadDownloadedIPAs()
+                listEpoch = UUID()
             }
             .fullScreenCover(item: $webViewURL) { url in
                 webViewSheet(url: url)

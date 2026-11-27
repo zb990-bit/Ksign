@@ -10,16 +10,20 @@ import SwiftUI
 struct FRAppIconView: View {
 	private var _app: AppInfoPresentable
 	private var _size: CGFloat
+	private var _identity: String
 	
 	init(app: AppInfoPresentable, size: CGFloat = 87) {
 		self._app = app
 		self._size = size
+		let dir = Storage.shared.getAppDirectory(for: app)?.path ?? ""
+		self._identity = "\(app.uuid ?? "")|\(app.icon ?? "")|\(dir)|\(app.name ?? "")"
 	}
 	
 	var body: some View {
 		Group {
 			if
 				let iconFilePath = Storage.shared.getAppDirectory(for: _app)?.appendingPathComponent(_app.icon ?? ""),
+				FileManager.default.fileExists(atPath: iconFilePath.path),
 				let uiImage = UIImage(contentsOfFile: iconFilePath.path)
 			{
 				Image(uiImage: uiImage)
@@ -29,7 +33,7 @@ struct FRAppIconView: View {
 					.appIconStyle(size: _size)
 			}
 		}
-		// 强制按 app 身份刷新，避免并发导入时 SwiftUI 复用错图标
-		.id(_app.uuid ?? _app.identifier ?? "unknown")
+		// iOS 16 List 行复用时必须用完整身份，否则会串图标
+		.id(_identity)
 	}
 }

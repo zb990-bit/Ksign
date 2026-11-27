@@ -41,11 +41,12 @@ extension Storage {
 			completion(nil)
 		}
 		
-		// viewContext 必须在主线程插入；并发下载时后台写入会导致资料库列表串行/错显
+		// viewContext 必须在主线程插入。
+		// 注意：调用方若已在 main.sync 中，必须走同步分支，不可再 async（iOS 16 易丢回调）。
 		if Thread.isMainThread {
 			work()
 		} else {
-			DispatchQueue.main.async(execute: work)
+			DispatchQueue.main.sync(execute: work)
 		}
 	}
 }

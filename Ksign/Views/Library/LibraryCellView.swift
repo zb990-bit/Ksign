@@ -78,6 +78,7 @@ struct LibraryCellView: View {
 			}
 		}
 		.padding(.vertical, 1)
+		.id("cell-\(app.uuid ?? "")-\(app.name ?? "")-\(app.icon ?? "")-\(app.identifier ?? "")")
 		.scaleEffect(_isSelected ? 0.98 : 1.0)
 		.contentShape(Rectangle())
 		.onTapGesture {

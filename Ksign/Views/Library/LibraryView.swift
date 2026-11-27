@@ -25,6 +25,8 @@ struct LibraryView: View {
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
 	@State private var _searchText = ""
 	@State private var _selectedTab: Int = 0 // 0 for Downloaded, 1 for Signed
+	/// iOS 16：并发导入后强制重建列表，否则行会复用成错误图标/名称
+	@State private var _listEpoch = UUID()
 	
 	// MARK: Edit Mode
     @State private var _isEditMode: EditMode = .inactive
@@ -75,8 +77,7 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
-						// objectID + uuid 双键，并发导入后避免行内容串到另一条
-						.id("\(app.objectID.uriRepresentation().absoluteString)-\(app.uuid ?? "")-\(app.name ?? "")")
+						.id("imp-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
@@ -90,14 +91,27 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
-						.id("\(app.objectID.uriRepresentation().absoluteString)-\(app.uuid ?? "")-\(app.name ?? "")")
+						.id("sig-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
 				}
 			}
+			.id(_listEpoch)
 			.environment(\.defaultMinListRowHeight, 52)
 			.searchable(text: $_searchText, placement: .platform())
+			.onReceive(NotificationCenter.default.publisher(for: .featherDidImportApp)) { _ in
+				_listEpoch = UUID()
+			}
+			.onReceive(NotificationCenter.default.publisher(for: .featherDidFinishPackageHandling)) { _ in
+				_listEpoch = UUID()
+			}
+			.onChange(of: _importedApps.count) { _ in
+				_listEpoch = UUID()
+			}
+			.onChange(of: _signedApps.count) { _ in
+				_listEpoch = UUID()
+			}
             .overlay {
                 if
                     _filteredSignedApps.isEmpty,
