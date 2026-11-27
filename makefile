@@ -51,10 +51,10 @@ $(SCHEMES): deps
 	find "$(STAGE)/Payload/$@.app" -depth \( -name '*.framework' -o -name '*.dylib' \) -print0 \
 	  | xargs -0 -I{} codesign --force --sign - --timestamp=none "{}" || true
 
-	if [ -d "$(STAGE)/Payload/$@.app/PlugIns/ShareExtension.appex" ]; then
+	@if [ -d "$(STAGE)/Payload/$@.app/PlugIns/ShareExtension.appex" ]; then \
 		codesign --force --sign - --timestamp=none \
 		  --entitlements $(SHARE_ENTITLEMENTS) \
-		  "$(STAGE)/Payload/$@.app/PlugIns/ShareExtension.appex"
+		  "$(STAGE)/Payload/$@.app/PlugIns/ShareExtension.appex"; \
 	fi
 
 	codesign --force --sign - --timestamp=none \
