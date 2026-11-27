@@ -43,9 +43,8 @@ struct InstallProgressView: View {
 	@ViewBuilder
 	private var _compactBody: some View {
 		VStack(spacing: 6) {
-			_appIcon(size: 40)
-				.frame(width: 40, height: 40)
-				.clipped()
+			// 必须把 size 传给 FRAppIconView（默认 87），否则外层 frame+clipped 只会裁切大图
+			_appIcon(size: 36)
 				.opacity(_isPulsing && !viewModel.isCompleted ? 0.72 : 1.0)
 				.animation(
 					viewModel.isCompleted
@@ -182,16 +181,14 @@ struct InstallProgressView: View {
 	@ViewBuilder
 	private func _appIcon(size: CGFloat) -> some View {
 		ZStack {
-			FRAppIconView(app: app)
+			FRAppIconView(app: app, size: size)
 				.opacity(0.2)
-				.frame(width: size, height: size)
 				.foregroundStyle(Color.black)
 			
-			FRAppIconView(app: app)
-				.frame(width: size, height: size)
+			FRAppIconView(app: app, size: size)
 				.mask(
 					ZStack {
-						Circle().strokeBorder(Color.white, lineWidth: compact ? 3.5 : 4.5)
+						Circle().strokeBorder(Color.white, lineWidth: compact ? 3.0 : 4.5)
 						PieShape(progress: viewModel.overallProgress)
 							.scaleEffect(viewModel.isCompleted ? 2.2 : 1)
 							.animation(.smooth, value: viewModel.isCompleted)
@@ -200,6 +197,7 @@ struct InstallProgressView: View {
 				.animation(.smooth, value: viewModel.overallProgress)
 		}
 		.frame(width: size, height: size)
+		.accessibilityHidden(true)
 	}
 	
 	private func _freezeElapsed() {

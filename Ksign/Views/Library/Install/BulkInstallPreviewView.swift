@@ -13,7 +13,7 @@ struct BulkInstallPreviewView: View {
 	var apps: [AppInfoPresentable]
 	
 	private let columns = [
-		GridItem(.adaptive(minimum: 76), spacing: 10)
+		GridItem(.adaptive(minimum: 72), spacing: 10)
 	]
 	
 	var body: some View {
@@ -33,20 +33,20 @@ struct BulkInstallPreviewView: View {
 			}
 		}
 		.padding(.horizontal, 16)
-		.padding(.top, 20)
-		.padding(.bottom, 24)
-		.frame(maxWidth: .infinity, alignment: .top)
+		// grabber 约占顶部，上边距略加大；底边略收，避免「上少下多」
+		.padding(.top, 28)
+		.padding(.bottom, 16)
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 		.background(Color(UIColor.secondarySystemBackground))
 	}
 	
-	/// 给 sheet presentationDetents 用的合适高度（含 grabber / 安全区余量）
+	/// sheet 高度：内容 + grabber + 底指示条余量
 	static func preferredHeight(for count: Int) -> CGFloat {
-		// 紧凑列：图标40 + 间距6×3 + 标题16 + 进度3 + 按钮≈32 ≈ 109
-		// 再加上下内边距 44 + grabber/底安全区 ≈ 56
-		let row: CGFloat = 170
-		let chrome: CGFloat = 56
+		// 紧凑列实测：图标36 + 间距18 + 标题16 + 进度3 + 按钮28 ≈ 101
+		let row: CGFloat = 120
+		let chrome: CGFloat = 72 // grabber ≈20 + 上下 padding ≈44 + 安全区余量
 		if count <= 4 {
-			return row + chrome // ≈ 226，避免图标被裁切
+			return row + chrome // ≈ 192，图标已真正缩小到 36，不再裁大切图
 		}
 		let rows = ceil(Double(count) / 4.0)
 		return CGFloat(rows) * (row + 12) + chrome
