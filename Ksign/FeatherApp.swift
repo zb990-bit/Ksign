@@ -231,10 +231,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         
 		_createPipeline()
         _createSourcesDirectory()
-		// 冷启动静默清一次分享收件箱（扩展唤起失败时兜底）
-		DispatchQueue.main.async {
-			_ = SharedInboxImporter.importPending(showAlert: false)
-		}
+		// 分享收件箱由 onAppear / 回前台 / import-shared 统一导入（带弹窗），避免此处静默抢先导致双导入
         
         _clean()
         

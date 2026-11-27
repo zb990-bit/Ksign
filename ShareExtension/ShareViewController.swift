@@ -136,22 +136,27 @@ final class ShareViewController: UIViewController {
 		try? groupID.data(using: .utf8)?.write(to: marker, options: .atomic)
 		
 		var saved: [URL] = []
+		var savedNames = Set<String>()
+		var savedFingerprints = Set<String>()
 		for url in urls {
 			let scoped = url.startAccessingSecurityScopedResource()
 			defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 			
 			let name = url.lastPathComponent.isEmpty ? UUID().uuidString : url.lastPathComponent
-			var dest = inbox.appendingPathComponent(name)
-			if FileManager.default.fileExists(atPath: dest.path) {
-				let base = dest.deletingPathExtension().lastPathComponent
-				let ext = dest.pathExtension
-				var i = 2
-				repeat {
-					let n = ext.isEmpty ? "\(base)_\(i)" : "\(base)_\(i).\(ext)"
-					dest = inbox.appendingPathComponent(n)
-					i += 1
-				} while FileManager.default.fileExists(atPath: dest.path)
+			// 同名 / 同内容只存一份，避免微信等来源双 attachment 导致资料库重复
+			let nameKey = name.lowercased()
+			if savedNames.contains(nameKey) { continue }
+			if FileManager.default.fileExists(atPath: inbox.appendingPathComponent(name).path) {
+				savedNames.insert(nameKey)
+				continue
 			}
+			let fingerprint = Self.fileFingerprint(url)
+			if savedFingerprints.contains(fingerprint) { continue }
+			
+			savedNames.insert(nameKey)
+			savedFingerprints.insert(fingerprint)
+			
+			let dest = inbox.appendingPathComponent(name)
 			
 			do {
 				if FileManager.default.fileExists(atPath: url.path) {
@@ -166,6 +171,20 @@ final class ShareViewController: UIViewController {
 			}
 		}
 		return saved
+	}
+	
+	private static func fileFingerprint(_ url: URL) -> String {
+		let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+		guard let handle = try? FileHandle(forReadingFrom: url) else {
+			return "\(url.lastPathComponent.lowercased())|\(size)"
+		}
+		defer { try? handle.close() }
+		let head = (try? handle.read(upToCount: 64)) ?? Data()
+		if size > 128 {
+			try? handle.seek(toOffset: UInt64(size - 64))
+		}
+		let tail = (try? handle.read(upToCount: 64)) ?? Data()
+		return "\(size)|\(head.base64EncodedString())|\(tail.base64EncodedString())"
 	}
 	
 	private func finish(openHost: Bool) {
