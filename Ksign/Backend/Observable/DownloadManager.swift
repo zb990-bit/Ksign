@@ -50,7 +50,10 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 	
 	let id: String
 	let url: URL
-	let fileName: String
+	/// 展示/去重用文件名；落盘后会更新为 suggestedFilename
+	var fileName: String
+	/// 实际保存路径（Downloads 或临时目录），用于与已完成列表去重
+	var savedFileURL: URL?
 	let onlyArchiving: Bool
     
     init(
@@ -388,6 +391,12 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			let destinationURL = _uniqueDownloadURL(in: downloadDir, preferredName: suggestedFileName)
 			try FileManager.default.moveItem(at: location, to: destinationURL)
 			DispatchQueue.main.async {
+				download.fileName = destinationURL.lastPathComponent
+				download.savedFileURL = destinationURL
+				download.progress = 1.0
+				if download.unpackageProgress <= 0 {
+					download.unpackageProgress = 0.01
+				}
 				// 刷新下载页列表；解压期间由 UI 侧隐藏「已完成」重复行
 				IPADownloadManager.shared.loadDownloadedIPAs()
 				self.objectWillChange.send()
@@ -398,6 +407,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 				DispatchQueue.main.async {
 					IPADownloadManager.shared.loadDownloadedIPAs()
+					self._updateBackgroundAudioState()
 					self.objectWillChange.send()
 				}
 			}

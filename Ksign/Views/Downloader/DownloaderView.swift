@@ -22,20 +22,25 @@ struct DownloaderView: View {
 
     /// 解压中的 IPA 已落在 Downloads 目录时，不要再当「已完成」重复显示一行
     private var finishedItemsExcludingActive: [DownloadItem] {
+        let activePaths = Set(
+            libraryManager.downloads.compactMap { $0.savedFileURL?.standardizedFileURL.path }
+        )
         let activeBases = Set(
             libraryManager.downloads.compactMap { download -> String? in
-                let base = ((download.fileName as NSString).deletingPathExtension as String)
+                let name = download.savedFileURL?.lastPathComponent ?? download.fileName
+                let base = ((name as NSString).deletingPathExtension as String)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .lowercased()
                 return base.isEmpty ? nil : base
             }
         )
-        guard !activeBases.isEmpty else { return downloadManager.finishedItems }
+        guard !activeBases.isEmpty || !activePaths.isEmpty else { return downloadManager.finishedItems }
         return downloadManager.finishedItems.filter { item in
+            let path = item.localPath.standardizedFileURL.path
+            if activePaths.contains(path) { return false }
             let base = ((item.localPath.lastPathComponent as NSString).deletingPathExtension as String)
                 .lowercased()
             if activeBases.contains(base) { return false }
-            // 并发落盘生成的 `name_2.ipa` 也视为同一任务
             if let stripped = Self._stripNumericSuffix(base), activeBases.contains(stripped) {
                 return false
             }

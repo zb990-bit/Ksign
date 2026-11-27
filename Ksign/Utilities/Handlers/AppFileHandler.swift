@@ -56,21 +56,17 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		let download = self._download
 		let library = UserDefaults.standard.string(forKey: "Feather.extractionLibrary") ?? "Zip"
 		
-		try await withCheckedThrowingContinuation { continuation in
-			DispatchQueue.global(qos: .utility).async {
-				do {
-					if library == "ZIPFoundation" {
-						try self._ZIPFoundation(download: download)
-					} else {
-						try self._Zip(download: download)
-					}
-					self.uniqueWorkDirPayload = self._uniqueWorkDir.appendingPathComponent("Payload")
-					continuation.resume()
-				} catch {
-					print("[\(self._uuid)] Extraction error: \(error.localizedDescription)")
-					continuation.resume(throwing: error)
-				}
+		// 在当前任务线程同步解压，不再另开 global 队列，避免与串行门闩脱节后再次并发
+		do {
+			if library == "ZIPFoundation" {
+				try _ZIPFoundation(download: download)
+			} else {
+				try _Zip(download: download)
 			}
+			uniqueWorkDirPayload = _uniqueWorkDir.appendingPathComponent("Payload")
+		} catch {
+			print("[\(_uuid)] Extraction error: \(error.localizedDescription)")
+			throw error
 		}
 	}
 	
