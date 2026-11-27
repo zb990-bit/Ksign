@@ -30,7 +30,7 @@ struct BulkInstallProgressView: View {
     
     var body: some View {
         ZStack {
-            InstallProgressView(app: app, viewModel: viewModel)
+            InstallProgressView(app: app, viewModel: viewModel, compact: true)
 
             InstallTriggerWebView(
                 html: installer.html,

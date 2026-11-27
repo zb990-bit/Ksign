@@ -18,23 +18,25 @@ struct BulkInstallPreviewView: View {
     
     var body: some View {
         if apps.count <= 3 {
-             HStack(spacing: 20) {
+             HStack(alignment: .top, spacing: 12) {
                  ForEach(apps, id: \.uuid) { app in
                      BulkInstallProgressView(app: app)
-                         .padding(.horizontal)
+                         .frame(maxWidth: .infinity)
                  }
-                 
              }
+             .padding(.horizontal, 16)
+             .padding(.vertical, 20)
              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
              .background(Color(UIColor.secondarySystemBackground))
              .cornerRadius(22.5)
              .padding()
         } else {
-             LazyVGrid(columns: columns, spacing: 20) {
+             LazyVGrid(columns: columns, spacing: 16) {
                  ForEach(apps, id: \.uuid) { app in
                      BulkInstallProgressView(app: app)
                  }
              }
+             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(Color(UIColor.secondarySystemBackground))
             .cornerRadius(22.5)

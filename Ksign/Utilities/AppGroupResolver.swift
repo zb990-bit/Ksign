@@ -3,10 +3,11 @@
 //  Ksign
 //
 //  KYQ / 侧载重签常会改写 App Group ID；运行时探测实际可用分组。
+//  SecTask* 对 Swift/appex 编译不可见，统一用 dlsym 运行时解析。
 //
 
 import Foundation
-import Security
+import Darwin
 
 enum AppGroupResolver {
 	static let preferredID = "group.cn.kyzsalist.PlayableSign"
@@ -38,15 +39,34 @@ enum AppGroupResolver {
 	}
 	
 	static func entitlementAppGroups() -> [String] {
-		guard let task = SecTaskCreateFromSelf(nil) else { return [] }
+		typealias CreateFn = @convention(c) (CFAllocator?) -> OpaquePointer?
+		typealias CopyFn = @convention(c) (
+			OpaquePointer?,
+			CFString,
+			UnsafeMutablePointer<Unmanaged<CFError>?>?
+		) -> Unmanaged<CFTypeRef>?
+		
+		let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+		guard
+			let createSym = dlsym(rtldDefault, "SecTaskCreateFromSelf"),
+			let copySym = dlsym(rtldDefault, "SecTaskCopyValueForEntitlement")
+		else {
+			return []
+		}
+		
+		let create = unsafeBitCast(createSym, to: CreateFn.self)
+		let copy = unsafeBitCast(copySym, to: CopyFn.self)
+		
+		guard let task = create(nil) else { return [] }
 		var error: Unmanaged<CFError>?
-		guard let value = SecTaskCopyValueForEntitlement(
+		guard let unmanaged = copy(
 			task,
 			"com.apple.security.application-groups" as CFString,
 			&error
 		) else {
 			return []
 		}
+		let value = unmanaged.takeUnretainedValue()
 		return (value as? [String]) ?? []
 	}
 }
