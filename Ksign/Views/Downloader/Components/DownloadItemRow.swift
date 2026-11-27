@@ -35,12 +35,15 @@ struct DownloadItemRow: View {
         self.pauseOrResumeItem = pauseOrResumeItem
     }
     
+    private var leadingKind: DownloadRowIconKind {
+        if item.isFinished { return .finished }
+        if item.isPaused { return .paused }
+        return .downloading
+    }
+    
     var body: some View {
         HStack(spacing: 10) {
-            DownloadRowLeadingIcon(
-                systemName: item.isFinished ? "doc.zipper" : "arrow.down.document",
-                pulsing: !item.isFinished && !item.isPaused
-            )
+            DownloadRowLeadingBadge(kind: leadingKind)
             
             if item.isFinished {
                 VStack(alignment: .leading, spacing: 2) {
@@ -59,7 +62,8 @@ struct DownloadItemRow: View {
                     sizeText: item.sizeProgressText,
                     statusText: item.statusLabel,
                     statusTint: item.isPaused ? DownloadProgressStyle.accent : .secondary,
-                    canTogglePause: item.progress <= 0.75,
+                    showPauseControl: true,
+                    isPaused: item.isPaused,
                     onTogglePause: { pauseOrResumeItem?(item) }
                 )
             }
@@ -142,22 +146,24 @@ struct DownloadItemRow: View {
 struct AppStoreDownloadItemRow: View {
     @ObservedObject var download: Download
     
-    private var canTogglePause: Bool {
-        download.unpackageProgress <= 0 && download.overallProgress <= 0.75
+    /// 仅下载阶段可暂停；解压中不可打断
+    private var canPause: Bool {
+        download.unpackageProgress <= 0
+    }
+    
+    private var leadingKind: DownloadRowIconKind {
+        if download.unpackageProgress > 0 { return .extracting }
+        if download.isPaused { return .paused }
+        return .downloading
     }
     
     private var statusTint: Color {
-        if download.isPaused { return DownloadProgressStyle.accent }
-        if download.unpackageProgress > 0 { return .secondary }
-        return .secondary
+        download.isPaused ? DownloadProgressStyle.accent : .secondary
     }
     
     var body: some View {
         HStack(spacing: 10) {
-            DownloadRowLeadingIcon(
-                systemName: download.unpackageProgress > 0 ? "doc.zipper" : "arrow.down.document",
-                pulsing: !download.isPaused && download.unpackageProgress <= 0
-            )
+            DownloadRowLeadingBadge(kind: leadingKind)
             
             DownloadProgressContent(
                 title: download.fileName,
@@ -165,7 +171,8 @@ struct AppStoreDownloadItemRow: View {
                 sizeText: download.sizeProgressText,
                 statusText: download.statusLabel,
                 statusTint: statusTint,
-                canTogglePause: canTogglePause,
+                showPauseControl: canPause,
+                isPaused: download.isPaused,
                 onTogglePause: {
                     if download.isPaused {
                         DownloadManager.shared.resumeDownload(download)
@@ -187,34 +194,54 @@ struct AppStoreDownloadItemRow: View {
     }
 }
 
-// MARK: - Shared progress chrome (图二横向条 + 尺寸/状态)
+// MARK: - Shared progress chrome
 
 private enum DownloadProgressStyle {
-    /// 图二橙色进度
     static let accent = Color(red: 1.0, green: 0.584, blue: 0.0)
     static let track = Color(red: 0.90, green: 0.88, blue: 0.85)
     static let barHeight: CGFloat = 3
+    static let badgeSize: CGFloat = 36
 }
 
-private struct DownloadRowLeadingIcon: View {
-    let systemName: String
-    let pulsing: Bool
+private enum DownloadRowIconKind {
+    case downloading
+    case paused
+    case extracting
+    case finished
+    
+    /// iOS 16 可用符号（勿用 arrow.down.document，iOS 17+ 才会显示）
+    var systemName: String {
+        switch self {
+        case .downloading: return "arrow.down.circle.fill"
+        case .paused: return "pause.circle.fill"
+        case .extracting: return "archivebox.fill"
+        case .finished: return "doc.fill"
+        }
+    }
+    
+    var tint: Color {
+        switch self {
+        case .paused: return DownloadProgressStyle.accent
+        case .extracting: return .accentColor
+        case .downloading, .finished: return .accentColor
+        }
+    }
+}
+
+private struct DownloadRowLeadingBadge: View {
+    let kind: DownloadRowIconKind
     
     var body: some View {
-        Group {
-            if #available(iOS 17.0, *), pulsing {
-                Image(systemName: systemName)
-                    .font(.title3)
-                    .foregroundColor(.accentColor)
-                    .symbolEffect(.pulse)
-            } else {
-                Image(systemName: systemName)
-                    .font(.title3)
-                    .foregroundColor(.accentColor)
-            }
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(kind.tint.opacity(0.14))
+            Image(systemName: kind.systemName)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(kind.tint)
+                .symbolRenderingMode(.hierarchical)
         }
-        .frame(width: 28, height: 28)
-        .contentShape(Rectangle())
+        .frame(width: DownloadProgressStyle.badgeSize, height: DownloadProgressStyle.badgeSize)
+        .accessibilityHidden(true)
     }
 }
 
@@ -224,7 +251,8 @@ private struct DownloadProgressContent: View {
     let sizeText: String
     let statusText: String
     let statusTint: Color
-    let canTogglePause: Bool
+    let showPauseControl: Bool
+    let isPaused: Bool
     let onTogglePause: () -> Void
     
     var body: some View {
@@ -254,17 +282,35 @@ private struct DownloadProgressContent: View {
                 
                 Spacer(minLength: 4)
                 
-                Text(statusText)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(statusTint)
-                    .lineLimit(1)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard canTogglePause else { return }
+                if showPauseControl {
+                    Button(action: {
                         let generator = UIImpactFeedbackGenerator(style: .light)
                         generator.impactOccurred()
                         onTogglePause()
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(isPaused ? "继续" : statusText)
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundColor(isPaused ? DownloadProgressStyle.accent : statusTint)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(isPaused
+                                      ? DownloadProgressStyle.accent.opacity(0.14)
+                                      : Color.secondary.opacity(0.10))
+                        )
                     }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(statusText)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(statusTint)
+                        .lineLimit(1)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
