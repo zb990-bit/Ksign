@@ -226,6 +226,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+		// 反调试 + 完整性巡检（Release）；须尽早启动
+		AppRuntimeGuard.start()
         
 		_createPipeline()
         _createSourcesDirectory()
