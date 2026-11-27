@@ -37,59 +37,31 @@ struct DownloadItemRow: View {
     
     var body: some View {
         HStack(spacing: 10) {
+            DownloadRowLeadingIcon(
+                systemName: item.isFinished ? "doc.zipper" : "arrow.down.document",
+                pulsing: !item.isFinished && !item.isPaused
+            )
+            
             if item.isFinished {
-                Image(systemName: "doc.zipper")
-                    .font(.title3)
-                    .foregroundColor(.accentColor)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.body)
+                        .lineLimit(1)
+                    Text(item.formattedFileSize)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer(minLength: 0)
             } else {
-                if #available(iOS 17.0, *), !item.isPaused {
-                    Image(systemName: "arrow.down.document")
-                        .font(.title3)
-                        .foregroundColor(.accentColor)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                        .symbolEffect(.pulse)
-                } else {
-                    Image(systemName: "arrow.down.document")
-                        .font(.title3)
-                        .foregroundColor(.accentColor)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title)
-                    .font(.body)
-                    .lineLimit(1)
-                
-                Text(item.isFinished ? item.formattedFileSize : item.progressText)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            if !item.isFinished {
-                ZStack {
-                    Circle()
-                        .trim(from: 0, to: item.progress)
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 28, height: 28)
-                        .animation(.smooth, value: item.progress)
-
-                    Image(systemName: controlIconName)
-                        .foregroundStyle(.tint)
-                        .font(.caption).bold()
-                }
-                .onTapGesture {
-                    if item.progress <= 0.75 {
-                        pauseOrResumeItem?(item)
-                    }
-                }
-                .buttonStyle(.plain)
+                DownloadProgressContent(
+                    title: item.title,
+                    progress: item.progress,
+                    sizeText: item.sizeProgressText,
+                    statusText: item.statusLabel,
+                    statusTint: item.isPaused ? DownloadProgressStyle.accent : .secondary,
+                    canTogglePause: item.progress <= 0.75,
+                    onTogglePause: { pauseOrResumeItem?(item) }
+                )
             }
         }
         .padding(.vertical, 1)
@@ -114,11 +86,6 @@ struct DownloadItemRow: View {
         .swipeActions(edge: .trailing) {
             swipeActions()
         }
-    }
-    
-    private var controlIconName: String {
-        if item.progress >= 0.75 { return "archivebox" }
-        return item.isPaused ? "play.fill" : "pause.fill"
     }
     
     @ViewBuilder
@@ -174,64 +141,39 @@ struct DownloadItemRow: View {
 
 struct AppStoreDownloadItemRow: View {
     @ObservedObject var download: Download
-//    let app: ASRepository.App
     
-    private var controlIconName: String {
-        if download.overallProgress >= 0.75 { return "archivebox" }
-        return download.isPaused ? "play.fill" : "pause.fill"
+    private var canTogglePause: Bool {
+        download.unpackageProgress <= 0 && download.overallProgress <= 0.75
+    }
+    
+    private var statusTint: Color {
+        if download.isPaused { return DownloadProgressStyle.accent }
+        if download.unpackageProgress > 0 { return .secondary }
+        return .secondary
     }
     
     var body: some View {
         HStack(spacing: 10) {
-            if #available(iOS 17.0, *), !download.isPaused {
-                Image(systemName: download.unpackageProgress > 0 ? "doc.zipper" : "arrow.down.document")
-                    .font(.title3)
-                    .foregroundColor(.accentColor)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-                    .symbolEffect(.pulse)
-            } else {
-                Image(systemName: download.unpackageProgress > 0 ? "doc.zipper" : "arrow.down.document")
-                    .font(.title3)
-                    .foregroundColor(.accentColor)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
+            DownloadRowLeadingIcon(
+                systemName: download.unpackageProgress > 0 ? "doc.zipper" : "arrow.down.document",
+                pulsing: !download.isPaused && download.unpackageProgress <= 0
+            )
             
-            VStack(alignment: .leading, spacing: 1) {
-                Text(download.fileName)
-                    .font(.body)
-                    .lineLimit(1)
-                    .id(download.id + "-name")
-                
-                Text(download.progressText)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .id(download.id + "-progress-\(download.progressText)")
-            }
-            
-            Spacer()
-            ZStack {
-                Circle()
-                    .trim(from: 0, to: download.overallProgress)
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 28, height: 28)
-                    .animation(.smooth, value:  download.overallProgress)
-
-                Image(systemName: controlIconName)
-                    .foregroundStyle(.tint)
-                    .font(.caption).bold()
-                }
-                .onTapGesture {
-                    if download.overallProgress <= 0.75 {
-                        if download.isPaused {
-                            DownloadManager.shared.resumeDownload(download)
-                        } else {
-                            DownloadManager.shared.pauseDownload(download)
-                        }
+            DownloadProgressContent(
+                title: download.fileName,
+                progress: download.displayProgress,
+                sizeText: download.sizeProgressText,
+                statusText: download.statusLabel,
+                statusTint: statusTint,
+                canTogglePause: canTogglePause,
+                onTogglePause: {
+                    if download.isPaused {
+                        DownloadManager.shared.resumeDownload(download)
+                    } else {
+                        DownloadManager.shared.pauseDownload(download)
                     }
                 }
+            )
         }
         .padding(.vertical, 1)
         .contentShape(Rectangle())
@@ -242,5 +184,124 @@ struct AppStoreDownloadItemRow: View {
                 Label(.localized("Delete"), systemImage: "trash")
             }
         }
+    }
+}
+
+// MARK: - Shared progress chrome (图二横向条 + 尺寸/状态)
+
+private enum DownloadProgressStyle {
+    /// 图二橙色进度
+    static let accent = Color(red: 1.0, green: 0.584, blue: 0.0)
+    static let track = Color(red: 0.90, green: 0.88, blue: 0.85)
+    static let barHeight: CGFloat = 3
+}
+
+private struct DownloadRowLeadingIcon: View {
+    let systemName: String
+    let pulsing: Bool
+    
+    var body: some View {
+        Group {
+            if #available(iOS 17.0, *), pulsing {
+                Image(systemName: systemName)
+                    .font(.title3)
+                    .foregroundColor(.accentColor)
+                    .symbolEffect(.pulse)
+            } else {
+                Image(systemName: systemName)
+                    .font(.title3)
+                    .foregroundColor(.accentColor)
+            }
+        }
+        .frame(width: 28, height: 28)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct DownloadProgressContent: View {
+    let title: String
+    let progress: Double
+    let sizeText: String
+    let statusText: String
+    let statusTint: Color
+    let canTogglePause: Bool
+    let onTogglePause: () -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.body)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(DownloadProgressStyle.track)
+                    Capsule()
+                        .fill(DownloadProgressStyle.accent)
+                        .frame(width: max(0, geo.size.width * min(max(progress, 0), 1)))
+                        .animation(.easeOut(duration: 0.2), value: progress)
+                }
+            }
+            .frame(height: DownloadProgressStyle.barHeight)
+            
+            HStack(alignment: .center, spacing: 8) {
+                Text(sizeText)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                Spacer(minLength: 4)
+                
+                Text(statusText)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(statusTint)
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard canTogglePause else { return }
+                        let generator = UIImpactFeedbackGenerator(style: .light)
+                        generator.impactOccurred()
+                        onTogglePause()
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Display helpers
+
+private extension DownloadItem {
+    var sizeProgressText: String {
+        "\(bytesDownloaded.formattedByteCount) / \(totalBytes.formattedByteCount)"
+    }
+    
+    var statusLabel: String {
+        if isPaused { return "已暂停" }
+        return "\(Int(progress * 100))%"
+    }
+}
+
+private extension Download {
+    var displayProgress: Double {
+        if unpackageProgress > 0 { return unpackageProgress }
+        return progress
+    }
+    
+    var sizeProgressText: String {
+        if unpackageProgress > 0 {
+            return "解压中"
+        }
+        return "\(bytesDownloaded.formattedByteCount) / \(totalBytes.formattedByteCount)"
+    }
+    
+    var statusLabel: String {
+        if isPaused { return "已暂停" }
+        if unpackageProgress > 0 {
+            return "\(Int(unpackageProgress * 100))%"
+        }
+        return "\(Int(progress * 100))%"
     }
 }
