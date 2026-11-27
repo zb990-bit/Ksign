@@ -44,14 +44,12 @@ struct LibraryCellView: View {
 			}
 			
 			FRAppIconView(app: app, size: 46)
-				.id(app.uuid ?? "")
 			
 			NBTitleWithSubtitleView(
 				title: app.name ?? .localized("Unknown"),
 				subtitle: _desc,
 				linelimit: 0
 			)
-			.id("\(app.uuid ?? "")-\(app.name ?? "")-\(_desc)")
 			
 			Spacer()
 			
@@ -78,7 +76,6 @@ struct LibraryCellView: View {
 			}
 		}
 		.padding(.vertical, 1)
-		.id("cell-\(app.uuid ?? "")-\(app.name ?? "")-\(app.icon ?? "")-\(app.identifier ?? "")")
 		.scaleEffect(_isSelected ? 0.98 : 1.0)
 		.contentShape(Rectangle())
 		.onTapGesture {
