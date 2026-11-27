@@ -206,11 +206,12 @@ struct LibraryView: View {
 				}
 			}
             .sheet(isPresented: $_isBulkInstallingPresenting) {
-                BulkInstallPreviewView(apps: _selectedApps.compactMap { id in
-                    (_importedApps.first(where: { $0.uuid == id }) as AppInfoPresentable?)
-                    ?? (_signedApps.first(where: { $0.uuid == id }) as AppInfoPresentable?)
-                })
-                .presentationDetents([.medium, .large])
+				let apps = _selectedApps.compactMap { id in
+					(_importedApps.first(where: { $0.uuid == id }) as AppInfoPresentable?)
+					?? (_signedApps.first(where: { $0.uuid == id }) as AppInfoPresentable?)
+				}
+                BulkInstallPreviewView(apps: apps)
+					.presentationDetents([.height(BulkInstallPreviewView.preferredHeight(for: apps.count))])
                 .presentationDragIndicator(.visible)
             }
 			.sheet(isPresented: $_isImportingPresenting) {

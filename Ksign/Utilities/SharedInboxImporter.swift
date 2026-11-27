@@ -32,7 +32,6 @@ enum SharedInboxImporter {
 		
 		var count = 0
 		for url in files {
-			// 跳过内部标记
 			if url.lastPathComponent.hasPrefix(".") { continue }
 			
 			let isFile = (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) ?? true
@@ -55,13 +54,30 @@ enum SharedInboxImporter {
 		
 		if count > 0, showAlert {
 			DispatchQueue.main.async {
-				UIAlertController.showAlertWithOk(
-					title: .localized("Success"),
-					message: .localized("Imported %lld file(s)", arguments: count)
-				)
+				_showImportSuccessAlert()
 			}
 		}
 		return count
+	}
+	
+	private static func _showImportSuccessAlert() {
+		guard let presenter = UIApplication.topViewController() else { return }
+		
+		let alert = UIAlertController(title: "导入成功", message: nil, preferredStyle: .alert)
+		
+		let paragraph = NSMutableParagraphStyle()
+		paragraph.alignment = .center
+		paragraph.lineBreakMode = .byClipping
+		let message = NSAttributedString(
+			string: "文件已导入到文件",
+			attributes: [
+				.font: UIFont.systemFont(ofSize: 13),
+				.paragraphStyle: paragraph,
+			]
+		)
+		alert.setValue(message, forKey: "attributedMessage")
+		alert.addAction(UIAlertAction(title: "OK", style: .default))
+		presenter.present(alert, animated: true)
 	}
 	
 	private static func _copyIntoDocuments(_ url: URL) -> Bool {

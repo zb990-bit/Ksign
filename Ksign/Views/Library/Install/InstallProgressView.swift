@@ -42,9 +42,11 @@ struct InstallProgressView: View {
 	// MARK: - Compact (批量安装)
 	@ViewBuilder
 	private var _compactBody: some View {
-		VStack(spacing: 8) {
-			_appIcon(size: 44)
-				.scaleEffect(_isPulsing && !viewModel.isCompleted ? 0.92 : 0.88)
+		VStack(spacing: 6) {
+			_appIcon(size: 40)
+				.frame(width: 40, height: 40)
+				.clipped()
+				.opacity(_isPulsing && !viewModel.isCompleted ? 0.72 : 1.0)
 				.animation(
 					viewModel.isCompleted
 						? .smooth
@@ -54,41 +56,44 @@ struct InstallProgressView: View {
 				.onAppear { _isPulsing = true }
 			
 			Text(app.name ?? .localized("Unknown"))
-				.font(.caption.weight(.semibold))
+				.font(.caption2.weight(.semibold))
 				.foregroundStyle(.primary)
 				.lineLimit(1)
-				.minimumScaleFactor(0.8)
-				.frame(maxWidth: .infinity)
+				.minimumScaleFactor(0.75)
+				.multilineTextAlignment(.center)
+				.frame(width: 72, height: 16, alignment: .center)
 			
 			ProgressView(value: min(max(viewModel.overallProgress, 0), 1))
 				.progressViewStyle(.linear)
 				.tint(Color.accentColor)
-				.frame(height: 4)
-				.padding(.horizontal, 4)
+				.frame(width: 64, height: 3)
 			
-			if viewModel.isCompleted, let id = app.identifier, !id.isEmpty {
-				Button {
-					UIApplication.openApp(with: id)
-				} label: {
-					Text(.localized("Open"))
-						.font(.caption2.weight(.semibold))
+			Group {
+				if viewModel.isCompleted, let id = app.identifier, !id.isEmpty {
+					Button {
+						UIApplication.openApp(with: id)
+					} label: {
+						Text(.localized("Open"))
+							.font(.system(size: 11, weight: .semibold))
+							.lineLimit(1)
+							.fixedSize(horizontal: true, vertical: false)
+							.padding(.horizontal, 8)
+							.padding(.vertical, 4)
+					}
+					.buttonStyle(.borderedProminent)
+					.controlSize(.mini)
+					.fixedSize()
+				} else {
+					Text("\(Int((min(max(viewModel.overallProgress, 0), 1) * 100).rounded()))%")
+						.font(.system(size: 10, weight: .medium).monospacedDigit())
+						.foregroundStyle(.secondary)
 						.lineLimit(1)
-						.fixedSize(horizontal: true, vertical: false)
-						.padding(.horizontal, 10)
-						.padding(.vertical, 5)
+						.frame(height: 22)
 				}
-				.buttonStyle(.borderedProminent)
-				.controlSize(.mini)
-				.fixedSize()
-			} else {
-				Text("\(Int((min(max(viewModel.overallProgress, 0), 1) * 100).rounded()))%")
-					.font(.caption2.monospacedDigit())
-					.foregroundStyle(.secondary)
-					.lineLimit(1)
-					.fixedSize(horizontal: true, vertical: false)
 			}
+			.frame(height: 26)
 		}
-		.frame(minWidth: 88, maxWidth: 110)
+		.frame(width: 76, alignment: .top)
 	}
 	
 	// MARK: - Full (单应用安装)
@@ -186,7 +191,7 @@ struct InstallProgressView: View {
 				.frame(width: size, height: size)
 				.mask(
 					ZStack {
-						Circle().strokeBorder(Color.white, lineWidth: 4.5)
+						Circle().strokeBorder(Color.white, lineWidth: compact ? 3.5 : 4.5)
 						PieShape(progress: viewModel.overallProgress)
 							.scaleEffect(viewModel.isCompleted ? 2.2 : 1)
 							.animation(.smooth, value: viewModel.isCompleted)
@@ -194,6 +199,7 @@ struct InstallProgressView: View {
 				)
 				.animation(.smooth, value: viewModel.overallProgress)
 		}
+		.frame(width: size, height: size)
 	}
 	
 	private func _freezeElapsed() {

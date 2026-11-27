@@ -8,10 +8,15 @@
 import UIKit
 import UniformTypeIdentifiers
 import MobileCoreServices
+import ObjectiveC
 
 final class ShareViewController: UIViewController {
 	private static let inboxFolder = "SharedInbox"
-	private static let openURL = URL(string: "playablesign://import-shared")!
+	private static let openURLs: [URL] = [
+		URL(string: "playablesign://import-shared")!,
+		URL(string: "ksign://import-shared")!,
+		URL(string: "esign://import-shared")!,
+	]
 	
 	override func viewDidLoad() {
 		super.viewDidLoad()
@@ -21,14 +26,10 @@ final class ShareViewController: UIViewController {
 	
 	private func processShare() async {
 		let urls = await collectSharedFileURLs()
-		if urls.isEmpty {
-			// 即使没拿到文件，也尝试唤起主 App，避免「点了没反应」
-			finish(openHost: true)
-			return
+		if !urls.isEmpty {
+			_ = saveToSharedInbox(urls)
 		}
-		
-		_ = saveToSharedInbox(urls)
-		// 无论写入是否成功都唤起主 App（写入失败时主 App 会显示空导入）
+		// 无论是否拿到文件都尝试跳回主 App
 		finish(openHost: true)
 	}
 	
@@ -66,7 +67,6 @@ final class ShareViewController: UIViewController {
 			"public.archive",
 		]
 		
-		// 先按已知类型；再扫 provider 自己声明的类型
 		var tried = Set<String>()
 		var ordered = typeIds
 		for typeId in provider.registeredTypeIdentifiers {
@@ -132,7 +132,6 @@ final class ShareViewController: UIViewController {
 		let inbox = container.appendingPathComponent(Self.inboxFolder, isDirectory: true)
 		try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
 		
-		// 记下实际使用的 group，主 App 侧也会自行探测；这里额外写标记文件方便排查
 		let marker = inbox.appendingPathComponent(".group_id")
 		try? groupID.data(using: .utf8)?.write(to: marker, options: .atomic)
 		
@@ -179,31 +178,93 @@ final class ShareViewController: UIViewController {
 			return
 		}
 		
-		openHostApp(Self.openURL) { _ in
-			// open 回调后再结束扩展，提高跳转成功率
-			DispatchQueue.main.async {
+		// 先跳转，稍后再结束扩展，避免系统立刻拆掉扩展导致跳转被取消
+		openHostApp { _ in
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
 				complete()
 			}
 		}
 	}
 	
-	private func openHostApp(_ url: URL, completion: @escaping (Bool) -> Void) {
-		// 1) 官方接口（部分 iOS 版本对 Share Extension 可用）
+	private func openHostApp(completion: @escaping (Bool) -> Void) {
+		// 1) UIApplication.open（运行时取 sharedApplication，Share Extension 最稳）
+		for url in Self.openURLs {
+			if openViaSharedApplication(url) {
+				completion(true)
+				return
+			}
+		}
+		
+		// 2) KYQ 重签后 URL Scheme 常失效 → 用宿主 Bundle ID 直开
+		if openHostViaWorkspace() {
+			completion(true)
+			return
+		}
+		
+		// 3) extensionContext.open
 		if let context = extensionContext {
-			context.open(url) { opened in
+			context.open(Self.openURLs[0]) { opened in
 				if opened {
 					completion(true)
 					return
 				}
-				// 2) responder 链兜底
 				DispatchQueue.main.async {
-					let ok = self.openURLViaResponder(url)
-					completion(ok)
+					completion(self.openURLViaResponder(Self.openURLs[0]))
 				}
 			}
 			return
 		}
-		completion(openURLViaResponder(url))
+		
+		completion(openURLViaResponder(Self.openURLs[0]))
+	}
+	
+	/// 运行时调用 UIApplication.shared.open，绕过 appex 对 UIApplication.shared 的编译限制。
+	@discardableResult
+	private func openViaSharedApplication(_ url: URL) -> Bool {
+		guard let appClass = NSClassFromString("UIApplication") else { return false }
+		let sharedSel = NSSelectorFromString("sharedApplication")
+		guard let unmanaged = (appClass as AnyObject).perform(sharedSel),
+			  let app = unmanaged.takeUnretainedValue() as? UIApplication
+		else { return false }
+		
+		if app.responds(to: #selector(UIApplication.open(_:options:completionHandler:))) {
+			app.open(url, options: [:], completionHandler: nil)
+			return true
+		}
+		
+		let openSel = sel_registerName("openURL:")
+		if app.responds(to: openSel) {
+			_ = app.perform(openSel, with: url)
+			return true
+		}
+		return false
+	}
+	
+	/// LSApplicationWorkspace.openApplicationWithBundleID: —— KYQ 改 Bundle ID / URL Scheme 后仍可用。
+	@discardableResult
+	private func openHostViaWorkspace() -> Bool {
+		guard let hostID = hostBundleIdentifier(),
+			  let workspaceClass = NSClassFromString("LSApplicationWorkspace")
+		else { return false }
+		
+		let defaultSel = NSSelectorFromString("defaultWorkspace")
+		guard let unmanaged = (workspaceClass as AnyObject).perform(defaultSel) else { return false }
+		let workspace = unmanaged.takeUnretainedValue() as AnyObject
+		let openSel = NSSelectorFromString("openApplicationWithBundleID:")
+		guard workspace.responds(to: openSel) else { return false }
+		_ = workspace.perform(openSel, with: hostID)
+		return true
+	}
+	
+	/// cn.xxx.PlayableSign.ShareExtension → cn.xxx.PlayableSign（KYQ 改写后仍成立）
+	private func hostBundleIdentifier() -> String? {
+		guard let id = Bundle.main.bundleIdentifier, !id.isEmpty else { return nil }
+		if id.hasSuffix(".ShareExtension") {
+			return String(id.dropLast(".ShareExtension".count))
+		}
+		let parts = id.split(separator: ".")
+		guard parts.count > 1 else { return id }
+		return parts.dropLast().joined(separator: ".")
 	}
 	
 	@discardableResult
