@@ -10,9 +10,18 @@ import NimbleViews
 
 // MARK: - View
 struct CertificatesCellView: View {
+	enum Style {
+		/// 证书管理页：紧凑卡片（图一）
+		case card
+		/// 签名页等：单行精简（图三）
+		case row
+	}
+	
 	@State var data: Certificate?
 	
 	@ObservedObject var cert: CertificatePair
+	var style: Style = .card
+	var isSelected: Bool = false
 	
 	private var _isNormal: Bool {
 		!cert.revoked && (cert.expiration.map { $0.timeIntervalSinceNow > 0 } ?? true)
@@ -24,41 +33,12 @@ struct CertificatesCellView: View {
 	
 	// MARK: Body
 	var body: some View {
-		VStack(alignment: .leading, spacing: 12) {
-			HStack(alignment: .center, spacing: 12) {
-				_certBadge
-				
-				VStack(alignment: .leading, spacing: 3) {
-					HStack(spacing: 6) {
-						Text(_titleText)
-							.font(.body.weight(.semibold))
-							.foregroundStyle(.primary)
-							.lineLimit(1)
-						
-						if _isNormal {
-							Image(systemName: "checkmark.circle.fill")
-								.font(.system(size: 14, weight: .semibold))
-								.foregroundStyle(Color.accentColor)
-						}
-					}
-					
-					Text(_teamIdentifier)
-						.font(.caption.weight(.medium))
-						.foregroundStyle(.secondary)
-						.lineLimit(1)
-				}
-				
-				Spacer(minLength: 0)
-			}
-			
-			LazyVGrid(columns: [
-				GridItem(.flexible(), spacing: 8),
-				GridItem(.flexible(), spacing: 8)
-			], spacing: 8) {
-				_paramChip(title: "类型", value: _certTypeText, valueColor: .primary)
-				_paramChip(title: "状态", value: _statusText, valueColor: _statusColor)
-				_paramChip(title: "到期", value: _expiryDateText, valueColor: .primary)
-				_paramChip(title: "剩余", value: _remainingText, valueColor: _remainingColor)
+		Group {
+			switch style {
+			case .card:
+				_cardBody
+			case .row:
+				_rowBody
 			}
 		}
 		.contentTransition(.opacity)
@@ -68,37 +48,90 @@ struct CertificatesCellView: View {
 		}
 	}
 	
+	/// 图一：图标 + 名称/ID + 「类型 · 状态」与到期同一行
 	@ViewBuilder
-	private var _certBadge: some View {
-		ZStack {
-			RoundedRectangle(cornerRadius: 12, style: .continuous)
-				.fill(_isNormal ? Color.green.opacity(0.18) : Color.red.opacity(0.18))
-			Image(systemName: _isNormal ? "checkmark.seal.fill" : "xmark.seal.fill")
-				.font(.system(size: 22, weight: .semibold))
-				.foregroundStyle(_isNormal ? Color.green : Color.red)
+	private var _cardBody: some View {
+		HStack(alignment: .top, spacing: 12) {
+			_certBadge(size: 40, corner: 10, iconSize: 18)
+			
+			VStack(alignment: .leading, spacing: 4) {
+				HStack(alignment: .firstTextBaseline, spacing: 6) {
+					Text(_titleText)
+						.font(.body.weight(.semibold))
+						.foregroundStyle(.primary)
+						.lineLimit(1)
+					
+					Spacer(minLength: 4)
+					
+					if isSelected {
+						Image(systemName: "checkmark.circle.fill")
+							.font(.system(size: 16, weight: .semibold))
+							.foregroundStyle(Color.accentColor)
+					}
+				}
+				
+				Text(_teamIdentifier)
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+				
+				HStack(alignment: .center, spacing: 8) {
+					Text("\(_certTypeText) · \(_statusText)")
+						.font(.caption.weight(.medium))
+						.foregroundStyle(_statusColor)
+						.lineLimit(1)
+					
+					Spacer(minLength: 4)
+					
+					if _expiryDateText != "—" {
+						HStack(spacing: 3) {
+							Image(systemName: "clock")
+								.font(.system(size: 10, weight: .medium))
+							Text("到期 \(_expiryDateText)")
+								.font(.caption)
+						}
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+					}
+				}
+			}
 		}
-		.frame(width: 44, height: 44)
+	}
+	
+	/// 图三：一排显示完
+	@ViewBuilder
+	private var _rowBody: some View {
+		HStack(spacing: 10) {
+			_certBadge(size: 32, corner: 8, iconSize: 14)
+			
+			VStack(alignment: .leading, spacing: 2) {
+				Text(_titleText)
+					.font(.subheadline.weight(.semibold))
+					.foregroundStyle(.primary)
+					.lineLimit(1)
+				
+				Text("\(_teamIdentifier) · \(_statusText) · 到期 \(_expiryDateText)")
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.85)
+			}
+			
+			Spacer(minLength: 0)
+		}
+		.padding(.vertical, 2)
 	}
 	
 	@ViewBuilder
-	private func _paramChip(title: String, value: String, valueColor: Color) -> some View {
-		VStack(alignment: .leading, spacing: 2) {
-			Text(title)
-				.font(.caption2.weight(.medium))
-				.foregroundStyle(.tertiary)
-			Text(value)
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(valueColor)
-				.lineLimit(1)
-				.minimumScaleFactor(0.85)
+	private func _certBadge(size: CGFloat, corner: CGFloat, iconSize: CGFloat) -> some View {
+		ZStack {
+			RoundedRectangle(cornerRadius: corner, style: .continuous)
+				.fill(_isNormal ? Color.green.opacity(0.18) : Color.red.opacity(0.18))
+			Image(systemName: _isNormal ? "checkmark.seal.fill" : "xmark.seal.fill")
+				.font(.system(size: iconSize, weight: .semibold))
+				.foregroundStyle(_isNormal ? Color.green : Color.red)
 		}
-		.frame(maxWidth: .infinity, alignment: .leading)
-		.padding(.horizontal, 10)
-		.padding(.vertical, 8)
-		.background(
-			RoundedRectangle(cornerRadius: 10, style: .continuous)
-				.fill(Color.primary.opacity(0.05))
-		)
+		.frame(width: size, height: size)
 	}
 	
 	private var _titleText: String {
@@ -145,33 +178,6 @@ struct CertificatesCellView: View {
 			return "—"
 		}
 		return Self._dateFormatter.string(from: expiration)
-	}
-	
-	private var _remainingText: String {
-		guard let expiration = cert.expiration ?? data?.ExpirationDate else {
-			return "—"
-		}
-		if cert.revoked {
-			return .localized("Revoked")
-		}
-		let daysLeft = Int(expiration.timeIntervalSinceNow / 86400)
-		if daysLeft < 0 {
-			return .localized("Expired")
-		}
-		if daysLeft == 0 {
-			return "不足 1 天"
-		}
-		return "\(daysLeft) 天"
-	}
-	
-	private var _remainingColor: Color {
-		guard let expiration = cert.expiration ?? data?.ExpirationDate, !cert.revoked else {
-			return .red
-		}
-		let daysLeft = Int(expiration.timeIntervalSinceNow / 86400)
-		if daysLeft < 0 { return .red }
-		if daysLeft < 30 { return .orange }
-		return .secondary
 	}
 	
 	private static let _dateFormatter: DateFormatter = {

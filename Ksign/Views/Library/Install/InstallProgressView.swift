@@ -12,6 +12,7 @@ import IDeviceSwift
 struct InstallProgressView: View {
 	@State private var _isPulsing = false
 	@State private var _startedAt = Date()
+	@State private var _frozenElapsed: String?
 	
 	var app: AppInfoPresentable
 	@ObservedObject var viewModel: InstallerStatusViewModel
@@ -46,18 +47,26 @@ struct InstallProgressView: View {
 				} label: {
 					Label(.localized("Open"), systemImage: "arrow.up.forward.app.fill")
 						.font(.subheadline.weight(.semibold))
-						.frame(maxWidth: .infinity)
-						.padding(.vertical, 10)
+						.padding(.horizontal, 22)
+						.padding(.vertical, 8)
 				}
 				.buttonStyle(.borderedProminent)
-				.padding(.horizontal, 28)
-				.padding(.top, 4)
-				.transition(.opacity.combined(with: .move(edge: .bottom)))
+				.controlSize(.regular)
+				.padding(.top, 6)
+				.transition(.opacity.combined(with: .scale(scale: 0.96)))
 			}
 		}
 		.frame(maxWidth: .infinity)
 		.animation(.smooth, value: viewModel.isCompleted)
-		.onAppear { _startedAt = Date() }
+		.onAppear {
+			_startedAt = Date()
+			if viewModel.isCompleted {
+				_freezeElapsed()
+			}
+		}
+		.onChange(of: viewModel.isCompleted) { done in
+			if done { _freezeElapsed() }
+		}
 	}
 	
 	@ViewBuilder
@@ -69,11 +78,17 @@ struct InstallProgressView: View {
 				.animation(.smooth, value: viewModel.overallProgress)
 			
 			HStack {
-				TimelineView(.periodic(from: .now, by: 1)) { context in
-					Text("用时 \(_elapsedString(from: _startedAt, to: context.date))")
-						.font(.caption.monospacedDigit())
-						.foregroundStyle(.secondary)
+				Group {
+					if let frozen = _frozenElapsed {
+						Text("用时 \(frozen)")
+					} else {
+						TimelineView(.periodic(from: .now, by: 1)) { context in
+							Text("用时 \(_elapsedString(from: _startedAt, to: context.date))")
+						}
+					}
 				}
+				.font(.caption.monospacedDigit())
+				.foregroundStyle(.secondary)
 				
 				Spacer()
 				
@@ -104,6 +119,11 @@ struct InstallProgressView: View {
 				)
 				.animation(.smooth, value: viewModel.overallProgress)
 		}
+	}
+	
+	private func _freezeElapsed() {
+		guard _frozenElapsed == nil else { return }
+		_frozenElapsed = _elapsedString(from: _startedAt, to: Date())
 	}
 	
 	private func _elapsedString(from start: Date, to now: Date) -> String {

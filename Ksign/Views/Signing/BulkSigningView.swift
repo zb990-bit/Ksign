@@ -183,7 +183,8 @@ extension BulkSigningView {
 					CertificatesView(selectedCert: $_temporaryCertificate)
 				} label: {
 					CertificatesCellView(
-						cert: cert
+						cert: cert,
+						style: .row
 					)
 				}
 			}

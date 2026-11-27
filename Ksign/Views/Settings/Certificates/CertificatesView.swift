@@ -97,7 +97,11 @@ extension CertificatesView {
 		Button {
 			_selectedCertBinding.wrappedValue = index
 		} label: {
-			CertificatesCellView(cert: cert)
+			CertificatesCellView(
+				cert: cert,
+				style: .card,
+				isSelected: _selectedCertBinding.wrappedValue == index
+			)
 			.padding(.horizontal, 14)
 			.padding(.vertical, 12)
 			.background(
