@@ -11,7 +11,7 @@ import NimbleViews
 import UIKit
 
 struct DownloaderView: View {
-    @StateObject private var downloadManager = IPADownloadManager()
+    @ObservedObject private var downloadManager = IPADownloadManager.shared
     @StateObject private var libraryManager = DownloadManager.shared
     
     @State private var selectedItem: DownloadItem?
@@ -160,10 +160,11 @@ private extension DownloaderView {
         UIAlertController.showAlertWithTextBox(
             title: .localized("Enter URL"),
             message: .localized("""
-Enter the URL of the website containing the IPA file (Direct install/ITMS Services) or URL to the IPA file, supported: 
+Enter a page URL, ITMS link, or a direct file URL (ipa / zip / deb and other common formats):
 - https://example.com
 - itms-services://?url=https://example.com
 - https://example.com/app.ipa
+- https://example.com/file.zip
 """),
             textFieldPlaceholder: .localized("https://example.com"),
             submit: .localized("OK"),
@@ -196,6 +197,7 @@ Enter the URL of the website containing the IPA file (Direct install/ITMS Servic
                 id: "FeatherManualDownload_\(UUID().uuidString)"
             )
         } else {
+            // 网盘页 / 直链 zip 等：先进 WebView；真正文件由 MIME 拦截后写入 Downloads
             print("validUrl: \(validUrl)")
             webViewURL = validUrl
         }

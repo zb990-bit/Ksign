@@ -48,8 +48,38 @@ struct WebViewContainer: UIViewRepresentable {
         }
     }
 
+    /// 兼容旧调用：IPA 直链 → 资料库下载管线
     func downloadDirectFile(_ url: URL) {
-        beginLibraryDownload(from: url)
+        downloadDetectedFile(url, suggestedFileName: nil)
+    }
+
+    /// 页内检测到的可下载文件：IPA/TIPA 进资料库管线；其它进 Downloads 目录。
+    func downloadDetectedFile(_ url: URL, suggestedFileName: String?) {
+        if IPADownloadManager.isIPAFile(url) {
+            beginLibraryDownload(from: url)
+            return
+        }
+
+        var filename = suggestedFileName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if filename.isEmpty {
+            filename = url.lastPathComponent
+        }
+        if filename.isEmpty || filename == "/" {
+            filename = "download.bin"
+        }
+        // 去掉 Content-Disposition 可能带的路径成分
+        filename = (filename as NSString).lastPathComponent
+
+        // 同步 WebView Cookie，网盘登录态才能带到 URLSession 下载
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
+            for cookie in cookies {
+                HTTPCookieStorage.shared.setCookie(cookie)
+            }
+            DispatchQueue.main.async {
+                IPADownloadManager.shared.startDownload(url: url, filename: filename)
+                self.onDownloadStarted?()
+            }
+        }
     }
 
     private func beginLibraryDownload(from url: URL) {

@@ -20,6 +20,7 @@ struct WebViewSheet: View {
                     url: url,
                     onDownloadStarted: {
                         dismiss()
+                        TabRouter.select(.downloader)
                     }
                 )
             }

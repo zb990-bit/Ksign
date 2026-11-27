@@ -130,10 +130,12 @@ struct DownloadItemRow: View {
             Label(.localized("Share"), systemImage: "square.and.arrow.up")
         }
         
-        Button {
-            importIpaToLibrary(item)
-        } label: {
-            Label(.localized("Import to Library"), systemImage: "square.grid.2x2.fill")
+        if IPADownloadManager.isIPAFile(item.localPath) {
+            Button {
+                importIpaToLibrary(item)
+            } label: {
+                Label(.localized("Import to Library"), systemImage: "square.grid.2x2.fill")
+            }
         }
         
         Button {
@@ -159,10 +161,12 @@ struct DownloadItemRow: View {
             Label(.localized("Delete"), systemImage: "trash")
         }
 
-        Button(role: .cancel) {
-            importIpaToLibrary(item)
-        } label: {
-            Label(.localized("Import"), systemImage: "square.grid.2x2.fill")
+        if IPADownloadManager.isIPAFile(item.localPath) {
+            Button(role: .cancel) {
+                importIpaToLibrary(item)
+            } label: {
+                Label(.localized("Import"), systemImage: "square.grid.2x2.fill")
+            }
         }
     }
 }

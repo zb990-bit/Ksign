@@ -9,6 +9,8 @@ import SwiftUI
 import WebKit
 
 class IPADownloadManager: NSObject, ObservableObject {
+    static let shared = IPADownloadManager()
+
     @Published var downloadItems: [DownloadItem] = []
     
     var activeItems: [DownloadItem] {
@@ -22,7 +24,7 @@ class IPADownloadManager: NSObject, ObservableObject {
     private var urlSession: URLSession!
     private var activeDownloads: [Int: String] = [:] // taskIdentifier -> downloadItem.id
     
-    override init() {
+    private override init() {
         super.init()
         setupURLSession()
         loadDownloadedIPAs()
@@ -41,20 +43,99 @@ class IPADownloadManager: NSObject, ObservableObject {
     }
 
     static func isIPAFile(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "ipa"
+        let ext = url.pathExtension.lowercased()
+        return ext == "ipa" || ext == "tipa"
     }
 
-    /// http(s) 且非直链 `.ipa`：应用内 WebView 打开（网盘页等）；直链仍走下载。
+    /// 浏览器 / URL 输入里应直接下载、不要当网页打开的常见二进制扩展名。
+    static let downloadableExtensions: Set<String> = [
+        "ipa", "tipa",
+        "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz",
+        "deb", "dylib", "framework",
+        "mobileprovision", "p12", "pem", "cer", "crt",
+        "plist", "json", "txt", "log",
+        "dmg", "pkg", "apk", "exe", "msi",
+        "pdf", "mp3", "mp4", "mov", "png", "jpg", "jpeg", "gif", "webp",
+    ]
+
+    static func isDownloadableFile(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty else { return false }
+        return downloadableExtensions.contains(ext)
+    }
+
+    func isDownloadableFile(_ url: URL) -> Bool {
+        Self.isDownloadableFile(url)
+    }
+
+    /// http(s) 且非直链可下载文件：应用内 WebView 打开（网盘页等）；直链仍走下载。
     static func isBrowsableWebURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https" else {
             return false
         }
-        return !isIPAFile(url)
+        return !isDownloadableFile(url)
     }
 
     func isBrowsableWebURL(_ url: URL) -> Bool {
         Self.isBrowsableWebURL(url)
+    }
+
+    /// 根据 MIME / Content-Disposition 判断响应是否应按文件下载。
+    /// 注意：网盘预览 URL 常带 `.zip` 却返回 `text/html`，必须先排除页面类型。
+    static func shouldDownloadHTTPResponse(_ response: URLResponse) -> Bool {
+        let mime = (response.mimeType ?? "").lowercased()
+        if mime.hasPrefix("text/html")
+            || mime.hasPrefix("application/xhtml")
+            || mime.hasPrefix("text/css")
+            || mime.hasPrefix("application/javascript")
+            || mime.hasPrefix("text/javascript")
+            || mime.hasPrefix("application/json") {
+            return false
+        }
+
+        if let url = response.url, isDownloadableFile(url) {
+            return true
+        }
+
+        let alwaysDownloadMIME = [
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/x-7z-compressed",
+            "application/x-rar-compressed",
+            "application/gzip",
+            "application/x-gzip",
+            "application/x-tar",
+            "application/x-apple-aspen-config",
+            "application/x-ios-app",
+            "application/vnd.iphone",
+            "application/vnd.android.package-archive",
+            "application/octet-stream",
+            "application/force-download",
+        ]
+        if alwaysDownloadMIME.contains(where: { mime == $0 || mime.hasPrefix($0) }) {
+            // octet-stream 需配合附件头或可识别扩展名，避免误拦普通接口
+            if mime == "application/octet-stream" || mime == "application/force-download" {
+                if let url = response.url, isDownloadableFile(url) {
+                    return true
+                }
+                if let http = response as? HTTPURLResponse,
+                   let disposition = http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased(),
+                   disposition.contains("attachment") || disposition.contains("filename=") {
+                    return true
+                }
+                return false
+            }
+            return true
+        }
+
+        if let http = response as? HTTPURLResponse,
+           let disposition = http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased(),
+           disposition.contains("attachment") || disposition.contains("filename=") {
+            return true
+        }
+
+        return false
     }
 
     func loadDownloadedIPAs() {
@@ -74,29 +155,29 @@ class IPADownloadManager: NSObject, ObservableObject {
             let fileURLs = try fileManager.contentsOfDirectory(at: downloadDirectory, includingPropertiesForKeys: [.fileSizeKey], options: [])
             
             for fileURL in fileURLs {
-                if isIPAFile(fileURL) {
-                    if activeDownloads.contains(where: { $0.localPath == fileURL }) {
-                        continue
-                    }
-                    
-                    let attributes = try fileManager.attributesOfItem(atPath: fileURL.path)
-                    let fileSize = attributes[.size] as? Int64 ?? 0
-                    
-                    let item = DownloadItem(
-                        title: fileURL.lastPathComponent,
-                        url: fileURL,
-                        localPath: fileURL,
-                        isFinished: true,
-                        progress: 1.0,
-                        totalBytes: fileSize,
-                        bytesDownloaded: fileSize
-                    )
-                    downloadItems.append(item)
+                // 列出 Downloads 目录下已保存的文件（含 zip 等非 IPA）
+                guard !fileURL.hasDirectoryPath else { continue }
+                if activeDownloads.contains(where: { $0.localPath == fileURL }) {
+                    continue
                 }
+                
+                let attributes = try fileManager.attributesOfItem(atPath: fileURL.path)
+                let fileSize = attributes[.size] as? Int64 ?? 0
+                
+                let item = DownloadItem(
+                    title: fileURL.lastPathComponent,
+                    url: fileURL,
+                    localPath: fileURL,
+                    isFinished: true,
+                    progress: 1.0,
+                    totalBytes: fileSize,
+                    bytesDownloaded: fileSize
+                )
+                downloadItems.append(item)
             }
             
         } catch {
-            print("Failed to load downloaded IPAs: \(error)")
+            print("Failed to load downloaded files: \(error)")
         }
     }
     
@@ -235,9 +316,10 @@ class IPADownloadManager: NSObject, ObservableObject {
     }
 
     func checkFileTypeAndDownload(url: URL, completion: @escaping (Result<String, Error>) -> Void) {
-        if isIPAFile(url) {
-            startDownload(url: url, filename: url.lastPathComponent)
-            completion(.success(url.lastPathComponent))
+        if isDownloadableFile(url) {
+            let filename = url.lastPathComponent.isEmpty ? "download.bin" : url.lastPathComponent
+            startDownload(url: url, filename: filename)
+            completion(.success(filename))
         } else {
             completion(.failure(NSError(domain: "FileTypeError", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid file type"])))
         }
