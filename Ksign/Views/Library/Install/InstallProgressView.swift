@@ -6,20 +6,24 @@
 //
 
 import SwiftUI
+import UIKit
 import IDeviceSwift
 
 struct InstallProgressView: View {
 	@State private var _isPulsing = false
+	@State private var _startedAt = Date()
 	
 	var app: AppInfoPresentable
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	
 	var body: some View {
-		VStack(spacing: 10) {
+		VStack(spacing: 12) {
 			_appIcon()
-				.scaleEffect(_isPulsing ? 0.85 : 0.81)
+				.scaleEffect(_isPulsing && !viewModel.isCompleted ? 0.85 : 0.81)
 				.animation(
-					.easeInOut(duration: 1.0).repeatForever(autoreverses: true),
+					viewModel.isCompleted
+						? .smooth
+						: .easeInOut(duration: 1.0).repeatForever(autoreverses: true),
 					value: _isPulsing
 				)
 				.onAppear { _isPulsing = true }
@@ -31,15 +35,60 @@ struct InstallProgressView: View {
 				.multilineTextAlignment(.center)
 				.frame(maxWidth: .infinity)
 				.padding(.horizontal, 16)
+			
+			_progressSection
+				.padding(.horizontal, 28)
+				.padding(.top, 4)
+			
+			if viewModel.isCompleted, let id = app.identifier, !id.isEmpty {
+				Button {
+					UIApplication.openApp(with: id)
+				} label: {
+					Label(.localized("Open"), systemImage: "arrow.up.forward.app.fill")
+						.font(.subheadline.weight(.semibold))
+						.frame(maxWidth: .infinity)
+						.padding(.vertical, 10)
+				}
+				.buttonStyle(.borderedProminent)
+				.padding(.horizontal, 28)
+				.padding(.top, 4)
+				.transition(.opacity.combined(with: .move(edge: .bottom)))
+			}
 		}
 		.frame(maxWidth: .infinity)
+		.animation(.smooth, value: viewModel.isCompleted)
+		.onAppear { _startedAt = Date() }
+	}
+	
+	@ViewBuilder
+	private var _progressSection: some View {
+		VStack(spacing: 6) {
+			ProgressView(value: min(max(viewModel.overallProgress, 0), 1))
+				.progressViewStyle(.linear)
+				.tint(Color.accentColor)
+				.animation(.smooth, value: viewModel.overallProgress)
+			
+			HStack {
+				TimelineView(.periodic(from: .now, by: 1)) { context in
+					Text("用时 \(_elapsedString(from: _startedAt, to: context.date))")
+						.font(.caption.monospacedDigit())
+						.foregroundStyle(.secondary)
+				}
+				
+				Spacer()
+				
+				Text("\(Int((min(max(viewModel.overallProgress, 0), 1) * 100).rounded()))%")
+					.font(.caption.weight(.semibold).monospacedDigit())
+					.foregroundStyle(.secondary)
+			}
+		}
 	}
 	
 	@ViewBuilder
 	private func _appIcon() -> some View {
 		ZStack {
 			FRAppIconView(app: app)
-				.opacity(_isPulsing ? 0.2 : 0.2)
+				.opacity(0.2)
 				.frame(width: 54, height: 54)
 				.foregroundStyle(Color.black)
 			
@@ -55,6 +104,13 @@ struct InstallProgressView: View {
 				)
 				.animation(.smooth, value: viewModel.overallProgress)
 		}
+	}
+	
+	private func _elapsedString(from start: Date, to now: Date) -> String {
+		let seconds = max(0, Int(now.timeIntervalSince(start)))
+		let m = seconds / 60
+		let s = seconds % 60
+		return String(format: "%02d:%02d", m, s)
 	}
 	
 	struct PieShape: Shape {

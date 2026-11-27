@@ -46,9 +46,11 @@ struct InstallPreviewView: View {
 				
 				InstallProgressView(app: app, viewModel: viewModel)
 				
-				Spacer(minLength: 16)
+				Spacer(minLength: 12)
 				
-				_status()
+				if !viewModel.isCompleted {
+					_status()
+				}
 				
 				Spacer(minLength: 12)
 			}

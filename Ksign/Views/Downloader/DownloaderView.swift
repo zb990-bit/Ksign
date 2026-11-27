@@ -131,20 +131,15 @@ struct DownloaderView: View {
                 downloadManager.loadDownloadedIPAs()
                 libraryManager.reconcileCompletedDownloads()
             }
+            // 合并刷新：解压队列变化 / 包处理结束各刷一次（保留 listEpoch，避免 iOS 16 残影）
             .onChange(of: libraryManager.downloads.count) { _ in
-                downloadManager.loadDownloadedIPAs()
-                listEpoch = UUID()
-            }
-            .onChange(of: downloadManager.activeItems.count) { _ in
-                downloadManager.loadDownloadedIPAs()
-                listEpoch = UUID()
+                _refreshDownloadList()
             }
             .onChange(of: downloadManager.finishedItems.count) { _ in
                 listEpoch = UUID()
             }
             .onReceive(NotificationCenter.default.publisher(for: .featherDidFinishPackageHandling)) { _ in
-                downloadManager.loadDownloadedIPAs()
-                listEpoch = UUID()
+                _refreshDownloadList()
             }
             .fullScreenCover(item: $webViewURL) { url in
                 webViewSheet(url: url)
@@ -205,6 +200,11 @@ private extension DownloaderView {
 
 // MARK: - Action Handlers
 private extension DownloaderView {
+    func _refreshDownloadList() {
+        downloadManager.loadDownloadedIPAs()
+        listEpoch = UUID()
+    }
+
     func _addDownload() {
         UIAlertController.showAlertWithTextBox(
             title: .localized("Enter URL"),

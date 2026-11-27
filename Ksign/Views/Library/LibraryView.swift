@@ -100,13 +100,8 @@ struct LibraryView: View {
 			.id(_listEpoch)
 			.environment(\.defaultMinListRowHeight, 52)
 			.searchable(text: $_searchText, placement: .platform())
+			// 入库通知 + 签名后数量变化各刷一次（去掉与入库重复的 finish/count）
 			.onReceive(NotificationCenter.default.publisher(for: .featherDidImportApp)) { _ in
-				_listEpoch = UUID()
-			}
-			.onReceive(NotificationCenter.default.publisher(for: .featherDidFinishPackageHandling)) { _ in
-				_listEpoch = UUID()
-			}
-			.onChange(of: _importedApps.count) { _ in
 				_listEpoch = UUID()
 			}
 			.onChange(of: _signedApps.count) { _ in
