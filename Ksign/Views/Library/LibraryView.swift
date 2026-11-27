@@ -75,7 +75,8 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
-						.id(app.objectID)
+						// objectID + uuid 双键，并发导入后避免行内容串到另一条
+						.id("\(app.objectID.uriRepresentation().absoluteString)-\(app.uuid ?? "")-\(app.name ?? "")")
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
@@ -89,7 +90,7 @@ struct LibraryView: View {
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps
 						)
-						.id(app.objectID)
+						.id("\(app.objectID.uriRepresentation().absoluteString)-\(app.uuid ?? "")-\(app.name ?? "")")
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}

@@ -38,7 +38,8 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 			return "\(downloadedStr) / \(totalStr) (\(Int(progress * 100))%) · \(String.localized("Paused"))"
 		}
 		if unpackageProgress > 0 {
-			return "\(Int(unpackageProgress * 100))%"
+			// 下载已完成，正在串行解压入库（多任务时会排队）
+			return "\(String.localized("Extracting")) \(Int(unpackageProgress * 100))%"
 		}
 		let downloadedStr = bytesDownloaded.formattedByteCount
 		let totalStr = totalBytes.formattedByteCount

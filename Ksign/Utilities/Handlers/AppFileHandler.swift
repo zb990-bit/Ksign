@@ -81,16 +81,10 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 			overwrite: true,
 			password: nil,
 			progress: { progress in
-				if let download = download {
-					DispatchQueue.main.async {
-						download.unpackageProgress = progress
-                        if #available(iOS 26.0, *) {
-                            BackgroundTaskManager.shared.updateProgress(for: download.id, progress: download.overallProgress)
-                        }
-					}
-				}
+				Self._setUnpackageProgress(download, progress)
 			}
 		)
+		Self._setUnpackageProgress(download, 1.0)
 	}
 	
 	private func _ZIPFoundation(download: Download?) throws {
@@ -99,15 +93,8 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		let totalEntries = max(entries.count, 1)
 		
 		for (index, entry) in entries.enumerated() {
-			let progress = Double(index) / Double(totalEntries)
-			if let download = download {
-				DispatchQueue.main.async {
-					download.unpackageProgress = progress
-                    if #available(iOS 26.0, *) {
-                        BackgroundTaskManager.shared.updateProgress(for: download.id, progress: download.overallProgress)
-                    }
-				}
-			}
+			let progress = Double(index + 1) / Double(totalEntries)
+			Self._setUnpackageProgress(download, progress)
 			let destinationPath = _uniqueWorkDir.appendingPathComponent(entry.path)
 			switch entry.type {
 			case .directory:
@@ -116,6 +103,18 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 				let parent = destinationPath.deletingLastPathComponent()
 				try _fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
 				try archive.extract(entry, to: destinationPath)
+			}
+		}
+		Self._setUnpackageProgress(download, 1.0)
+	}
+	
+	private static func _setUnpackageProgress(_ download: Download?, _ progress: Double) {
+		guard let download else { return }
+		DispatchQueue.main.async {
+			download.unpackageProgress = progress
+			DownloadManager.shared.objectWillChange.send()
+			if #available(iOS 26.0, *) {
+				BackgroundTaskManager.shared.updateProgress(for: download.id, progress: download.overallProgress)
 			}
 		}
 	}
@@ -141,7 +140,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		let app = try await _directory()
 		
 		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
-			return
+			throw ImportedFileHandlerError.payloadNotFound
 		}
 		
 		let bundle = Bundle(url: appUrl)
@@ -159,7 +158,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 				appVersion: appVersion,
 				appIcon: appIcon
 			) { _ in
-				print("[\(uuid)] Added to database")
+				print("[\(uuid)] Added to database name=\(appName ?? "nil") id=\(appIdentifier ?? "nil")")
 				continuation.resume()
 			}
 		}

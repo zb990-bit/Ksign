@@ -14,26 +14,42 @@ import AltSourceKit
 import IDeviceSwift
 
 enum FR {
+	/// 串行解压/入库，避免 Zip 并发卡在 100% 且资料库串行错显
+	private static let _packageImportGate = PackageImportGate()
+
 	static func handlePackageFile(
 		_ ipa: URL,
 		download: Download? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
 		Task.detached {
-			let handler = AppFileHandler(file: ipa, download: download)
-			
+			// 进入排队即显示解压态，避免多任务时一直停在「下载 100%」
+			if let download {
+				await MainActor.run {
+					if download.unpackageProgress <= 0 {
+						download.unpackageProgress = 0.01
+						DownloadManager.shared.objectWillChange.send()
+					}
+				}
+			}
 			do {
-				try await handler.copy()
-				try await handler.extract()
-				try await handler.move()
-				try await handler.addToDatabase()
-                
-                                try? await handler.clean()
+				try await _packageImportGate.run {
+					let handler = AppFileHandler(file: ipa, download: download)
+					do {
+						try await handler.copy()
+						try await handler.extract()
+						try await handler.move()
+						try await handler.addToDatabase()
+						try? await handler.clean()
+					} catch {
+						try? await handler.clean()
+						throw error
+					}
+				}
 				await MainActor.run {
 					completion(nil)
 				}
 			} catch {
-				try await handler.clean()
 				await MainActor.run {
 					completion(error)
 				}
@@ -260,4 +276,11 @@ enum FR {
 
 private enum CertificateHandlerError: Error {
 	case invalidCertificate
+}
+
+/// 保证同一时刻只解压/导入一个 IPA（Zip 库并发不安全）。
+private actor PackageImportGate {
+	func run(_ work: @Sendable () async throws -> Void) async throws {
+		try await work()
+	}
 }
