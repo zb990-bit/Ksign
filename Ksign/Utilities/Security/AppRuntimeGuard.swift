@@ -10,7 +10,6 @@ import Foundation
 import UIKit
 import Darwin
 import MachO
-import Security
 
 enum AppRuntimeGuard {
 	private static var started = false
@@ -140,13 +139,9 @@ enum AppRuntimeGuard {
 		return false
 	}
 	
-	/// 完整性：能取到自身 SecCode，且主二进制仍带 Code Signature blob。
-	/// （KYQ / 侧载重签后完整 SecCodeCheckValidity 常误杀，故不做过严 CMS 校验。）
+	/// 完整性：主二进制仍带 LC_CODE_SIGNATURE（被掏空/替换时常丢失）。
+	/// iOS SDK 不对 Swift 开放 SecCode*，且 KYQ 重签后 CMS 校验易误杀，故只做 Mach-O 段检测。
 	private static func isCodeSignatureIntact() -> Bool {
-		var code: SecCode?
-		guard SecCodeCopySelf([], &code) == errSecSuccess, code != nil else {
-			return false
-		}
 		guard let exec = Bundle.main.executableURL else { return false }
 		return machoHasCodeSignature(at: exec)
 	}
