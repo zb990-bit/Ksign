@@ -230,8 +230,6 @@ extension SigningView {
 				field: .version,
 				autocapitalization: .never
 			)
-
-			SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict, showsLeadingIcon: false)
 		}
 	}
 	
@@ -254,15 +252,21 @@ extension SigningView {
 	@ViewBuilder
 	private func _customizationProperties(for app: AppInfoPresentable) -> some View {
 		NBSection(.localized("Advanced")) {
+			Toggle(isOn: $_temporaryOptions.removeProvisioning) {
+				Text(.localized("Remove Provisioning"))
+			}
+
+			Toggle(isOn: $_temporaryOptions.fileSharing) {
+				Text(.localized("File Sharing"))
+			}
+
 			NavigationLink {
 				SigningTweaksView(options: $_temporaryOptions)
 			} label: {
 				Text(.localized("Inject Plugins"))
 			}
 
-			Toggle(isOn: $_temporaryOptions.removeProvisioning) {
-				Text(.localized("Remove Provisioning"))
-			}
+			SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict, showsLeadingIcon: false)
 
 			NavigationLink {
 				Form { SigningOptionsView(
@@ -274,7 +278,7 @@ extension SigningView {
 			} label: {
 				Text(.localized("More Settings"))
 			}
-			.listRowBackground(Color.accentColor.opacity(0.08))
+			.listRowBackground(Color.accentColor.opacity(0.18))
 		}
 	}
 	
