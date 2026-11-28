@@ -141,42 +141,24 @@ enum LocalInstallCertificateManager {
 		return xml.data(using: .utf8)
 	}
 	
-	/// HTTPS 落地页（先 HTML 再跳转 mobileconfig，避免 SFSafari 第一次不弹「允许」）。
-	static var remoteTrustProfileURL: URL {
-		var c = URLComponents(string: "https://i.kyzsalist.cn/api/local-install-ca.php")!
-		c.queryItems = [
-			URLQueryItem(name: "view", value: "1"),
-			URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970 * 1000))),
-		]
-		return c.url!
-	}
+	/// HTTPS 下发「站点 SSL 已签名」的 CA 描述文件（与 UDID 同一套描述签名 / 自动远程更新）。
+	static let remoteTrustProfileURL = URL(string: "https://i.kyzsalist.cn/api/local-install-ca.php")!
 	
-	/// 优先远程落地页；仅在探测失败时回退本机未签名描述（离线兜底）。
-	/// 注意：不要预下载整份 .mobileconfig，否则应用内 Safari 第一次常不弹窗。
+	/// 优先远程已签名 mobileconfig；失败再回退本机未签名描述（离线兜底）。
 	static func prepareTrustProfileURL(completion: @escaping (URL?) -> Void) {
-		let openURL = remoteTrustProfileURL
-		var probe = URLComponents(string: "https://i.kyzsalist.cn/api/local-install-ca.php")!
-		probe.queryItems = [URLQueryItem(name: "dl", value: "1"), URLQueryItem(name: "probe", value: "1")]
-		var req = URLRequest(url: probe.url!, timeoutInterval: 8)
-		req.httpMethod = "HEAD"
+		var req = URLRequest(url: remoteTrustProfileURL, timeoutInterval: 10)
+		req.httpMethod = "GET"
 		req.cachePolicy = .reloadIgnoringLocalCacheData
-		URLSession.shared.dataTask(with: req) { _, response, _ in
-			if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
-				DispatchQueue.main.async { completion(openURL) }
+		URLSession.shared.dataTask(with: req) { data, response, _ in
+			if let http = response as? HTTPURLResponse,
+			   (200..<300).contains(http.statusCode),
+			   let data, !data.isEmpty {
+				DispatchQueue.main.async {
+					completion(remoteTrustProfileURL)
+				}
 				return
 			}
-			// 部分环境 HEAD 被拒：再试轻量 GET（只看状态码，不依赖是否读完）
-			var getReq = URLRequest(url: probe.url!, timeoutInterval: 8)
-			getReq.httpMethod = "GET"
-			getReq.cachePolicy = .reloadIgnoringLocalCacheData
-			getReq.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-			URLSession.shared.dataTask(with: getReq) { _, response2, _ in
-				if let http = response2 as? HTTPURLResponse, (200..<400).contains(http.statusCode) {
-					DispatchQueue.main.async { completion(openURL) }
-				} else {
-					Self.prepareLocalHTTPTrustProfileURL(completion: completion)
-				}
-			}.resume()
+			Self.prepareLocalHTTPTrustProfileURL(completion: completion)
 		}.resume()
 	}
 	
