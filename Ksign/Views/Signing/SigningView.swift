@@ -254,14 +254,27 @@ extension SigningView {
 	@ViewBuilder
 	private func _customizationProperties(for app: AppInfoPresentable) -> some View {
 		NBSection(.localized("Advanced")) {
-			NavigationLink(String.localized("Settings")) {
+			NavigationLink {
+				SigningTweaksView(options: $_temporaryOptions)
+			} label: {
+				Text(.localized("Inject Plugins"))
+			}
+
+			Toggle(isOn: $_temporaryOptions.removeProvisioning) {
+				Text(.localized("Remove Provisioning"))
+			}
+
+			NavigationLink {
 				Form { SigningOptionsView(
 					options: $_temporaryOptions,
 					temporaryOptions: _optionsManager.options,
 					app: app
 				)}
-				.navigationTitle(.localized("Settings"))
+				.navigationTitle(.localized("More Settings"))
+			} label: {
+				Text(.localized("More Settings"))
 			}
+			.listRowBackground(Color.accentColor.opacity(0.08))
 		}
 	}
 	
