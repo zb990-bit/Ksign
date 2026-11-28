@@ -986,7 +986,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adhoc 签名"
+            "value": "Ad Hoc 签名"
           }
         }
       }
@@ -3697,7 +3697,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "动态库"
+            "value": "移除插件"
           }
         }
       }
@@ -4642,7 +4642,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已有动态库"
+            "value": "移除插件"
           }
         }
       }
@@ -5334,7 +5334,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件共享"
+            "value": "文件访问权限"
           }
         }
       }
@@ -5694,7 +5694,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "框架与插件"
+            "value": "框架插件"
           }
         }
       }
@@ -10617,7 +10617,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除 URL Scheme"
+            "value": "移除 URL 协议"
           }
         }
       }
@@ -15254,7 +15254,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ProMotion"
+            "value": "高刷新率"
           }
         }
       }
@@ -15271,7 +15271,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "GameMode"
+            "value": "游戏模式"
           }
         }
       }

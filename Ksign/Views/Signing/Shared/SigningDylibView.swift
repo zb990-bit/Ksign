@@ -18,16 +18,19 @@ struct SigningDylibView: View {
 	@Binding var options: Options?
 	
 	var body: some View {
-		NBList(.localized("Dylibs"), type: .list) {
+		NBList(.localized("Existing Dylibs"), type: .list) {
 			Section {
 				ForEach(_dylibs, id: \.self) { dylib in
 					SigningToggleCellView(
 						title: dylib,
 						options: $options,
-						arrayKeyPath: \.disInjectionFiles
+						arrayKeyPath: \.disInjectionFiles,
+						compact: true
 					)
+					.listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
 				}
 			}
+			.environment(\.defaultMinListRowHeight, 34)
 			.disabled(options == nil)
 			
 			NBSection(.localized("Hidden")) {
@@ -36,6 +39,7 @@ struct SigningDylibView: View {
 					.foregroundColor(.disabled())
 			}
 		}
+		.environment(\.defaultMinListRowHeight, 34)
 		.onAppear(perform: _loadDylibs)
 	}
 }

@@ -51,7 +51,7 @@ struct SigningInfoPlistChangesView: View {
 		HStack {
 			if showsLeadingIcon {
 				Image(systemName: "list.bullet.rectangle")
-					.foregroundStyle(Color.primary)
+					.foregroundStyle(Color.accentColor)
 				Text(title)
 					.foregroundStyle(Color.primary)
 					.lineLimit(1)
