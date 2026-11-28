@@ -45,7 +45,7 @@ struct ServerView: View {
 						_presentLocalTrustProfile()
 					}
 				} footer: {
-					Text(.localized("Fully Local uses playablesign.localhost. Install the root certificate, then enable full trust in Settings → General → About → Certificate Trust Settings."))
+					Text(.localized("Fully Local uses playablesign.localhost. Install the signed profile, then enable full trust in Settings → General → About → Certificate Trust Settings."))
 				}
 			} else {
 				Section {
@@ -110,7 +110,7 @@ struct ServerView: View {
 		LocalInstallCertificateManager.stopTrustProfileServer()
 		UIAlertController.showAlertWithOk(
 			title: .localized("SSL Certificates"),
-			message: .localized("After installing the root certificate, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.")
+			message: .localized("After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.")
 		)
 	}
 }

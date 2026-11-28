@@ -17975,19 +17975,19 @@
         }
       }
     },
-    "Fully Local uses playablesign.localhost. Install the root certificate, then enable full trust in Settings → General → About → Certificate Trust Settings.": {
+    "Fully Local uses playablesign.localhost. Install the signed profile, then enable full trust in Settings → General → About → Certificate Trust Settings.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fully Local uses playablesign.localhost. Install the root certificate, then enable full trust in Settings → General → About → Certificate Trust Settings."
+            "value": "Fully Local uses playablesign.localhost. Install the signed profile, then enable full trust in Settings → General → About → Certificate Trust Settings."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "完全本地使用 playablesign.localhost。安装根证书后，请到：设置 → 通用 → 关于本机 → 证书信任设置，开启对应证书的完全信任。"
+            "value": "完全本地使用 playablesign.localhost。安装已签名描述文件后，请到：设置 → 通用 → 关于本机 → 证书信任设置，开启对应证书的完全信任。"
           }
         }
       }
@@ -18043,19 +18043,19 @@
         }
       }
     },
-    "After installing the root certificate, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.": {
+    "After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After installing the root certificate, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate."
+            "value": "After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安装根证书后，请打开：设置 → 通用 → 关于本机 → 证书信任设置，并为本地安装证书开启完全信任。"
+            "value": "安装描述文件后，请打开：设置 → 通用 → 关于本机 → 证书信任设置，并为本地安装证书开启完全信任。"
           }
         }
       }
