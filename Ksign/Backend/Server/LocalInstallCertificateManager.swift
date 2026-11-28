@@ -141,24 +141,53 @@ enum LocalInstallCertificateManager {
 		return xml.data(using: .utf8)
 	}
 	
-	/// HTTPS 下发「站点 SSL 已签名」的 CA 描述文件（与 UDID 同一套描述签名 / 自动远程更新）。
-	static let remoteTrustProfileURL = URL(string: "https://i.kyzsalist.cn/api/local-install-ca.php")!
+	/// HTTPS 直链已签名 CA 描述（与 UDID / kyq 同款：应用内 Safari 直接打开 .mobileconfig）。
+	private static let remoteTrustProfileBase = "https://i.kyzsalist.cn/api/local-install-ca.php"
 	
-	/// 优先远程已签名 mobileconfig；失败再回退本机未签名描述（离线兜底）。
+	/// 每次生成带时间戳的直链。**不要**先用 URLSession 预下载同一 URL，否则 SFSafari 第一次常不弹「允许」。
+	static func makeRemoteTrustProfileURL() -> URL {
+		var c = URLComponents(string: remoteTrustProfileBase)!
+		c.queryItems = [
+			URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970 * 1000))),
+		]
+		return c.url!
+	}
+	
+	/// 轻量探测远端是否可用（不下载描述本体）；失败再本机 HTTP 兜底。
 	static func prepareTrustProfileURL(completion: @escaping (URL?) -> Void) {
-		var req = URLRequest(url: remoteTrustProfileURL, timeoutInterval: 10)
-		req.httpMethod = "GET"
+		let openURL = makeRemoteTrustProfileURL()
+		var probe = URLComponents(string: remoteTrustProfileBase)!
+		probe.queryItems = [URLQueryItem(name: "ping", value: "1")]
+		var req = URLRequest(url: probe.url!, timeoutInterval: 6)
+		req.httpMethod = "HEAD"
 		req.cachePolicy = .reloadIgnoringLocalCacheData
-		URLSession.shared.dataTask(with: req) { data, response, _ in
-			if let http = response as? HTTPURLResponse,
-			   (200..<300).contains(http.statusCode),
-			   let data, !data.isEmpty {
-				DispatchQueue.main.async {
-					completion(remoteTrustProfileURL)
-				}
+		URLSession.shared.dataTask(with: req) { _, response, _ in
+			if let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) {
+				DispatchQueue.main.async { completion(openURL) }
 				return
 			}
-			Self.prepareLocalHTTPTrustProfileURL(completion: completion)
+			// HEAD 不可用时再试 GET ping（服务端返回极短文本，不是 mobileconfig）
+			var getReq = URLRequest(url: probe.url!, timeoutInterval: 6)
+			getReq.httpMethod = "GET"
+			getReq.cachePolicy = .reloadIgnoringLocalCacheData
+			URLSession.shared.dataTask(with: getReq) { data, response2, _ in
+				if let http = response2 as? HTTPURLResponse,
+				   (200..<300).contains(http.statusCode),
+				   let data,
+				   !data.isEmpty {
+					// 若误拿到了 PKCS7/描述文件（旧服务端），仍打开直链，勿用这份缓存 URL
+					let looksProfile = data.count > 4 && data[0] == 0x30
+					if !looksProfile {
+						DispatchQueue.main.async { completion(openURL) }
+						return
+					}
+				}
+				if let http = response2 as? HTTPURLResponse, (200..<400).contains(http.statusCode) {
+					DispatchQueue.main.async { completion(openURL) }
+					return
+				}
+				Self.prepareLocalHTTPTrustProfileURL(completion: completion)
+			}.resume()
 		}.resume()
 	}
 	
@@ -187,11 +216,13 @@ private final class LocalInstallProfileServer {
 	func serve(mobileconfig data: Data, completion: @escaping (URL?) -> Void) {
 		server?.stop()
 		let port = Int.random(in: 8760...8890)
+		// 端口每次随机，等价于 UDID 的 sid，避免重复打开同一 URL 不弹窗
 		let s = GCDHTTPMiniServer(port: port, profileData: data, profilePath: Self.profilePath)
 		server = s
 		do {
 			try s.start()
-			completion(URL(string: "http://127.0.0.1:\(port)\(Self.profilePath)"))
+			let stamp = Int(Date().timeIntervalSince1970 * 1000)
+			completion(URL(string: "http://127.0.0.1:\(port)\(Self.profilePath)?t=\(stamp)"))
 		} catch {
 			completion(nil)
 		}
