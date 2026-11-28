@@ -12,42 +12,9 @@ import UIKit
 struct DownloadHeaderView: View {
 	@ObservedObject var downloadManager: DownloadManager
 	
-	/// 应用商店 + 手动下载都要上岛；旧系统无 iOS 26 系统岛，全靠这里。
-	private var activeDownloads: [Download] {
-		downloadManager.downloads
-	}
-	
+	/// 不在 App 顶部叠下载列表；进度改走系统通知岛（iOS 26+ BGContinuedProcessing）与「下载」页。
 	var body: some View {
-		ZStack {
-			if !activeDownloads.isEmpty {
-				VStack {
-					VStack(spacing: 10) {
-						ForEach(Array(activeDownloads.prefix(3)), id: \.id) { download in
-							DownloadItemView(download: download)
-						}
-						
-						if activeDownloads.count > 3 {
-							HStack {
-								Spacer()
-								Text(verbatim: "+\(activeDownloads.count - 3)")
-									.font(.caption)
-									.foregroundColor(.secondary)
-									.padding(.vertical, 2)
-							}
-						}
-					}
-					.padding(.horizontal, 12)
-					.padding(.vertical, 10)
-					.background(
-						RoundedRectangle(cornerRadius: 14, style: .continuous)
-							.fill(Color(UIColor.secondarySystemBackground))
-					)
-					.padding(.horizontal)
-				}
-				.transition(.move(edge: .top).combined(with: .opacity))
-			}
-		}
-		.animation(.spring(), value: activeDownloads.map(\.id))
+		EmptyView()
 	}
 }
 

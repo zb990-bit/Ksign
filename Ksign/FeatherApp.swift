@@ -29,14 +29,12 @@ struct FeatherApp: App {
 				VStack {
 					ExtractHeaderView(extractManager: extractManager)
 						.transition(.move(edge: .top).combined(with: .opacity))
-					DownloadHeaderView(downloadManager: downloadManager)
-						.transition(.move(edge: .top).combined(with: .opacity))
 					VariedTabbarView()
 						.environment(\.managedObjectContext, storage.context)
+						.environmentObject(downloadManager)
 						.onOpenURL(perform: _handleURL)
 						.transition(.move(edge: .top).combined(with: .opacity))
 				}
-				.animation(.smooth, value: downloadManager.downloads.map(\.id))
 				.animation(.smooth, value: extractManager.extractItems.description)
 				.disabled(deviceGate.blockResult != nil)
 				.allowsHitTesting(deviceGate.blockResult == nil)
