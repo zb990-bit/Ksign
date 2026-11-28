@@ -141,75 +141,58 @@ enum LocalInstallCertificateManager {
 		return xml.data(using: .utf8)
 	}
 	
-	/// 通过临时本机 HTTP 打开描述文件（系统设置可接收）
-	static func presentTrustProfile() {
+	/// 启动本机临时 HTTP，返回 .mobileconfig URL（应用内 SFSafariViewController 直接下载，无 HTML 落地页）。
+	static func prepareTrustProfileURL(completion: @escaping (URL?) -> Void) {
 		guard let data = makeMobileconfigData() else {
-			UIAlertController.showAlertWithOk(
-				title: .localized("SSL Certificates"),
-				message: .localized("Failed to prepare local certificate.")
-			)
+			completion(nil)
 			return
 		}
-		
-		LocalInstallProfileServer.shared.serve(mobileconfig: data) { url in
-			DispatchQueue.main.async {
-				guard let url else {
-					UIAlertController.showAlertWithOk(
-						title: .localized("SSL Certificates"),
-						message: .localized("Failed to start local profile server.")
-					)
-					return
-				}
-				UIApplication.shared.open(url, options: [:]) { ok in
-					if !ok {
-						UIAlertController.showAlertWithOk(
-							title: .localized("SSL Certificates"),
-							message: .localized("Unable to open certificate profile. Try again.")
-						)
-					} else {
-						UIAlertController.showAlertWithOk(
-							title: .localized("SSL Certificates"),
-							message: .localized("After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.")
-						)
-					}
-				}
-			}
-		}
+		LocalInstallProfileServer.shared.serve(mobileconfig: data, completion: completion)
+	}
+	
+	static func stopTrustProfileServer() {
+		LocalInstallProfileServer.shared.stop()
 	}
 }
 
-/// 短生命周期 HTTP，仅用于把 .mobileconfig 交给系统安装。
+/// 短生命周期 HTTP：只提供 .mobileconfig（不当网页打开，避免「此连接不安全」整页提示）。
 private final class LocalInstallProfileServer {
 	static let shared = LocalInstallProfileServer()
 	
 	private var server: GCDHTTPMiniServer?
+	static let profilePath = "/PlayableSign-LocalInstall.mobileconfig"
 	
 	func serve(mobileconfig data: Data, completion: @escaping (URL?) -> Void) {
 		server?.stop()
 		let port = Int.random(in: 8760...8890)
-		let s = GCDHTTPMiniServer(port: port, body: data, contentType: "application/x-apple-aspen-config")
+		let s = GCDHTTPMiniServer(port: port, profileData: data, profilePath: Self.profilePath)
 		server = s
 		do {
 			try s.start()
-			completion(URL(string: "http://127.0.0.1:\(port)/PlayableSign-LocalInstall.mobileconfig"))
+			completion(URL(string: "http://127.0.0.1:\(port)\(Self.profilePath)"))
 		} catch {
 			completion(nil)
 		}
 	}
+	
+	func stop() {
+		server?.stop()
+		server = nil
+	}
 }
 
-/// 极简 HTTP/1.1（单次响应），避免为描述文件再拉 Vapor。
+/// 极简 HTTP/1.1，只响应描述文件下载。
 private final class GCDHTTPMiniServer {
 	private let port: Int
-	private let body: Data
-	private let contentType: String
+	private let profileData: Data
+	private let profilePath: String
 	private var source: DispatchSourceRead?
 	private var fd: Int32 = -1
 	
-	init(port: Int, body: Data, contentType: String) {
+	init(port: Int, profileData: Data, profilePath: String) {
 		self.port = port
-		self.body = body
-		self.contentType = contentType
+		self.profileData = profileData
+		self.profilePath = profilePath
 	}
 	
 	func start() throws {
@@ -229,7 +212,7 @@ private final class GCDHTTPMiniServer {
 			}
 		}
 		guard bindOk == 0 else { throw POSIXError(.EADDRINUSE) }
-		guard listen(fd, 2) == 0 else { throw POSIXError(.EIO) }
+		guard listen(fd, 4) == 0 else { throw POSIXError(.EIO) }
 		
 		let src = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .global(qos: .userInitiated))
 		src.setEventHandler { [weak self] in
@@ -258,22 +241,48 @@ private final class GCDHTTPMiniServer {
 		}
 		guard client >= 0 else { return }
 		
-		var req = [UInt8](repeating: 0, count: 2048)
-		_ = read(client, &req, req.count)
+		var reqBuf = [UInt8](repeating: 0, count: 4096)
+		let n = read(client, &reqBuf, reqBuf.count)
+		let req = n > 0 ? String(bytes: reqBuf.prefix(n), encoding: .utf8) ?? "" : ""
+		let path = Self.requestPath(from: req)
 		
-		var header = "HTTP/1.1 200 OK\r\n"
-		header += "Content-Type: \(contentType)\r\n"
-		header += "Content-Length: \(body.count)\r\n"
-		header += "Connection: close\r\n\r\n"
+		let body: Data
+		var header: String
+		if path == profilePath || path == "/" {
+			body = profileData
+			header = "HTTP/1.1 200 OK\r\n"
+			header += "Content-Type: application/x-apple-aspen-config\r\n"
+			header += "Content-Disposition: attachment; filename=\"PlayableSign-LocalInstall.mobileconfig\"\r\n"
+			header += "Content-Length: \(body.count)\r\n"
+			header += "Connection: close\r\n\r\n"
+		} else {
+			body = Data("Not Found".utf8)
+			header = "HTTP/1.1 404 Not Found\r\n"
+			header += "Content-Type: text/plain\r\n"
+			header += "Content-Length: \(body.count)\r\n"
+			header += "Connection: close\r\n\r\n"
+		}
+		
 		let headerData = Data(header.utf8)
 		_ = headerData.withUnsafeBytes { write(client, $0.baseAddress!, headerData.count) }
 		_ = body.withUnsafeBytes { write(client, $0.baseAddress!, body.count) }
 		close(client)
 		
-		// 给系统一点时间读完再关监听
-		DispatchQueue.global().asyncAfter(deadline: .now() + 8) { [weak self] in
+		DispatchQueue.global().asyncAfter(deadline: .now() + 45) { [weak self] in
 			self?.stop()
 		}
+	}
+	
+	private static func requestPath(from request: String) -> String {
+		let first = request.split(separator: "\r\n", maxSplits: 1, omittingEmptySubsequences: true).first
+			?? Substring(request)
+		let parts = first.split(separator: " ")
+		guard parts.count >= 2 else { return "/" }
+		let raw = String(parts[1])
+		if let q = raw.firstIndex(of: "?") {
+			return String(raw[..<q])
+		}
+		return raw
 	}
 	
 	deinit { stop() }

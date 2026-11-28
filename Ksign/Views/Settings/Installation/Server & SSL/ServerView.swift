@@ -13,6 +13,7 @@ struct ServerView: View {
 	// 默认：国内服务器 + 仅 localhost（首次无键时 AppStorage 默认值生效；已有用户见 FeatherApp 迁移）
 	@AppStorage("Feather.ipFix") private var _ipFix: Bool = true
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 2
+	@State private var _trustProfileURL: URL?
 	
 	/// 0 完全本地 / 1 国外服务器（原半本地）/ 2 国内服务器（i.kyzsalist.cn）
 	private let _serverMethods: [String] = [
@@ -41,7 +42,7 @@ struct ServerView: View {
 			if _serverMethod == 0 {
 				Section {
 					Button(.localized("Install & Trust Local Certificate"), systemImage: "checkmark.shield") {
-						LocalInstallCertificateManager.presentTrustProfile()
+						_presentLocalTrustProfile()
 					}
 				} footer: {
 					Text(.localized("Fully Local uses playablesign.localhost. After installing the profile, enable full trust in Settings → General → About → Certificate Trust Settings."))
@@ -63,6 +64,18 @@ struct ServerView: View {
 				}
 			}
 		}
+		// 应用内 Safari（与获取 UDID 相同），不跳出到外部浏览器
+		.sheet(isPresented: Binding(
+			get: { _trustProfileURL != nil },
+			set: { if !$0 { _dismissTrustProfileSheet() } }
+		)) {
+			if let url = _trustProfileURL {
+				UDIDSafariView(url: url) {
+					_dismissTrustProfileSheet()
+				}
+				.ignoresSafeArea()
+			}
+		}
 		// 安装类型切换即时生效：下次安装会按新配置起服务，无需重启 App
 		.onAppear {
 			if _serverMethod == 0 {
@@ -74,5 +87,30 @@ struct ServerView: View {
 				_ = LocalInstallCertificateManager.ensureInstalled()
 			}
 		}
+	}
+	
+	private func _presentLocalTrustProfile() {
+		LocalInstallCertificateManager.prepareTrustProfileURL { url in
+			DispatchQueue.main.async {
+				guard let url else {
+					UIAlertController.showAlertWithOk(
+						title: .localized("SSL Certificates"),
+						message: .localized("Failed to prepare local certificate.")
+					)
+					return
+				}
+				_trustProfileURL = url
+			}
+		}
+	}
+	
+	private func _dismissTrustProfileSheet() {
+		guard _trustProfileURL != nil else { return }
+		_trustProfileURL = nil
+		LocalInstallCertificateManager.stopTrustProfileServer()
+		UIAlertController.showAlertWithOk(
+			title: .localized("SSL Certificates"),
+			message: .localized("After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.")
+		)
 	}
 }
