@@ -72,7 +72,15 @@ struct InstallPreviewView: View {
 		.padding()
 		.onReceive(viewModel.$status) { newStatus in
 			if case .ready = newStatus {
-				_triggerInstallWebView = true
+				// 完全本地：低版本 WKWebView JS 跳转 itms 常不弹窗，改走 openSensitiveURL；
+				// 国内/国外仍用原 WebView，避免改动其它安装方式。
+				if _serverMethod == 0 {
+					if let url = URL(string: installer.iTunesLink) {
+						UIApplication.openSensitiveURL(url)
+					}
+				} else {
+					_triggerInstallWebView = true
+				}
 			}
             
             if case .installing = newStatus {

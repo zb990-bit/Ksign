@@ -58,7 +58,10 @@ extension ServerInstaller {
 	}
 
 	var iTunesLink: String {
-		_iTunesLink(with: plistEndpoint.absoluteString)
+		// 低版本 iOS 对嵌套 https URL 更严，须编码；国内/国外走 iTunesLinkExternal，不受影响
+		let raw = plistEndpoint.absoluteString
+		let encoded = raw.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? raw
+		return _iTunesLink(with: encoded)
 	}
 	
 	var iTunesLinkExternal: String {

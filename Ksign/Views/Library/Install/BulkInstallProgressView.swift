@@ -43,7 +43,14 @@ struct BulkInstallProgressView: View {
         }
         .onReceive(viewModel.$status) { newStatus in
             if case .ready = newStatus {
-                _triggerInstallWebView = true
+                // 完全本地：低版本用 openSensitiveURL；国内/国外保持 WebView
+                if _serverMethod == 0 {
+                    if let url = URL(string: installer.iTunesLink) {
+                        UIApplication.openSensitiveURL(url)
+                    }
+                } else {
+                    _triggerInstallWebView = true
+                }
             }
             
             if case .installing = newStatus {
