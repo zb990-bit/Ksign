@@ -141,12 +141,12 @@ enum LocalInstallCertificateManager {
 		return xml.data(using: .utf8)
 	}
 	
-	/// HTTPS 下发（与获取 UDID 同域），避免本机 http 触发「此连接不安全」。
-	static let remoteTrustProfileURL = URL(string: "https://i.kyzsalist.cn/api/local-install-ca.php")!
+	/// HTTPS 直下根证书 .cer（与获取 UDID 同域），避免本机 http「此连接不安全」，也不走 mobileconfig。
+	static let remoteTrustCertificateURL = URL(string: "https://i.kyzsalist.cn/api/local-install-ca.php")!
 	
-	/// 优先远程 HTTPS；失败再回退本机临时 HTTP（离线兜底）。
+	/// 优先远程 HTTPS .cer；失败再回退本机临时 HTTP 下发 DER（离线兜底）。
 	static func prepareTrustProfileURL(completion: @escaping (URL?) -> Void) {
-		var req = URLRequest(url: remoteTrustProfileURL, timeoutInterval: 10)
+		var req = URLRequest(url: remoteTrustCertificateURL, timeoutInterval: 10)
 		req.httpMethod = "GET"
 		req.cachePolicy = .reloadIgnoringLocalCacheData
 		URLSession.shared.dataTask(with: req) { data, response, _ in
@@ -154,20 +154,21 @@ enum LocalInstallCertificateManager {
 			   (200..<300).contains(http.statusCode),
 			   let data, !data.isEmpty {
 				DispatchQueue.main.async {
-					completion(remoteTrustProfileURL)
+					completion(remoteTrustCertificateURL)
 				}
 				return
 			}
-			Self.prepareLocalHTTPTrustProfileURL(completion: completion)
+			Self.prepareLocalHTTPTrustCertificateURL(completion: completion)
 		}.resume()
 	}
 	
-	private static func prepareLocalHTTPTrustProfileURL(completion: @escaping (URL?) -> Void) {
-		guard let data = makeMobileconfigData() else {
+	private static func prepareLocalHTTPTrustCertificateURL(completion: @escaping (URL?) -> Void) {
+		_ = ensureInstalled()
+		guard let data = try? Data(contentsOf: caDerURL), !data.isEmpty else {
 			DispatchQueue.main.async { completion(nil) }
 			return
 		}
-		LocalInstallProfileServer.shared.serve(mobileconfig: data) { url in
+		LocalInstallProfileServer.shared.serve(certificateDER: data) { url in
 			DispatchQueue.main.async { completion(url) }
 		}
 	}
@@ -177,21 +178,21 @@ enum LocalInstallCertificateManager {
 	}
 }
 
-/// 短生命周期 HTTP：只提供 .mobileconfig（不当网页打开，避免「此连接不安全」整页提示）。
+/// 短生命周期 HTTP：离线兜底，直接提供根证书 .cer（DER）。
 private final class LocalInstallProfileServer {
 	static let shared = LocalInstallProfileServer()
 	
 	private var server: GCDHTTPMiniServer?
-	static let profilePath = "/PlayableSign-LocalInstall.mobileconfig"
+	static let certificatePath = "/PlayableSignLocalCA.cer"
 	
-	func serve(mobileconfig data: Data, completion: @escaping (URL?) -> Void) {
+	func serve(certificateDER data: Data, completion: @escaping (URL?) -> Void) {
 		server?.stop()
 		let port = Int.random(in: 8760...8890)
-		let s = GCDHTTPMiniServer(port: port, profileData: data, profilePath: Self.profilePath)
+		let s = GCDHTTPMiniServer(port: port, profileData: data, profilePath: Self.certificatePath)
 		server = s
 		do {
 			try s.start()
-			completion(URL(string: "http://127.0.0.1:\(port)\(Self.profilePath)"))
+			completion(URL(string: "http://127.0.0.1:\(port)\(Self.certificatePath)"))
 		} catch {
 			completion(nil)
 		}
@@ -273,8 +274,8 @@ private final class GCDHTTPMiniServer {
 		if path == profilePath || path == "/" {
 			body = profileData
 			header = "HTTP/1.1 200 OK\r\n"
-			header += "Content-Type: application/x-apple-aspen-config\r\n"
-			header += "Content-Disposition: attachment; filename=\"PlayableSign-LocalInstall.mobileconfig\"\r\n"
+			header += "Content-Type: application/x-x509-ca-cert\r\n"
+			header += "Content-Disposition: attachment; filename=\"PlayableSignLocalCA.cer\"\r\n"
 			header += "Content-Length: \(body.count)\r\n"
 			header += "Connection: close\r\n\r\n"
 		} else {
