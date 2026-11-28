@@ -71,39 +71,45 @@ struct SigningOptionsView: View {
                 )
             }
             
-            // 「插件管理」：分组选择 + 动态库 / 框架 / 插件
-            DisclosureGroup {
+            // 「插件管理」：与下方「应用功能」同级分区标题；列表默认展开
+            NBSection(.localized("Plugin Management")) {
                 _pluginGroupPicker
                 
                 if let app {
-                    NavigationLink(.localized("Existing Dylibs")) {
+                    NavigationLink {
                         SigningDylibView(
                             app: app,
                             options: $options.optional()
                         )
+                    } label: {
+                        Label(.localized("Existing Dylibs"), systemImage: "doc.badge.gearshape")
                     }
                     
-                    NavigationLink(String.localized("Frameworks & PlugIns")) {
+                    NavigationLink {
                         SigningFrameworksView(
                             app: app,
                             options: $options.optional()
                         )
+                    } label: {
+                        Label(String.localized("Frameworks & PlugIns"), systemImage: "shippingbox")
                     }
                     #if NIGHTLY || DEBUG
-                    NavigationLink(String.localized("Entitlements")) {
+                    NavigationLink {
                         SigningEntitlementsView(
                             bindingValue: $options.appEntitlementsFile
                         )
+                    } label: {
+                        Label(String.localized("Entitlements"), systemImage: "key")
                     }
                     #endif
-                    NavigationLink(.localized("Inject Plugins")) {
+                    NavigationLink {
                         SigningTweaksView(
                             options: $options
                         )
+                    } label: {
+                        Label(.localized("Inject Plugins"), systemImage: "plus.app")
                     }
                 }
-            } label: {
-                Label(.localized("Plugin Management"), systemImage: "puzzlepiece.extension")
             }
         }
         
@@ -271,7 +277,7 @@ struct SigningOptionsView: View {
                 Text(group.name).tag(group.id)
             }
         } label: {
-            Text(.localized("Plugin Group"))
+            Label(.localized("Plugin Group"), systemImage: "puzzlepiece.extension")
         }
     }
     

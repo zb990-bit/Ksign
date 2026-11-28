@@ -26,7 +26,8 @@ struct SigningInfoPlistChangesView: View {
 			} label: {
 				_rowLabel(title: _displayRow(key: key, value: changes[key] ?? ""))
 			}
-			.buttonStyle(.borderless)
+			.buttonStyle(.plain)
+			.tint(.primary)
 			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
 				Button(role: .destructive) {
 					changes.removeValue(forKey: key)
@@ -41,23 +42,22 @@ struct SigningInfoPlistChangesView: View {
 		} label: {
 			_rowLabel(title: .localized("Add Key - Value"))
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.plain)
+		.tint(.primary)
 	}
 
 	@ViewBuilder
 	private func _rowLabel(title: String) -> some View {
 		HStack {
 			if showsLeadingIcon {
-				Label {
-					Text(title)
-						.foregroundStyle(.primary)
-						.lineLimit(1)
-				} icon: {
-					Image(systemName: "list.bullet.rectangle")
-				}
+				Image(systemName: "list.bullet.rectangle")
+					.foregroundStyle(Color.primary)
+				Text(title)
+					.foregroundStyle(Color.primary)
+					.lineLimit(1)
 			} else {
 				Text(title)
-					.foregroundStyle(.primary)
+					.foregroundStyle(Color.primary)
 					.lineLimit(1)
 			}
 			Spacer(minLength: 8)

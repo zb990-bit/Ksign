@@ -120,14 +120,25 @@ struct SourceAppsView: View {
                 }
             }
             
-            NBToolbarButton(
-                systemImage: "arrow.trianglehead.2.counterclockwise.rotate.90",
-                style: .icon,
-                placement: .topBarTrailing
-            ) {
-                Task {
-                    await viewModel.fetchSources(_allSources, refresh: true)
+            // iOS 16+ 用 arrow.clockwise；旧符号 trianglehead… 在低版本不显示，高版本点按区域也易失效
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    let generator = UIImpactFeedbackGenerator(style: .light)
+                    generator.impactOccurred()
+                    Task {
+                        let targets: [AltSource] = fromAppStore
+                            ? Array(_allSources)
+                            : object
+                        await viewModel.fetchSources(targets, refresh: true)
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.body.weight(.medium))
+                        .frame(minWidth: 36, minHeight: 36)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityLabel(Text(verbatim: "刷新"))
+                .disabled(viewModel.isRefreshing)
             }
             
             NBToolbarButton(
@@ -235,8 +246,8 @@ struct SourceAppsView: View {
                     .layoutPriority(-1)
             }
         }
-        // 限制宽度，避免旧系统与 leading/trailing 按钮叠字
-        .frame(maxWidth: UIScreen.main.bounds.width * 0.56)
+        // 限制宽度，避免与 leading/trailing（含刷新）叠字/抢点击
+        .frame(maxWidth: UIScreen.main.bounds.width * 0.48)
     }
     
     private func _migrateDefaultSortIfNeeded() {
