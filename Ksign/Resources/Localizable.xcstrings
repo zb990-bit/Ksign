@@ -17957,6 +17957,108 @@
           }
         }
       }
+    },
+    "Install & Trust Local Certificate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install & Trust Local Certificate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装并信任本地证书"
+          }
+        }
+      }
+    },
+    "Fully Local uses playablesign.localhost. After installing the profile, enable full trust in Settings → General → About → Certificate Trust Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fully Local uses playablesign.localhost. After installing the profile, enable full trust in Settings → General → About → Certificate Trust Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全本地使用 playablesign.localhost。安装描述文件后，请到：设置 → 通用 → 关于本机 → 证书信任设置，开启对应证书的完全信任。"
+          }
+        }
+      }
+    },
+    "Failed to prepare local certificate.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to prepare local certificate."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地证书准备失败。"
+          }
+        }
+      }
+    },
+    "Failed to start local profile server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to start local profile server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动本地描述文件服务。"
+          }
+        }
+      }
+    },
+    "Unable to open certificate profile. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to open certificate profile. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开证书描述文件，请重试。"
+          }
+        }
+      }
+    },
+    "After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装描述文件后，请打开：设置 → 通用 → 关于本机 → 证书信任设置，并为本地安装证书开启完全信任。"
+          }
+        }
+      }
     }
   },
   "version": "1.1",

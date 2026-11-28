@@ -30,8 +30,9 @@ extension ServerInstaller {
 		let app = Application(env)
 		app.threadPool = .init(numberOfThreads: 1)
 		
-		// 国外/国内服务器：本机只起 HTTP 出 IPA；完全本地才挂 TLS
+		// 国外/国内服务器：本机只起 HTTP 出 IPA；完全本地才挂 TLS（本机 .localhost 证书）
 		if !ServerInstaller.usesExternalManifestServer() {
+			_ = LocalInstallCertificateManager.ensureInstalled()
 			if let tls = Self.tls() {
 				app.http.server.configuration.tlsConfiguration = tls
 			}
@@ -57,23 +58,47 @@ extension ServerInstaller {
 			? (getLocalAddress() ?? localhost)
 			: localhost
 		} else {
-			return readCommonName() ?? localhost
+			// 完全本地：ASCII CN（playablesign.localhost），中文名只在 mobileconfig
+			return LocalInstallCertificateManager.ensureInstalled()
+				?? LocalInstallCertificateManager.hostName
 		}
 	}
 	
 	static func tls() -> TLSConfiguration? {
+		// 完全本地优先用 LocalInstall 证书；外网模式不走本函数挂 TLS
+		let crtURL: URL?
+		let pemURL: URL?
+		if !usesExternalManifestServer() {
+			_ = LocalInstallCertificateManager.ensureInstalled()
+			crtURL = LocalInstallCertificateManager.serverCrtURL
+			pemURL = LocalInstallCertificateManager.serverPemURL
+			if let crtURL, let pemURL,
+			   FileManager.default.fileExists(atPath: crtURL.path),
+			   FileManager.default.fileExists(atPath: pemURL.path) {
+				return _makeTLS(crt: crtURL, pem: pemURL, ca: LocalInstallCertificateManager.caCrtURL)
+			}
+		}
+		
 		guard
 			let crt = getUrl("server", ext: "crt"),
 			let pem = getUrl("server", ext: "pem")
 		else {
 			return nil
 		}
-		
+		return _makeTLS(crt: crt, pem: pem, ca: nil)
+	}
+	
+	private static func _makeTLS(crt: URL, pem: URL, ca: URL?) -> TLSConfiguration? {
 		do {
+			var chain = try NIOSSLCertificate.fromPEMFile(crt.path).map {
+				NIOSSLCertificateSource.certificate($0)
+			}
+			if let ca, FileManager.default.fileExists(atPath: ca.path),
+			   let caCerts = try? NIOSSLCertificate.fromPEMFile(ca.path) {
+				chain.append(contentsOf: caCerts.map { .certificate($0) })
+			}
 			return try TLSConfiguration.makeServerConfiguration(
-				certificateChain: NIOSSLCertificate.fromPEMFile(crt.path).map {
-					NIOSSLCertificateSource.certificate($0)
-				},
+				certificateChain: chain,
 				privateKey: .privateKey(
 					try NIOSSLPrivateKey(file: pem.path, format: .pem)
 				)
@@ -85,6 +110,14 @@ extension ServerInstaller {
 	}
 	
 	static func readCommonName() -> String? {
+		if !usesExternalManifestServer() {
+			_ = LocalInstallCertificateManager.ensureInstalled()
+			if let s = try? String(contentsOf: LocalInstallCertificateManager.commonNameURL, encoding: .utf8)
+				.trimmingCharacters(in: .whitespacesAndNewlines),
+			   !s.isEmpty {
+				return s
+			}
+		}
 		guard let url = getUrl("commonName", ext: "txt") else {
 			return nil
 		}

@@ -38,15 +38,25 @@ struct ServerView: View {
 				Text(.localized("Changes apply to the next install. No app restart required."))
 			}
 			
-			Section {
-				Button(.localized("Update SSL Certificates"), systemImage: "arrow.down.doc") {
-					FR.downloadSSLCertificates(from: _serverPackUrl) { success in
-						if !success {
-							DispatchQueue.main.async {
-								UIAlertController.showAlertWithOk(
-									title: .localized("SSL Certificates"),
-									message: .localized("Failed to download, check your internet connection and try again.")
-								)
+			if _serverMethod == 0 {
+				Section {
+					Button(.localized("Install & Trust Local Certificate"), systemImage: "checkmark.shield") {
+						LocalInstallCertificateManager.presentTrustProfile()
+					}
+				} footer: {
+					Text(.localized("Fully Local uses playablesign.localhost. After installing the profile, enable full trust in Settings → General → About → Certificate Trust Settings."))
+				}
+			} else {
+				Section {
+					Button(.localized("Update SSL Certificates"), systemImage: "arrow.down.doc") {
+						FR.downloadSSLCertificates(from: _serverPackUrl) { success in
+							if !success {
+								DispatchQueue.main.async {
+									UIAlertController.showAlertWithOk(
+										title: .localized("SSL Certificates"),
+										message: .localized("Failed to download, check your internet connection and try again.")
+									)
+								}
 							}
 						}
 					}
@@ -54,5 +64,15 @@ struct ServerView: View {
 			}
 		}
 		// 安装类型切换即时生效：下次安装会按新配置起服务，无需重启 App
+		.onAppear {
+			if _serverMethod == 0 {
+				_ = LocalInstallCertificateManager.ensureInstalled()
+			}
+		}
+		.onChange(of: _serverMethod) { method in
+			if method == 0 {
+				_ = LocalInstallCertificateManager.ensureInstalled()
+			}
+		}
 	}
 }

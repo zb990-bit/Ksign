@@ -115,7 +115,15 @@ extension ServerInstaller {
 		"""
 	}
 
-	var installManifest: [String: Any] {[
+	var installManifest: [String: Any] {
+		let displayURL: String = {
+			if ServerInstaller.usesExternalManifestServer() {
+				return "https://raw.githubusercontent.com/Nyasami/Ksign/refs/heads/main/Ksign/Resources/Assets.xcassets/AppIcons/AppIcon.appiconset/Ksign-default.png"
+			}
+			// 完全本地：图标也走本机 HTTPS，避免外网依赖
+			return displayImageSmallEndpoint.absoluteString
+		}()
+		return [
 		"items": [[
 			"assets": [
 				[
@@ -124,7 +132,7 @@ extension ServerInstaller {
 				],
 				[
 					"kind": "display-image",
-					"url": "https://raw.githubusercontent.com/Nyasami/Ksign/refs/heads/main/Ksign/Resources/Assets.xcassets/AppIcons/AppIcon.appiconset/Ksign-default.png",
+					"url": displayURL,
 				],
 			],
 			"metadata": [
@@ -134,7 +142,8 @@ extension ServerInstaller {
 				"title": app.name,
 			],
 		],],
-	]}
+	]
+	}
 
 	var installManifestData: Data {
 		(try? PropertyListSerialization.data(

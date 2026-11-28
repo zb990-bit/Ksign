@@ -50,11 +50,16 @@ struct SigningInfoPlistChangesView: View {
 	private func _rowLabel(title: String) -> some View {
 		HStack {
 			if showsLeadingIcon {
-				Image(systemName: "list.bullet.rectangle")
-					.foregroundStyle(Color.accentColor)
-				Text(title)
-					.foregroundStyle(Color.primary)
-					.lineLimit(1)
+				// 与上方 Toggle 的 Label 同结构，保证图标槽位/间距对齐
+				Label {
+					Text(title)
+						.foregroundStyle(Color.primary)
+						.lineLimit(1)
+				} icon: {
+					Image(systemName: "list.bullet.rectangle")
+						.foregroundStyle(Color.accentColor)
+				}
+				.labelStyle(.titleAndIcon)
 			} else {
 				Text(title)
 					.foregroundStyle(Color.primary)
