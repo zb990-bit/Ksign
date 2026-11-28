@@ -90,17 +90,17 @@ struct ServerView: View {
 	}
 	
 	private func _presentLocalTrustProfile() {
+		// 先清空，保证每次点击都重新 present sheet（同一 URL 时 SwiftUI 可能不刷新）
+		_trustProfileURL = nil
 		LocalInstallCertificateManager.prepareTrustProfileURL { url in
-			DispatchQueue.main.async {
-				guard let url else {
-					UIAlertController.showAlertWithOk(
-						title: .localized("SSL Certificates"),
-						message: .localized("Failed to prepare local certificate.")
-					)
-					return
-				}
-				_trustProfileURL = url
+			guard let url else {
+				UIAlertController.showAlertWithOk(
+					title: .localized("SSL Certificates"),
+					message: .localized("Failed to prepare local certificate.")
+				)
+				return
 			}
+			_trustProfileURL = url
 		}
 	}
 	
