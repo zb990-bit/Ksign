@@ -39,9 +39,13 @@ struct DownloadButtonView: View {
 		return false
 	}
 
+	private var activeDownload: Download? {
+		downloadManager.getDownload(by: app.currentUniqueId, url: app.currentDownloadUrl)
+	}
+
 	var body: some View {
 		ZStack {
-			if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
+			if let currentDownload = activeDownload {
 				ZStack {
 					Circle()
 						.trim(from: 0, to: downloadProgress)
@@ -109,12 +113,12 @@ struct DownloadButtonView: View {
 		.frame(width: controlWidth, height: controlHeight)
 		.onAppear(perform: setupObserver)
 		.onDisappear { cancellable?.cancel() }
-		.onChange(of: downloadManager.downloads.description) { _ in
+		.onChange(of: downloadManager.downloads.map(\.id)) { _ in
 			setupObserver()
 		}
 		.onChange(of: downloadManager.completedIds) { _ in }
 		.onChange(of: sourcesViewModel.sources.count) { _ in }
-		.animation(.easeInOut(duration: 0.3), value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
+		.animation(.easeInOut(duration: 0.3), value: activeDownload != nil)
 		.animation(.easeInOut(duration: 0.3), value: downloadManager.completedIds)
 		.alert(.localized("Unable to Download"), isPresented: $_showNoURLAlert) {
 			Button(.localized("OK"), role: .cancel) {}
@@ -180,9 +184,14 @@ struct DownloadButtonView: View {
 
 	private func setupObserver() {
 		cancellable?.cancel()
-		guard let download = downloadManager.getDownload(by: app.currentUniqueId) else {
+		guard let download = activeDownload else {
 			downloadProgress = 0
 			return
+		}
+		// 刷新后 uniqueId 变了：把进行中任务的 id 对齐，保持按钮进度
+		if download.id != app.currentUniqueId {
+			download.id = app.currentUniqueId
+			downloadManager.objectWillChange.send()
 		}
 		downloadProgress = download.overallProgress
 
@@ -191,7 +200,7 @@ struct DownloadButtonView: View {
 			download.$unpackageProgress
 		)
 
-		cancellable = publisher.sink { _, _ in
+		cancellable = publisher.receive(on: DispatchQueue.main).sink { _, _ in
 			downloadProgress = download.overallProgress
 		}
 	}

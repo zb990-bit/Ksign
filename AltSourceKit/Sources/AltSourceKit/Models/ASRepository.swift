@@ -639,7 +639,8 @@ extension ASRepository {
             return line
         }
         
-        // 中文源常无 bundleIdentifier；用 name+version 保持刷新后 ID 稳定
+        // 中文源常无 bundleIdentifier；用 name+version 保持刷新后 ID 稳定。
+        // 须与 currentDownloadUrl 一致（版本链优先），否则「获取」后 id 对不上会闪回。
         public var currentUniqueId: String {
             let dateKey: String = {
                 switch versionDate?.rawDate {
@@ -649,7 +650,7 @@ extension ASRepository {
                 }
             }()
             let base = id ?? "\(name ?? "")|\(currentVersion ?? "")|\(dateKey)"
-            if let url = downloadURL?.absoluteString, !url.isEmpty {
+            if let url = currentDownloadUrl?.absoluteString, !url.isEmpty {
                 return "\(base).\(url)"
             }
             return base

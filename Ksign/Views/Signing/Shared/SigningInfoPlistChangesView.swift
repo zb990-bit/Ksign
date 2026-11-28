@@ -26,7 +26,7 @@ struct SigningInfoPlistChangesView: View {
 			} label: {
 				_rowLabel(title: _displayRow(key: key, value: changes[key] ?? ""))
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.borderless)
 			.tint(.primary)
 			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
 				Button(role: .destructive) {
@@ -42,35 +42,40 @@ struct SigningInfoPlistChangesView: View {
 		} label: {
 			_rowLabel(title: .localized("Add Key - Value"))
 		}
-		.buttonStyle(.plain)
+		// plain 在部分系统会吃掉 List 左边距，改用 borderless 与 Toggle 行对齐
+		.buttonStyle(.borderless)
 		.tint(.primary)
 	}
 
 	@ViewBuilder
 	private func _rowLabel(title: String) -> some View {
-		HStack {
+		// 与 SigningOptionsView._toggle 的 Label 同结构，避免 Button+HStack 把图标/文字挤向左边
+		Group {
 			if showsLeadingIcon {
-				// 与上方 Toggle 的 Label 同结构，保证图标槽位/间距对齐
 				Label {
-					Text(title)
-						.foregroundStyle(Color.primary)
-						.lineLimit(1)
+					_titleWithChevron(title)
 				} icon: {
 					Image(systemName: "list.bullet.rectangle")
-						.foregroundStyle(Color.accentColor)
 				}
-				.labelStyle(.titleAndIcon)
 			} else {
-				Text(title)
-					.foregroundStyle(Color.primary)
-					.lineLimit(1)
+				_titleWithChevron(title)
 			}
-			Spacer(minLength: 8)
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.contentShape(Rectangle())
+	}
+
+	@ViewBuilder
+	private func _titleWithChevron(_ title: String) -> some View {
+		HStack(spacing: 8) {
+			Text(title)
+				.foregroundStyle(Color.primary)
+				.lineLimit(1)
+			Spacer(minLength: 0)
 			Image(systemName: "chevron.right")
 				.font(.caption.weight(.semibold))
 				.foregroundStyle(.tertiary)
 		}
-		.contentShape(Rectangle())
 	}
 
 	private func _displayRow(key: String, value: String) -> String {

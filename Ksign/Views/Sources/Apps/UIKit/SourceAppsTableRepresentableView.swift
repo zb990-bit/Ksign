@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 import AltSourceKit
 
 // MARK: - Representable
@@ -142,6 +143,9 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     private var _cachedSortedApps: [(source: ASRepository, app: ASRepository.App)] = []
     weak var uiTableView: UITableView?
     private var _headerHost: UIHostingController<AnyView>?
+    /// UIHostingConfiguration 在部分系统上不跟 ObservableObject；下载变化时刷可见行
+    private var _downloadCancellable: AnyCancellable?
+    private var _lastDownloadSignature: String = ""
     
     private var _allAppsWithSource: [(source: ASRepository, app: ASRepository.App)] {
         sources.flatMap { source in source.apps.map { (source: source, app: $0) } }
@@ -180,6 +184,30 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         if sortOption != .default {
             invalidateCache()
         }
+        _bindDownloadUpdates()
+    }
+    
+    private func _bindDownloadUpdates() {
+        _downloadCancellable = DownloadManager.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .throttle(for: .milliseconds(120), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] _ in
+                self?._reloadVisibleDownloadCellsIfNeeded()
+            }
+    }
+    
+    private func _reloadVisibleDownloadCellsIfNeeded() {
+        guard let tableView = uiTableView else { return }
+        // 只在任务增删/暂停/完成时刷行；进度百分比由 cell 内 ObservedObject 更新，避免整行重建闪烁
+        let signature = DownloadManager.shared.downloads
+            .map { "\($0.id):\($0.isPaused):\($0.unpackageProgress > 0 ? 1 : 0)" }
+            .sorted()
+            .joined(separator: "|")
+            + "#done:\(DownloadManager.shared.completedIds.sorted().joined(separator: ","))"
+        guard signature != _lastDownloadSignature else { return }
+        _lastDownloadSignature = signature
+        guard let paths = tableView.indexPathsForVisibleRows, !paths.isEmpty else { return }
+        tableView.reconfigureRows(at: paths)
     }
     
     /// 单源：公告板 + 可选 News（「最后更新」已移到导航栏标题旁）

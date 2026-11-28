@@ -48,7 +48,8 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
     var task: URLSessionDownloadTask?
     var resumeData: Data?
 	
-	let id: String
+	/// 可变：商店刷新后 uniqueId 可能变，需就地改写以免按钮闪回「获取」
+	var id: String
 	let url: URL
 	/// 展示/去重用文件名；落盘后会更新为 suggestedFilename
 	var fileName: String
@@ -215,26 +216,53 @@ class DownloadManager: NSObject, ObservableObject {
 		from url: URL,
 		id: String = UUID().uuidString
 	) -> Download {
-        clearCompleted(id: id)
-        if let existingDownload = downloads.first(where: { $0.url == url }) {
-            resumeDownload(existingDownload)
-            return existingDownload
-        }
-        print(id)
-		let download = Download(id: id, url: url)
-        
-        let task = _session.downloadTask(with: url)
-        download.task = task
-        task.resume()
-        
-        downloads.append(download)
-		if #available(iOS 26.0, *) {
-			BackgroundTaskManager.shared.startTask(for: id, filename: url.lastPathComponent)
-		} else {
-			_updateBackgroundAudioState()
+		let begin: () -> Download = {
+			self.clearCompleted(id: id)
+			if let existingDownload = self.downloads.first(where: { $0.id == id || $0.url == url }) {
+				if existingDownload.id != id {
+					existingDownload.id = id
+				}
+				// 已在下就别再开新 task，否则进度偶发被冲掉/闪回
+				if existingDownload.isPaused || existingDownload.task == nil {
+					self.resumeDownload(existingDownload)
+				}
+				self.objectWillChange.send()
+				return existingDownload
+			}
+			print(id)
+			let download = Download(id: id, url: url)
+			
+			let task = self._session.downloadTask(with: url)
+			download.task = task
+			task.resume()
+			
+			self.downloads.append(download)
+			self.objectWillChange.send()
+			if #available(iOS 26.0, *) {
+				BackgroundTaskManager.shared.startTask(for: id, filename: url.lastPathComponent)
+			} else {
+				self._updateBackgroundAudioState()
+			}
+			return download
 		}
-        return download
+		if Thread.isMainThread {
+			return begin()
+		}
+		var result: Download!
+		DispatchQueue.main.sync { result = begin() }
+		return result
     }
+	
+	/// 按 id，其次按下载 URL 查找（应对商店刷新后 uniqueId 漂移）
+	func getDownload(by id: String, url: URL? = nil) -> Download? {
+		if let hit = downloads.first(where: { $0.id == id }) {
+			return hit
+		}
+		if let url {
+			return downloads.first(where: { $0.url == url })
+		}
+		return nil
+	}
 	
 	func startArchive(
 		from url: URL,
@@ -302,9 +330,6 @@ class DownloadManager: NSObject, ObservableObject {
 		return string.contains("FeatherManualDownload")
 	}
 	
-	func getDownload(by id: String) -> Download? {
-		return downloads.first(where: { $0.id == id })
-	}
 	
 	func getDownloadIndex(by id: String) -> Int? {
 		return downloads.firstIndex(where: { $0.id == id })
@@ -448,6 +473,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			: 0
             download.bytesDownloaded = totalBytesWritten
             download.totalBytes = totalBytesExpectedToWrite
+			// 驱动商店按钮 / 下载页 / 顶部岛（单改 Download 属性时父级偶发不刷）
+			self.objectWillChange.send()
             if #available(iOS 26.0, *) {
                 BackgroundTaskManager.shared.updateProgress(for: download.id, progress: download.overallProgress)
             }
@@ -486,7 +513,11 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		DispatchQueue.main.async {
 			if let index = self.getDownloadIndex(by: download.id) {
 				self.downloads.remove(at: index)
+				self.objectWillChange.send()
 				self._updateBackgroundAudioState()
+			}
+			if #available(iOS 26.0, *) {
+				BackgroundTaskManager.shared.stopTask(for: download.id, success: false)
 			}
 		}
     }

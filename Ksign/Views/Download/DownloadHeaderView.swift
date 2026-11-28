@@ -7,83 +7,75 @@
 
 import SwiftUI
 import Combine
+import UIKit
 
 struct DownloadHeaderView: View {
 	@ObservedObject var downloadManager: DownloadManager
 	
+	/// 应用商店 + 手动下载都要上岛；旧系统无 iOS 26 系统岛，全靠这里。
+	private var activeDownloads: [Download] {
+		downloadManager.downloads
+	}
+	
 	var body: some View {
 		ZStack {
-			if !downloadManager.manualDownloads.isEmpty {
+			if !activeDownloads.isEmpty {
 				VStack {
-					VStack(spacing: 12) {
-						if let firstDownload = downloadManager.manualDownloads.first {
-							DownloadItemView(download: firstDownload)
-							
-							if downloadManager.manualDownloads.count > 1 {
-								HStack {
-									Spacer()
-									Text(verbatim: "+\(downloadManager.manualDownloads.count - 1)")
-										.font(.caption)
-										.foregroundColor(.secondary)
-										.padding(.vertical, 4)
-								}
+					VStack(spacing: 10) {
+						ForEach(Array(activeDownloads.prefix(3)), id: \.id) { download in
+							DownloadItemView(download: download)
+						}
+						
+						if activeDownloads.count > 3 {
+							HStack {
+								Spacer()
+								Text(verbatim: "+\(activeDownloads.count - 3)")
+									.font(.caption)
+									.foregroundColor(.secondary)
+									.padding(.vertical, 2)
 							}
 						}
 					}
+					.padding(.horizontal, 12)
+					.padding(.vertical, 10)
+					.background(
+						RoundedRectangle(cornerRadius: 14, style: .continuous)
+							.fill(Color(UIColor.secondarySystemBackground))
+					)
 					.padding(.horizontal)
 				}
 				.transition(.move(edge: .top).combined(with: .opacity))
 			}
 		}
-		.animation(.spring(), value: downloadManager.manualDownloads.count)
+		.animation(.spring(), value: activeDownloads.map(\.id))
 	}
 }
 
 struct DownloadItemView: View {
-	let download: Download
-	@State private var progress: Double = 0
-	@State private var bytesDownloaded: Int64 = 0
-	@State private var totalBytes: Int64 = 0
-	@State private var unpackageProgress: Double = 0
+	@ObservedObject var download: Download
 	
 	var body: some View {
 		VStack(alignment: .leading, spacing: 4) {
 			Text(download.fileName)
-				.font(.subheadline)
+				.font(.subheadline.weight(.semibold))
 				.lineLimit(1)
 			
 			ProgressView(value: overallProgress)
 				.progressViewStyle(.linear)
 			
 			HStack {
-				Text(verbatim: "\(Int(overallProgress * 100))%")
-					.contentTransition(.numericText())
+				Text(download.progressText)
+					.lineLimit(1)
+					.minimumScaleFactor(0.8)
 				Spacer()
-				if totalBytes > 0 {
-					Text(verbatim: "\(formatByteCount(bytesDownloaded)) / \(formatByteCount(totalBytes))")
-						.contentTransition(.numericText())
-				}
 			}
 			.font(.caption)
 			.foregroundColor(.secondary)
 		}
-		.padding(.vertical, 4)
-		.onReceive(download.$progress) { self.progress = $0 }
-		.onReceive(download.$bytesDownloaded) { self.bytesDownloaded = $0 }
-		.onReceive(download.$totalBytes) { self.totalBytes = $0 }
-		.onReceive(download.$unpackageProgress) { self.unpackageProgress = $0 }
+		.padding(.vertical, 2)
 	}
 	
 	private var overallProgress: Double {
-		download.onlyArchiving
-		? unpackageProgress
-		: (0.3 * unpackageProgress) + (0.7 * progress)
-	}
-	
-	private func formatByteCount(_ bytes: Int64) -> String {
-		let formatter = ByteCountFormatter()
-		formatter.allowedUnits = [.useAll]
-		formatter.countStyle = .file
-		return formatter.string(fromByteCount: bytes)
+		download.overallProgress
 	}
 }

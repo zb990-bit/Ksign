@@ -12,14 +12,15 @@ import UIKit
 
 struct DownloaderView: View {
     @ObservedObject private var downloadManager = IPADownloadManager.shared
-    @StateObject private var libraryManager = DownloadManager.shared
+    /// 必须用 ObservedObject：StateObject + 单例在部分系统上订阅不稳定，列表会偶发空白
+    @ObservedObject private var libraryManager = DownloadManager.shared
     
     @State private var selectedItem: DownloadItem?
     @State private var webViewURL: URL?
     @State private var shareItems: [Any] = []
     @State private var showDocumentPicker = false
     @State private var fileToExport: URL?
-    /// iOS 16：下载/解压结束后强制重建 List，避免 Extracting 100% 残影与重复行
+    /// 仅在解压结束时重建，避免每次 downloads.count 变化整表销毁导致进度卡闪/空白
     @State private var listEpoch = UUID()
 
     /// 解压中的 IPA 已落在 Downloads 目录时，不要再当「已完成」重复显示一行
@@ -115,6 +116,24 @@ struct DownloaderView: View {
                                 Text(.localized("Add Download")).bg()
                             }
                         }
+                    } else {
+                        VStack(spacing: 12) {
+                            Image(systemName: "square.and.arrow.down.fill")
+                                .font(.system(size: 40))
+                                .foregroundStyle(.secondary)
+                            Text(.localized("No downloaded IPAs"))
+                                .font(.headline)
+                            Text(.localized("Get started by downloading your first IPA file."))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                            Button {
+                                _addDownload()
+                            } label: {
+                                Text(.localized("Add Download")).bg()
+                            }
+                        }
+                        .padding()
                     }
                 }
             }
@@ -131,9 +150,9 @@ struct DownloaderView: View {
                 downloadManager.loadDownloadedIPAs()
                 libraryManager.reconcileCompletedDownloads()
             }
-            // 合并刷新：解压队列变化 / 包处理结束各刷一次（保留 listEpoch，避免 iOS 16 残影）
+            // 进行中任务只刷新已完成 IPA 扫描，勿重建 List（否则偶发空白）
             .onChange(of: libraryManager.downloads.count) { _ in
-                _refreshDownloadList()
+                downloadManager.loadDownloadedIPAs()
             }
             .onChange(of: downloadManager.finishedItems.count) { _ in
                 listEpoch = UUID()
