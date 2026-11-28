@@ -73,14 +73,14 @@ struct SettingsView: View {
 				Section {
 					// 应用图标功能保留（AppIconView / 备用图标），仅隐藏设置入口
 					NavigationLink(destination: AppearanceView()) {
-                        Label(.localized("Appearance"), systemImage: "paintbrush")
+                        Label("外观修改", systemImage: "paintbrush")
                     }
 				}
                 
                 NBSection(.localized("Certificates")) {
                     // 设置页仅保留入口按钮；证书详情在证书管理页展示
                     NavigationLink(destination: CertificatesView()) {
-                        Label(.localized("Certificates"), systemImage: "signature")
+                        Label("证书管理", systemImage: "signature")
                     }
                 } footer: {
                     Text(.localized("Add and manage certificates used for signing applications."))
@@ -88,7 +88,7 @@ struct SettingsView: View {
 				
 				NBSection(.localized("Features")) {
                     NavigationLink(destination: LogsView(manager: LogsManager.shared)) {
-                        Label(.localized("Logs"), systemImage: "doc.text")
+                        Label("日志查看", systemImage: "doc.text")
                     }
 					NavigationLink(destination: AppFeaturesView()) {
                         Label(.localized("App Features"), systemImage: "sparkles")
@@ -97,10 +97,10 @@ struct SettingsView: View {
                         Label(.localized("Signing Options"), systemImage: "gear")
                     }
 					NavigationLink(destination: ArchiveView()) {
-                        Label(.localized("Archive & Extraction"), systemImage: "archivebox")
+                        Label("归档解压", systemImage: "archivebox")
                     }
 					NavigationLink(destination: InstallationView()) {
-                        Label(.localized("Installation"), systemImage: "server.rack")
+                        Label("安装设置", systemImage: "server.rack")
                     }
 				}
 				
@@ -108,11 +108,11 @@ struct SettingsView: View {
                 
                 Section {
                     NavigationLink(destination: ResetView()) {
-                        Label(.localized("Reset"), systemImage: "trash")
+                        Label("重置管理", systemImage: "trash")
                     }
                 } footer: {
                     Text(.localized("Reset the applications sources, certificates, apps, and general contents."))
-                }
+               }
 
 				_appVersionCard()
 
@@ -217,28 +217,37 @@ extension SettingsView {
 		}
 	}
 
-	/// 设置页最底部：左侧图标+工具名，右侧版本号（一排）
+	/// 设置页最底部：左侧图标+工具名，右侧版本号（一排）；点击打开官网
 	@ViewBuilder
 	private func _appVersionCard() -> some View {
 		Section {
-			HStack(spacing: 12) {
-				Image(uiImage: Self._currentAppIcon())
-					.appIconStyle(size: 36)
+			Button {
+				if let url = URL(string: "https://i.kyzsalist.cn") {
+					UIApplication.open(url)
+				}
+			} label: {
+				HStack(spacing: 12) {
+					Image(uiImage: Self._currentAppIcon())
+						.appIconStyle(size: 36)
 
-				Text(Bundle.main.name)
-					.font(.body.weight(.semibold))
-					.foregroundStyle(.primary)
-					.lineLimit(1)
+					Text(Bundle.main.name)
+						.font(.body.weight(.semibold))
+						.foregroundStyle(.primary)
+						.lineLimit(1)
 
-				Spacer(minLength: 8)
+					Spacer(minLength: 8)
 
-				Text(Bundle.main.version)
-					.font(.subheadline.monospacedDigit())
-					.foregroundStyle(.secondary)
+					Text(Bundle.main.version)
+						.font(.subheadline.monospacedDigit())
+						.foregroundStyle(.secondary)
+				}
+				.padding(.vertical, 4)
+				.contentShape(Rectangle())
 			}
-			.padding(.vertical, 4)
+			.buttonStyle(.plain)
 			.accessibilityElement(children: .combine)
 			.accessibilityLabel("\(Bundle.main.name) \(Bundle.main.version)")
+			.accessibilityHint("打开 https://i.kyzsalist.cn")
 		}
 	}
 
