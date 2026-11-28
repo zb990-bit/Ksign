@@ -141,13 +141,35 @@ enum LocalInstallCertificateManager {
 		return xml.data(using: .utf8)
 	}
 	
-	/// 启动本机临时 HTTP，返回 .mobileconfig URL（应用内 SFSafariViewController 直接下载，无 HTML 落地页）。
+	/// HTTPS 下发（与获取 UDID 同域），避免本机 http 触发「此连接不安全」。
+	static let remoteTrustProfileURL = URL(string: "https://i.kyzsalist.cn/api/local-install-ca.php")!
+	
+	/// 优先远程 HTTPS；失败再回退本机临时 HTTP（离线兜底）。
 	static func prepareTrustProfileURL(completion: @escaping (URL?) -> Void) {
+		var req = URLRequest(url: remoteTrustProfileURL, timeoutInterval: 10)
+		req.httpMethod = "GET"
+		req.cachePolicy = .reloadIgnoringLocalCacheData
+		URLSession.shared.dataTask(with: req) { data, response, _ in
+			if let http = response as? HTTPURLResponse,
+			   (200..<300).contains(http.statusCode),
+			   let data, !data.isEmpty {
+				DispatchQueue.main.async {
+					completion(remoteTrustProfileURL)
+				}
+				return
+			}
+			Self.prepareLocalHTTPTrustProfileURL(completion: completion)
+		}.resume()
+	}
+	
+	private static func prepareLocalHTTPTrustProfileURL(completion: @escaping (URL?) -> Void) {
 		guard let data = makeMobileconfigData() else {
-			completion(nil)
+			DispatchQueue.main.async { completion(nil) }
 			return
 		}
-		LocalInstallProfileServer.shared.serve(mobileconfig: data, completion: completion)
+		LocalInstallProfileServer.shared.serve(mobileconfig: data) { url in
+			DispatchQueue.main.async { completion(url) }
+		}
 	}
 	
 	static func stopTrustProfileServer() {
