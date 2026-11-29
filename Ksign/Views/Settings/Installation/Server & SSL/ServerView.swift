@@ -33,7 +33,8 @@ struct ServerView: View {
 				HStack(spacing: 8) {
 					Label(.localized("Installation Type"), systemImage: "server.rack")
 						.lineLimit(1)
-						.layoutPriority(1)
+						.minimumScaleFactor(0.65)
+						.layoutPriority(0)
 					Spacer(minLength: 6)
 					Menu {
 						ForEach(_serverMethods.indices, id: \.self) { index in
@@ -49,17 +50,12 @@ struct ServerView: View {
 						}
 					} label: {
 						HStack(spacing: 5) {
-							Text(_serverMethods[_serverMethod])
-								.lineLimit(1)
-								.minimumScaleFactor(0.72)
-								.foregroundStyle(.secondary)
+							_serverSummaryText(
+								title: _serverMethods[_serverMethod],
+								ms: _serverMethod == 0 ? nil : _latency(for: _serverMethod)
+							)
 							if _serverMethod != 0 {
-								if let ms = _latency(for: _serverMethod) {
-									Text(_formatMs(ms))
-										.font(.subheadline.monospacedDigit().weight(.semibold))
-										.foregroundStyle(_latencyColor(ms))
-										.fixedSize(horizontal: true, vertical: false)
-								} else if _probing {
+								if _latency(for: _serverMethod) == nil, _probing {
 									ProgressView()
 										.scaleEffect(0.7)
 								}
@@ -69,7 +65,7 @@ struct ServerView: View {
 								.foregroundStyle(.secondary)
 						}
 					}
-					.layoutPriority(2)
+					.layoutPriority(3)
 				}
 				
 				Toggle(.localized("Only use localhost address"), systemImage: "network", isOn: $_ipFix)
@@ -131,10 +127,32 @@ struct ServerView: View {
 	private func _menuLabel(title: String, ms: Int?, selected: Bool) -> some View {
 		// UIMenu 只能吃文本标题：名称后跟延迟，右侧红框位置由系统菜单排版呈现
 		let latency = ms.map { " \(_formatMs($0))" } ?? ""
-		if selected {
-			Label("\(title)\(latency)", systemImage: "checkmark")
-		} else {
+		HStack(spacing: 0) {
+			Text(selected ? "✓" : "")
+				.frame(width: 18, alignment: .center)
 			Text("\(title)\(latency)")
+		}
+	}
+	
+	@ViewBuilder
+	private func _serverSummaryText(title: String, ms: Int?) -> some View {
+		if let ms {
+			(
+				Text(title)
+					.foregroundStyle(.secondary)
+				+ Text(" \(_formatMs(ms))")
+					.foregroundStyle(_latencyColor(ms))
+			)
+			.font(.subheadline.monospacedDigit().weight(.semibold))
+			.lineLimit(1)
+			.minimumScaleFactor(0.6)
+			.allowsTightening(true)
+		} else {
+			Text(title)
+				.foregroundStyle(.secondary)
+				.font(.subheadline.weight(.semibold))
+				.lineLimit(1)
+				.minimumScaleFactor(0.7)
 		}
 	}
 	
