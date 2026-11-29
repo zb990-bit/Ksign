@@ -4,7 +4,7 @@
 //
 //  Edit-mode vertical drag to multi-select.
 //  - Row frames: UIKit layout → Binding（不依赖 PreferenceKey / NBListAdaptable）
-//  - Gesture: attach UIPan to the list’s UIScrollView（可与滚动同时识别）
+//  - Gesture: attach UIPan to the list’s UIScrollView；编辑态关闭 bounce，拖选时独占手势
 //
 
 import SwiftUI
@@ -144,6 +144,7 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 		c.selectedIds = $selectedIds
 		c.dragMode = $dragMode
 		c.attachIfNeeded(from: uiView)
+		c.applyScrollPolicy()
 		if !isEnabled {
 			c.dragMode?.wrappedValue = nil
 		}
@@ -162,29 +163,61 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 		private weak var scrollView: UIScrollView?
 		private var pan: UIPanGestureRecognizer?
 		private var armedSelecting: Bool?
+		private var savedBounces: Bool?
+		private var savedAlwaysBounceVertical: Bool?
 		
 		func attachIfNeeded(from anchor: UIView) {
 			DispatchQueue.main.async { [weak self, weak anchor] in
 				guard let self, let anchor else { return }
 				guard let scroll = Self.findScrollView(from: anchor) else { return }
-				if self.scrollView === scroll, self.pan != nil { return }
+				if self.scrollView === scroll, self.pan != nil {
+					self.applyScrollPolicy()
+					return
+				}
 				self.detach()
 				let pan = UIPanGestureRecognizer(target: self, action: #selector(self.handlePan(_:)))
 				pan.cancelsTouchesInView = false
 				pan.delegate = self
 				scroll.addGestureRecognizer(pan)
+				// 左侧拖选优先：滚动手势等我们的 pan 失败后再开始，避免一起下拉出空白
+				scroll.panGestureRecognizer.require(toFail: pan)
 				self.pan = pan
 				self.scrollView = scroll
+				self.applyScrollPolicy()
 			}
 		}
 		
 		func detach() {
+			restoreScrollDefaults()
 			if let pan, let scrollView {
 				scrollView.removeGestureRecognizer(pan)
 			}
 			pan = nil
 			scrollView = nil
 			armedSelecting = nil
+		}
+		
+		func applyScrollPolicy() {
+			guard let scroll = scrollView else { return }
+			if savedBounces == nil {
+				savedBounces = scroll.bounces
+				savedAlwaysBounceVertical = scroll.alwaysBounceVertical
+			}
+			if isEnabled {
+				// 编辑态关掉弹性空白，避免拖选被「下拉刷新样式」带走
+				scroll.bounces = false
+				scroll.alwaysBounceVertical = false
+			} else {
+				restoreScrollDefaults()
+			}
+			scroll.isScrollEnabled = (armedSelecting == nil)
+		}
+		
+		private func restoreScrollDefaults() {
+			guard let scroll = scrollView else { return }
+			if let b = savedBounces { scroll.bounces = b }
+			if let a = savedAlwaysBounceVertical { scroll.alwaysBounceVertical = a }
+			scroll.isScrollEnabled = true
 		}
 		
 		@objc private func handlePan(_ gr: UIPanGestureRecognizer) {
@@ -202,12 +235,13 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 					guard let startId = _listDragHitTest(point, frames: frames),
 						  let rect = frames[startId]
 					else { return }
-					let leadingLimit = rect.minX + max(52, min(80, rect.width * 0.45))
+					let leadingLimit = rect.minX + max(72, min(120, rect.width * 0.55))
 					guard point.x <= leadingLimit else { return }
 					
 					let selecting = !selectedIds.wrappedValue.contains(startId)
 					armedSelecting = selecting
 					dragMode.wrappedValue = selecting
+					scrollView?.isScrollEnabled = false
 					_listDragApply(startId, selecting: selecting, selectedIds: selectedIds)
 					UISelectionFeedbackGenerator().selectionChanged()
 				}
@@ -224,6 +258,7 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 			case .ended, .cancelled, .failed:
 				armedSelecting = nil
 				dragMode.wrappedValue = nil
+				scrollView?.isScrollEnabled = true
 				
 			default:
 				break
@@ -236,15 +271,23 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 			guard let id = _listDragHitTest(point, frames: frames),
 				  let rect = frames[id]
 			else { return false }
-			let leadingLimit = rect.minX + max(52, min(80, rect.width * 0.45))
+			let leadingLimit = rect.minX + max(72, min(120, rect.width * 0.55))
 			return point.x <= leadingLimit
 		}
 		
+		/// 不与列表滚动同时识别：拖选时独占，避免把列表「拉开空白」
 		func gestureRecognizer(
 			_ gestureRecognizer: UIGestureRecognizer,
 			shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
 		) -> Bool {
-			true
+			false
+		}
+		
+		func gestureRecognizer(
+			_ gestureRecognizer: UIGestureRecognizer,
+			shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+		) -> Bool {
+			false
 		}
 		
 		private static func findScrollView(from view: UIView) -> UIScrollView? {
@@ -255,7 +298,6 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 				}
 				current = c.superview
 			}
-			// Fallback：从窗口找最近的大列表滚动视图
 			guard let window = view.window else { return nil }
 			return findNearestListScroll(in: window, near: view)
 		}
@@ -287,13 +329,14 @@ private func _listDragHitTest(_ point: CGPoint, frames: [String: CGRect]) -> Str
 	var best: (id: String, dist: CGFloat)?
 	for (id, rect) in frames {
 		guard rect.width > 1, rect.height > 1 else { continue }
-		let padded = rect.insetBy(dx: -8, dy: 1)
+		let padded = rect.insetBy(dx: -12, dy: 2)
 		if padded.contains(point) {
 			return id
 		}
-		if point.x >= padded.minX && point.x <= padded.maxX {
+		// 垂直拖选：X 只要落在行宽附近即可按 Y 命中
+		if point.x >= padded.minX - 20 && point.x <= padded.maxX + 20 {
 			let dist = abs(point.y - padded.midY)
-			if dist <= max(padded.height * 0.8, 24) {
+			if dist <= max(padded.height * 0.85, 28) {
 				if best == nil || dist < best!.dist {
 					best = (id, dist)
 				}

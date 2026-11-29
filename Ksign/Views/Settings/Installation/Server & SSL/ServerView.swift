@@ -29,49 +29,47 @@ struct ServerView: View {
 	var body: some View {
 		Group {
 			Section {
-				// 低版本一行塞「名称+延迟」易被 List 裁成「国...349...」：延迟单独一行，避免截断
-				VStack(alignment: .leading, spacing: 6) {
-					HStack(spacing: 8) {
-						Label(.localized("Installation Type"), systemImage: "server.rack")
-							.lineLimit(1)
-						Spacer(minLength: 8)
-						Menu {
-							ForEach(_serverMethods.indices, id: \.self) { index in
-								Button {
-									_serverMethod = index
-								} label: {
-									_menuLabel(
-										title: _serverMethods[index],
-										ms: index == 0 ? nil : (index == 1 ? _overseasMs : _domesticMs),
-										selected: _serverMethod == index
-									)
+				// 单行：左标题 | 右「服务器名 + 延迟」不换行；延迟 fixedSize，名称可缩放，避免低系统裁成「国...349...」
+				HStack(spacing: 8) {
+					Label(.localized("Installation Type"), systemImage: "server.rack")
+						.lineLimit(1)
+						.layoutPriority(1)
+					Spacer(minLength: 6)
+					Menu {
+						ForEach(_serverMethods.indices, id: \.self) { index in
+							Button {
+								_serverMethod = index
+							} label: {
+								_menuLabel(
+									title: _serverMethods[index],
+									ms: index == 0 ? nil : (index == 1 ? _overseasMs : _domesticMs),
+									selected: _serverMethod == index
+								)
+							}
+						}
+					} label: {
+						HStack(spacing: 5) {
+							Text(_serverMethods[_serverMethod])
+								.lineLimit(1)
+								.minimumScaleFactor(0.72)
+								.foregroundStyle(.secondary)
+							if _serverMethod != 0 {
+								if let ms = _latency(for: _serverMethod) {
+									Text(_formatMs(ms))
+										.font(.subheadline.monospacedDigit().weight(.semibold))
+										.foregroundStyle(_latencyColor(ms))
+										.fixedSize(horizontal: true, vertical: false)
+								} else if _probing {
+									ProgressView()
+										.scaleEffect(0.7)
 								}
 							}
-						} label: {
-							HStack(spacing: 4) {
-								Text(_serverMethods[_serverMethod])
-									.lineLimit(1)
-									.minimumScaleFactor(0.8)
-								Image(systemName: "arrowtriangle.up.arrowtriangle.down")
-									.font(.caption2.weight(.semibold))
-							}
-							.foregroundStyle(.secondary)
+							Image(systemName: "arrowtriangle.up.arrowtriangle.down")
+								.font(.caption2.weight(.semibold))
+								.foregroundStyle(.secondary)
 						}
 					}
-					
-					if _serverMethod != 0 {
-						HStack {
-							Spacer(minLength: 0)
-							if let ms = _latency(for: _serverMethod) {
-								Text("\(ms)ms")
-									.font(.footnote.monospacedDigit().weight(.semibold))
-									.foregroundStyle(_latencyColor(ms))
-							} else if _probing {
-								ProgressView()
-									.scaleEffect(0.7)
-							}
-						}
-					}
+					.layoutPriority(2)
 				}
 				
 				Toggle(.localized("Only use localhost address"), systemImage: "network", isOn: $_ipFix)
@@ -131,13 +129,19 @@ struct ServerView: View {
 	
 	@ViewBuilder
 	private func _menuLabel(title: String, ms: Int?, selected: Bool) -> some View {
-		if let ms {
-			Text("\(selected ? "✓ " : "")\(title)  \(ms)ms")
-		} else if selected {
-			Label(title, systemImage: "checkmark")
+		// UIMenu 只能吃文本标题：名称后跟延迟，右侧红框位置由系统菜单排版呈现
+		let latency = ms.map { " \(_formatMs($0))" } ?? ""
+		if selected {
+			Label("\(title)\(latency)", systemImage: "checkmark")
 		} else {
-			Text(title)
+			Text("\(title)\(latency)")
 		}
+	}
+	
+	private func _formatMs(_ ms: Int) -> String {
+		let n = ms as NSNumber
+		let s = NumberFormatter.localizedString(from: n, number: .decimal)
+		return "\(s)ms"
 	}
 	
 	private func _latency(for method: Int) -> Int? {
