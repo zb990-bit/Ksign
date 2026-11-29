@@ -37,15 +37,9 @@ struct ServerView: View {
 						.layoutPriority(0)
 					Spacer(minLength: 6)
 					Menu {
-						ForEach(_serverMethods.indices, id: \.self) { index in
-							Button {
-								_serverMethod = index
-							} label: {
-								_menuLabel(
-									title: _serverMethods[index],
-									ms: index == 0 ? nil : (index == 1 ? _overseasMs : _domesticMs),
-									selected: _serverMethod == index
-								)
+						Picker("", selection: $_serverMethod) {
+							ForEach(_serverMethods.indices, id: \.self) { index in
+								Text(_menuOptionText(for: index)).tag(index)
 							}
 						}
 					} label: {
@@ -123,17 +117,13 @@ struct ServerView: View {
 		}
 	}
 	
-	@ViewBuilder
-	private func _menuLabel(title: String, ms: Int?, selected: Bool) -> some View {
-		// Menu 项在低/高系统都优先用 Text/Label，避免复杂 View（如 HStack）导致标题空白
-		let latency = ms.map { " \(_formatMs($0))" } ?? ""
-		let text = "\(title)\(latency)"
-		if selected {
-			Label(text, systemImage: "checkmark")
-		} else {
-			// 前导空格与选中项的勾选位宽接近，确保文字视觉对齐
-			Text("   \(text)")
+	private func _menuOptionText(for index: Int) -> String {
+		let title = _serverMethods[index]
+		let ms: Int? = index == 0 ? nil : (index == 1 ? _overseasMs : _domesticMs)
+		if let ms {
+			return "\(title) \(_formatMs(ms))"
 		}
+		return title
 	}
 	
 	@ViewBuilder
@@ -147,15 +137,14 @@ struct ServerView: View {
 			)
 			.font(.subheadline.monospacedDigit().weight(.semibold))
 			.lineLimit(1)
-			.minimumScaleFactor(0.85)
-			.allowsTightening(true)
+			.minimumScaleFactor(0.92)
 			.fixedSize(horizontal: true, vertical: false)
 		} else {
 			Text(title)
 				.foregroundStyle(.secondary)
 				.font(.subheadline.weight(.semibold))
 				.lineLimit(1)
-				.minimumScaleFactor(0.9)
+				.minimumScaleFactor(0.92)
 				.fixedSize(horizontal: true, vertical: false)
 		}
 	}
