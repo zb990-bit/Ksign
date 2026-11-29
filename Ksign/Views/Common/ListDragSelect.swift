@@ -210,14 +210,12 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 			} else {
 				restoreScrollDefaults()
 			}
-			scroll.isScrollEnabled = (armedSelecting == nil)
 		}
 		
 		private func restoreScrollDefaults() {
 			guard let scroll = scrollView else { return }
 			if let b = savedBounces { scroll.bounces = b }
 			if let a = savedAlwaysBounceVertical { scroll.alwaysBounceVertical = a }
-			scroll.isScrollEnabled = true
 		}
 		
 		@objc private func handlePan(_ gr: UIPanGestureRecognizer) {
@@ -241,7 +239,6 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 					let selecting = !selectedIds.wrappedValue.contains(startId)
 					armedSelecting = selecting
 					dragMode.wrappedValue = selecting
-					scrollView?.isScrollEnabled = false
 					_listDragApply(startId, selecting: selecting, selectedIds: selectedIds)
 					UISelectionFeedbackGenerator().selectionChanged()
 				}
@@ -258,7 +255,6 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 			case .ended, .cancelled, .failed:
 				armedSelecting = nil
 				dragMode.wrappedValue = nil
-				scrollView?.isScrollEnabled = true
 				
 			default:
 				break
