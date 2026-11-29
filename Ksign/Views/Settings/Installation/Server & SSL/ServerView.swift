@@ -48,6 +48,8 @@ struct ServerView: View {
 								title: _serverMethods[_serverMethod],
 								ms: _serverMethod == 0 ? nil : _latency(for: _serverMethod)
 							)
+							// 右侧文案整体略向左收，避免贴边（高低系统一致）
+							.padding(.trailing, 6)
 							if _serverMethod != 0 {
 								if _latency(for: _serverMethod) == nil, _probing {
 									ProgressView()

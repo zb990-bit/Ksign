@@ -250,23 +250,44 @@ extension BulkSigningView {
 		generator.impactOccurred()
 		_isSigning = true
 
-		
-		for config in _configs {
+		let certificate = _selectedCert()
+		let configs = _configs
+		Task { @MainActor in
+			var failedMessages: [String] = []
+			
+			for config in configs {
+				let error = await _signOne(config: config, certificate: certificate)
+				if let error {
+					let appName = config.app.name ?? .localized("Unknown")
+					failedMessages.append("\(appName): \(error.localizedDescription)")
+				}
+			}
+			
+			_isSigning = false
+			
+			if !failedMessages.isEmpty {
+				UIAlertController.showAlertWithOk(
+					title: .localized("Signing"),
+					message: failedMessages.joined(separator: "\n")
+				)
+			}
+			
+			NotificationCenter.default.post(name: NSNotification.Name("ksign.bulkSigningFinished"), object: nil)
+			dismiss()
+		}
+	}
+
+	@MainActor
+	private func _signOne(config: AppSignConfig, certificate: CertificatePair?) async -> Error? {
+		await withCheckedContinuation { continuation in
 			FR.signPackageFile(
 				config.app,
 				using: config.options,
 				icon: config.icon,
-				certificate: _selectedCert()
-			) { [self] error in
-				if let error {
-					UIAlertController.showAlertWithOk(title: "Error", message: error.localizedDescription)
-				}
-				DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-					NotificationCenter.default.post(name: NSNotification.Name("ksign.bulkSigningFinished"), object: nil)
-				}
-				dismiss()
+				certificate: certificate
+			) { error in
+				continuation.resume(returning: error)
 			}
 		}
-
 	}
 }
