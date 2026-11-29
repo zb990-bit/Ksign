@@ -125,12 +125,14 @@ struct ServerView: View {
 	
 	@ViewBuilder
 	private func _menuLabel(title: String, ms: Int?, selected: Bool) -> some View {
-		// UIMenu 只能吃文本标题：名称后跟延迟，右侧红框位置由系统菜单排版呈现
+		// Menu 项在低/高系统都优先用 Text/Label，避免复杂 View（如 HStack）导致标题空白
 		let latency = ms.map { " \(_formatMs($0))" } ?? ""
-		HStack(spacing: 0) {
-			Text(selected ? "✓" : "")
-				.frame(width: 18, alignment: .center)
-			Text("\(title)\(latency)")
+		let text = "\(title)\(latency)"
+		if selected {
+			Label(text, systemImage: "checkmark")
+		} else {
+			// 前导空格与选中项的勾选位宽接近，确保文字视觉对齐
+			Text("   \(text)")
 		}
 	}
 	
@@ -145,14 +147,16 @@ struct ServerView: View {
 			)
 			.font(.subheadline.monospacedDigit().weight(.semibold))
 			.lineLimit(1)
-			.minimumScaleFactor(0.6)
+			.minimumScaleFactor(0.85)
 			.allowsTightening(true)
+			.fixedSize(horizontal: true, vertical: false)
 		} else {
 			Text(title)
 				.foregroundStyle(.secondary)
 				.font(.subheadline.weight(.semibold))
 				.lineLimit(1)
-				.minimumScaleFactor(0.7)
+				.minimumScaleFactor(0.9)
+				.fixedSize(horizontal: true, vertical: false)
 		}
 	}
 	
