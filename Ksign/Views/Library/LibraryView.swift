@@ -29,10 +29,13 @@ struct LibraryView: View {
 	@State private var _listEpoch = UUID()
 	
 	// MARK: Edit Mode
-    @State private var _isEditMode: EditMode = .inactive
+	@State private var _isEditMode: EditMode = .inactive
 	@State private var _selectedApps: Set<String> = []
+	@State private var _rowFrames: [String: CGRect] = [:]
+	@State private var _dragSelectMode: Bool? = nil
 	
 	@Namespace private var _namespace
+	private let _listCoordSpace = "libraryListDragSelect"
 	
 	// horror
 	private func filteredAndSortedApps<T>(from apps: FetchedResults<T>) -> [T] where T: NSManagedObject {
@@ -78,6 +81,7 @@ struct LibraryView: View {
 							selectedApps: $_selectedApps
 						)
 						.id("imp-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
+						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, coordinateSpace: _listCoordSpace)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
@@ -92,6 +96,7 @@ struct LibraryView: View {
 							selectedApps: $_selectedApps
 						)
 						.id("sig-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
+						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, coordinateSpace: _listCoordSpace)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
@@ -99,6 +104,13 @@ struct LibraryView: View {
 			}
 			.id(_listEpoch)
 			.environment(\.defaultMinListRowHeight, 52)
+			.listDragSelect(
+				isEnabled: _isEditMode.isEditing,
+				coordinateSpace: _listCoordSpace,
+				frames: $_rowFrames,
+				selectedIds: $_selectedApps,
+				dragMode: $_dragSelectMode
+			)
 			.searchable(text: $_searchText, placement: .platform())
 			// 入库通知 + 签名后数量变化各刷一次（去掉与入库重复的 finish/count）
 			.onReceive(NotificationCenter.default.publisher(for: .featherDidImportApp)) { _ in
@@ -272,6 +284,7 @@ struct LibraryView: View {
         }
         .onChange(of: _isEditMode) { state in
             if !state.isEditing {
+				_dragSelectMode = nil
                 DispatchQueue.main.asyncAfter(deadline: .now()) {
                     withAnimation{
                         _selectedApps.removeAll()
@@ -279,6 +292,10 @@ struct LibraryView: View {
                 }
             }
         }
+		.onChange(of: _selectedTab) { _ in
+			_dragSelectMode = nil
+			_selectedApps.removeAll()
+		}
     }
 }
 

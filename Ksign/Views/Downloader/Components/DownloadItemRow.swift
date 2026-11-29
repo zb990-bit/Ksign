@@ -16,6 +16,8 @@ struct DownloadItemRow: View {
     var exportToFiles: (DownloadItem) -> Void
     var deleteItem: (DownloadItem) -> Void
     var pauseOrResumeItem: ((DownloadItem) -> Void)?
+    var isEditing: Bool = false
+    @Binding var selectedIds: Set<String>
 
     @State private var showingConfirmationDialog = false
 
@@ -25,7 +27,9 @@ struct DownloadItemRow: View {
         importIpaToLibrary: @escaping (DownloadItem) -> Void,
         exportToFiles: @escaping (DownloadItem) -> Void,
         deleteItem: @escaping (DownloadItem) -> Void,
-        pauseOrResumeItem: ((DownloadItem) -> Void)? = nil
+        pauseOrResumeItem: ((DownloadItem) -> Void)? = nil,
+        isEditing: Bool = false,
+        selectedIds: Binding<Set<String>> = .constant([])
     ) {
         self.item = item
         self._shareItems = shareItems
@@ -33,7 +37,13 @@ struct DownloadItemRow: View {
         self.exportToFiles = exportToFiles
         self.deleteItem = deleteItem
         self.pauseOrResumeItem = pauseOrResumeItem
+        self.isEditing = isEditing
+        self._selectedIds = selectedIds
     }
+    
+    private var selectionId: String { item.id.uuidString }
+    
+    private var isSelected: Bool { selectedIds.contains(selectionId) }
     
     private var leadingKind: DownloadRowIconKind {
         if item.isFinished { return .finished }
@@ -43,6 +53,12 @@ struct DownloadItemRow: View {
     
     var body: some View {
         HStack(spacing: 10) {
+            if isEditing {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                    .font(.title3)
+            }
+            
             DownloadRowLeadingBadge(kind: leadingKind)
             
             if item.isFinished {
@@ -71,7 +87,9 @@ struct DownloadItemRow: View {
         .onTapGesture {
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
-            if item.isFinished {
+            if isEditing {
+                _toggleSelection()
+            } else if item.isFinished {
                 showingConfirmationDialog = true
             } else {
                 // 点击整行：暂停 / 继续
@@ -86,10 +104,22 @@ struct DownloadItemRow: View {
             fileConfirmationDialogButtons()
         }
         .contextMenu {
-            fileConfirmationDialogButtons()
+            if !isEditing {
+                fileConfirmationDialogButtons()
+            }
         }
         .swipeActions(edge: .trailing) {
-            swipeActions()
+            if !isEditing {
+                swipeActions()
+            }
+        }
+    }
+    
+    private func _toggleSelection() {
+        if isSelected {
+            selectedIds.remove(selectionId)
+        } else {
+            selectedIds.insert(selectionId)
         }
     }
     
@@ -146,11 +176,25 @@ struct DownloadItemRow: View {
 
 struct AppStoreDownloadItemRow: View {
     @ObservedObject var download: Download
+    var isEditing: Bool = false
+    @Binding var selectedIds: Set<String>
+    
+    init(
+        download: Download,
+        isEditing: Bool = false,
+        selectedIds: Binding<Set<String>> = .constant([])
+    ) {
+        self.download = download
+        self.isEditing = isEditing
+        self._selectedIds = selectedIds
+    }
     
     /// 仅下载阶段可暂停；解压中不可打断
     private var canPause: Bool {
         download.unpackageProgress <= 0
     }
+    
+    private var isSelected: Bool { selectedIds.contains(download.id) }
     
     private var leadingKind: DownloadRowIconKind {
         if download.unpackageProgress > 0 { return .extracting }
@@ -164,6 +208,12 @@ struct AppStoreDownloadItemRow: View {
     
     var body: some View {
         HStack(spacing: 10) {
+            if isEditing {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                    .font(.title3)
+            }
+            
             DownloadRowLeadingBadge(kind: leadingKind)
             
             DownloadProgressContent(
@@ -178,10 +228,18 @@ struct AppStoreDownloadItemRow: View {
         .padding(.vertical, 1)
         .contentShape(Rectangle())
         .onTapGesture {
-            // 解压中不可打断；其余点击整行切换暂停/继续
-            guard canPause else { return }
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
+            if isEditing {
+                if isSelected {
+                    selectedIds.remove(download.id)
+                } else {
+                    selectedIds.insert(download.id)
+                }
+                return
+            }
+            // 解压中不可打断；其余点击整行切换暂停/继续
+            guard canPause else { return }
             if download.isPaused {
                 DownloadManager.shared.resumeDownload(download)
             } else {
@@ -189,10 +247,12 @@ struct AppStoreDownloadItemRow: View {
             }
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                DownloadManager.shared.cancelDownload(download)
-            } label: {
-                Label(.localized("Delete"), systemImage: "trash")
+            if !isEditing {
+                Button(role: .destructive) {
+                    DownloadManager.shared.cancelDownload(download)
+                } label: {
+                    Label(.localized("Delete"), systemImage: "trash")
+                }
             }
         }
     }

@@ -14,9 +14,15 @@ struct SigningInfoPlistChangesView: View {
 	@Binding var changes: [String: String]
 	/// 签名页不显示左侧图标；签名选项等页面保持显示。
 	var showsLeadingIcon: Bool = true
+	/// 签名页：已有默认/已填 Key-Value 时隐藏「添加」入口；设置页始终显示。
+	var hidesAddWhenHasEntries: Bool = false
 
 	private var _sortedKeys: [String] {
 		changes.keys.sorted()
+	}
+
+	private var _showsAddButton: Bool {
+		!hidesAddWhenHasEntries || changes.isEmpty
 	}
 
 	var body: some View {
@@ -37,14 +43,16 @@ struct SigningInfoPlistChangesView: View {
 			}
 		}
 
-		Button {
-			_presentEditor(key: "", value: "", originalKey: nil)
-		} label: {
-			_rowLabel(title: .localized("Add Key - Value"))
+		if _showsAddButton {
+			Button {
+				_presentEditor(key: "", value: "", originalKey: nil)
+			} label: {
+				_rowLabel(title: .localized("Add Key - Value"))
+			}
+			// plain 在部分系统会吃掉 List 左边距，改用 borderless 与 Toggle 行对齐
+			.buttonStyle(.borderless)
+			.tint(.primary)
 		}
-		// plain 在部分系统会吃掉 List 左边距，改用 borderless 与 Toggle 行对齐
-		.buttonStyle(.borderless)
-		.tint(.primary)
 	}
 
 	@ViewBuilder

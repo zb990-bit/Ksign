@@ -13,6 +13,8 @@ struct CertificatesInfoEntitlementCellView: View {
 	let value: Any
 	@State private var _isExpanded = false
 	
+	private var _title: String { EntitlementChineseTitle.title(for: key) }
+	
 	// MARK: Body
 	var body: some View {
 		if let dict = value as? [String: Any] {
@@ -20,12 +22,19 @@ struct CertificatesInfoEntitlementCellView: View {
 		} else if let array = value as? [Any] {
 			_makeDisclosureGroup(items: array.enumerated().map { ("\($0)", $1) })
 		} else {
-			HStack {
-				Text(key)
-				Spacer()
+			HStack(alignment: .firstTextBaseline, spacing: 8) {
+				Text(_title)
+					.font(.subheadline)
+					.lineLimit(1)
+				Spacer(minLength: 8)
 				Text(_formatted(value))
+					.font(.subheadline)
 					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.75)
+					.multilineTextAlignment(.trailing)
 			}
+			.padding(.vertical, 1)
 		}
 	}
 	
@@ -35,8 +44,30 @@ struct CertificatesInfoEntitlementCellView: View {
 				CertificatesInfoEntitlementCellView(key: item.0, value: item.1)
 			}
 		} label: {
-			Text(key)
+			HStack {
+				Text(_title)
+					.font(.subheadline)
+					.lineLimit(1)
+				Spacer()
+				Text(_summary(for: value))
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+			}
 		}
+	}
+	
+	private func _summary(for value: Any) -> String {
+		if let dict = value as? [String: Any] {
+			return "\(dict.count)"
+		}
+		if let array = value as? [Any] {
+			if array.count == 1, let only = array.first {
+				return _formatted(only)
+			}
+			return "\(array.count)"
+		}
+		return _formatted(value)
 	}
 	
 	private func _formatted(_ value: Any) -> String {

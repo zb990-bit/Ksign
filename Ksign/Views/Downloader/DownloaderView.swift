@@ -22,6 +22,11 @@ struct DownloaderView: View {
     @State private var fileToExport: URL?
     /// 仅在解压结束时重建，避免每次 downloads.count 变化整表销毁导致进度卡闪/空白
     @State private var listEpoch = UUID()
+    @State private var editMode: EditMode = .inactive
+    @State private var selectedIds: Set<String> = []
+    @State private var rowFrames: [String: CGRect] = [:]
+    @State private var dragSelectMode: Bool? = nil
+    private let listCoordSpace = "downloaderListDragSelect"
 
     /// 解压中的 IPA 已落在 Downloads 目录时，不要再当「已完成」重复显示一行
     private var finishedItemsExcludingActive: [DownloadItem] {
@@ -62,9 +67,14 @@ struct DownloaderView: View {
             List {
                 // 不分「下载中 / 已下载」：进行中的在前，已完成的在后
                 ForEach(Array(libraryManager.downloads.enumerated()), id: \.element.id) { index, download in
-                    AppStoreDownloadItemRow(download: download)
-                        .id(download.id)
-                        .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+                    AppStoreDownloadItemRow(
+                        download: download,
+                        isEditing: editMode.isEditing,
+                        selectedIds: $selectedIds
+                    )
+                    .id(download.id)
+                    .listDragSelectFrame(id: download.id, coordinateSpace: listCoordSpace)
+                    .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 }
                 ForEach(Array(downloadManager.activeItems.enumerated()), id: \.element.id) { index, item in
                     DownloadItemRow(
@@ -73,9 +83,12 @@ struct DownloaderView: View {
                         importIpaToLibrary: { item in importIpaToLibrary(item) },
                         exportToFiles: { item in exportToFiles(item) },
                         deleteItem: { item in deleteItem(item) },
-                        pauseOrResumeItem: { item in pauseOrResumeItem(item) }
+                        pauseOrResumeItem: { item in pauseOrResumeItem(item) },
+                        isEditing: editMode.isEditing,
+                        selectedIds: $selectedIds
                     )
                     .id(item.id)
+                    .listDragSelectFrame(id: item.id.uuidString, coordinateSpace: listCoordSpace)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty && index == 0) ? .hidden : .automatic,
                         edges: .top
@@ -87,9 +100,12 @@ struct DownloaderView: View {
                         shareItems: $shareItems,
                         importIpaToLibrary: { item in importIpaToLibrary(item) },
                         exportToFiles: { item in exportToFiles(item) },
-                        deleteItem: { item in deleteItem(item) }
+                        deleteItem: { item in deleteItem(item) },
+                        isEditing: editMode.isEditing,
+                        selectedIds: $selectedIds
                     )
                     .id(item.id)
+                    .listDragSelectFrame(id: item.id.uuidString, coordinateSpace: listCoordSpace)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty
                          && downloadManager.activeItems.isEmpty
@@ -102,6 +118,14 @@ struct DownloaderView: View {
             .listStyle(.plain)
             .listSectionSeparator(.hidden, edges: .top)
             .environment(\.defaultMinListRowHeight, 40)
+            .environment(\.editMode, $editMode)
+            .listDragSelect(
+                isEnabled: editMode.isEditing,
+                coordinateSpace: listCoordSpace,
+                frames: $rowFrames,
+                selectedIds: $selectedIds,
+                dragMode: $dragSelectMode
+            )
             .overlay {
                 if finishedItemsExcludingActive.isEmpty && downloadManager.activeItems.isEmpty && libraryManager.downloads.isEmpty {
                     if #available(iOS 17, *) {
@@ -138,12 +162,32 @@ struct DownloaderView: View {
                 }
             }
             .toolbar {
-                NBToolbarButton(
-                    "Add",
-                    systemImage: "plus",
-                    placement: .topBarTrailing
-                ) {
-                   _addDownload()
+                ToolbarItem(placement: .topBarLeading) {
+                    EditButton()
+                }
+                if editMode.isEditing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            _bulkDeleteSelected()
+                        } label: {
+                            NBButton(.localized("Delete"), systemImage: "trash", style: .icon)
+                        }
+                        .disabled(selectedIds.isEmpty)
+                    }
+                } else {
+                    NBToolbarButton(
+                        "Add",
+                        systemImage: "plus",
+                        placement: .topBarTrailing
+                    ) {
+                       _addDownload()
+                    }
+                }
+            }
+            .onChange(of: editMode) { mode in
+                if !mode.isEditing {
+                    dragSelectMode = nil
+                    selectedIds.removeAll()
                 }
             }
             .onAppear {
@@ -326,5 +370,25 @@ Enter a page URL, ITMS link, or a direct file URL (ipa / zip / deb and other com
         } catch {
             UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
         }
+    }
+    
+    func _bulkDeleteSelected() {
+        let ids = selectedIds
+        guard !ids.isEmpty else { return }
+        
+        // 进行中的商店/手动下载任务
+        for download in libraryManager.downloads where ids.contains(download.id) {
+            libraryManager.cancelDownload(download)
+        }
+        
+        // IPADownloadManager 活动 + 已完成文件
+        let items = downloadManager.downloadItems.filter { ids.contains($0.id.uuidString) }
+        for item in items {
+            deleteItem(item)
+        }
+        
+        selectedIds.removeAll()
+        dragSelectMode = nil
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 } 

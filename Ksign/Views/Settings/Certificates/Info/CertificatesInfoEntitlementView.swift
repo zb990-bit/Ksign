@@ -21,6 +21,7 @@ struct CertificatesInfoEntitlementView: View {
 				}
 			}
 		}
-		.listStyle(.grouped)
+		.listStyle(.plain)
+		.environment(\.defaultMinListRowHeight, 36)
 	}
 }

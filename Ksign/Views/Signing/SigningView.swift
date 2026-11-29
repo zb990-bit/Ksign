@@ -297,7 +297,11 @@ extension SigningView {
 				Text(.localized("Existing Dylibs"))
 			}
 
-			SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict, showsLeadingIcon: false)
+			SigningInfoPlistChangesView(
+				changes: $_temporaryOptions.infoPlistChangesDict,
+				showsLeadingIcon: false,
+				hidesAddWhenHasEntries: true
+			)
 
 			NavigationLink {
 				Form { SigningOptionsView(

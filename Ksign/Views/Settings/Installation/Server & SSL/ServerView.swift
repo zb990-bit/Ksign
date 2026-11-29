@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import NimbleJSON
 import NimbleViews
 
 struct ServerView: View {
@@ -14,6 +13,9 @@ struct ServerView: View {
 	@AppStorage("Feather.ipFix") private var _ipFix: Bool = true
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 2
 	@State private var _trustProfileURL: URL?
+	@State private var _overseasMs: Int?
+	@State private var _domesticMs: Int?
+	@State private var _probing = false
 	
 	/// 0 完全本地 / 1 国外服务器（原半本地）/ 2 国内服务器（i.kyzsalist.cn）
 	private let _serverMethods: [String] = [
@@ -22,17 +24,48 @@ struct ServerView: View {
 		.localized("Domestic Server"),
 	]
 	
-	private let _dataService = NBFetchService()
 	private let _serverPackUrl = "https://backloop.dev/pack.json"
 	
 	var body: some View {
 		Group {
 			Section {
-				Picker(.localized("Installation Type"), systemImage: "server.rack", selection: $_serverMethod) {
-					ForEach(_serverMethods.indices, id: \.self) { index in
-						Text(_serverMethods[index]).tag(index)
+				HStack {
+					Label(.localized("Installation Type"), systemImage: "server.rack")
+					Spacer(minLength: 8)
+					Menu {
+						ForEach(_serverMethods.indices, id: \.self) { index in
+							Button {
+								_serverMethod = index
+							} label: {
+								if index == 0 {
+									_menuLabel(title: _serverMethods[index], ms: nil, selected: _serverMethod == index)
+								} else {
+									_menuLabel(
+										title: _serverMethods[index],
+										ms: index == 1 ? _overseasMs : _domesticMs,
+										selected: _serverMethod == index
+									)
+								}
+							}
+						}
+					} label: {
+						HStack(spacing: 6) {
+							Text(_serverMethods[_serverMethod])
+							if _serverMethod != 0, let ms = _latency(for: _serverMethod) {
+								Text("\(ms)ms")
+									.font(.subheadline.monospacedDigit())
+									.foregroundStyle(_latencyColor(ms))
+							} else if _serverMethod != 0 && _probing {
+								ProgressView()
+									.controlSize(.mini)
+							}
+							Image(systemName: "chevron.up.chevron.down")
+								.font(.caption.weight(.semibold))
+						}
+						.foregroundStyle(.secondary)
 					}
 				}
+				
 				Toggle(.localized("Only use localhost address"), systemImage: "network", isOn: $_ipFix)
 					.disabled(_serverMethod != 1 && _serverMethod != 2)
 			} footer: {
@@ -76,15 +109,57 @@ struct ServerView: View {
 				.ignoresSafeArea()
 			}
 		}
-		// 安装类型切换即时生效：下次安装会按新配置起服务，无需重启 App
 		.onAppear {
 			if _serverMethod == 0 {
 				_ = LocalInstallCertificateManager.ensureInstalled()
 			}
+			_refreshLatencies()
 		}
 		.onChange(of: _serverMethod) { method in
 			if method == 0 {
 				_ = LocalInstallCertificateManager.ensureInstalled()
+			}
+		}
+	}
+	
+	@ViewBuilder
+	private func _menuLabel(title: String, ms: Int?, selected: Bool) -> some View {
+		if let ms {
+			Text("\(selected ? "✓ " : "")\(title)  \(ms)ms")
+		} else if selected {
+			Label(title, systemImage: "checkmark")
+		} else {
+			Text(title)
+		}
+	}
+	
+	private func _latency(for method: Int) -> Int? {
+		switch method {
+		case 1: return _overseasMs
+		case 2: return _domesticMs
+		default: return nil
+		}
+	}
+	
+	private func _latencyColor(_ ms: Int) -> Color {
+		switch ServerLatencyProbe.color(forMs: ms) {
+		case .good: return .green
+		case .ok: return .orange
+		case .bad: return .red
+		}
+	}
+	
+	private func _refreshLatencies() {
+		guard !_probing else { return }
+		_probing = true
+		Task {
+			async let overseas = ServerLatencyProbe.measure(host: ServerLatencyProbe.overseasHost)
+			async let domestic = ServerLatencyProbe.measure(host: ServerLatencyProbe.domesticHost)
+			let (o, d) = await (overseas, domestic)
+			await MainActor.run {
+				_overseasMs = o
+				_domesticMs = d
+				_probing = false
 			}
 		}
 	}
