@@ -231,8 +231,11 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 			case .began, .changed:
 				if armedSelecting == nil {
 					guard let startId = _listDragHitTest(point, frames: frames),
-						  frames[startId] != nil
+						  let rect = frames[startId]
 					else { return }
+					// 仅左侧起手触发拖选，右侧保留原生滚动，避免编辑态整页无法滚动
+					let leadingLimit = rect.minX + max(72, min(120, rect.width * 0.55))
+					guard point.x <= leadingLimit else { return }
 					
 					let selecting = !selectedIds.wrappedValue.contains(startId)
 					armedSelecting = selecting
@@ -262,7 +265,11 @@ private struct ListDragSelectPanInstaller: UIViewRepresentable {
 		func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
 			guard isEnabled, let frames = frames?.wrappedValue else { return false }
 			let point = gestureRecognizer.location(in: nil)
-			return _listDragHitTest(point, frames: frames) != nil
+			guard let id = _listDragHitTest(point, frames: frames),
+				  let rect = frames[id]
+			else { return false }
+			let leadingLimit = rect.minX + max(72, min(120, rect.width * 0.55))
+			return point.x <= leadingLimit
 		}
 		
 		/// 不与列表滚动同时识别：拖选时独占，避免把列表「拉开空白」
