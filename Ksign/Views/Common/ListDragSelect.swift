@@ -17,14 +17,16 @@ struct ListRowFramePreferenceKey: PreferenceKey {
 
 extension View {
 	/// Report this row’s frame in named space for drag-select hit testing.
+	/// 用 overlay 而非 background：iOS 16 List 里 GeometryReader 作 background 易撑高行。
 	func listDragSelectFrame(id: String, spaceName: String) -> some View {
-		background(
+		overlay(
 			GeometryReader { geo in
 				Color.clear.preference(
 					key: ListRowFramePreferenceKey.self,
 					value: [id: geo.frame(in: .named(spaceName))]
 				)
 			}
+			.allowsHitTesting(false)
 		)
 	}
 	

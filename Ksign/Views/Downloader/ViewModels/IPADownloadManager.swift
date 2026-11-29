@@ -23,8 +23,8 @@ class IPADownloadManager: NSObject, ObservableObject {
     
     private var urlSession: URLSession!
     private var activeDownloads: [Int: String] = [:] // taskIdentifier -> downloadItem.id
-    /// 进度回调很密；节流 UI 刷新，减轻切页/分段卡顿
-    private var _lastProgressPublish: CFAbsoluteTime = 0
+    /// 进度回调很密；按任务节流 UI，避免多任务互相抢刷新
+    private var _lastProgressPublishById: [String: CFAbsoluteTime] = [:]
     private let _progressPublishInterval: CFAbsoluteTime = 0.25
     
     private override init() {
@@ -408,8 +408,9 @@ extension IPADownloadManager: URLSessionDownloadDelegate {
             let now = CFAbsoluteTimeGetCurrent()
             // 接近完成时仍立即刷一次，避免卡在 99%
             let force = progress >= 0.999 || totalBytesWritten >= totalBytesExpectedToWrite
-            guard force || now - self._lastProgressPublish >= self._progressPublishInterval else { return }
-            self._lastProgressPublish = now
+            let last = self._lastProgressPublishById[downloadItemId] ?? 0
+            guard force || now - last >= self._progressPublishInterval else { return }
+            self._lastProgressPublishById[downloadItemId] = now
             var item = self.downloadItems[index]
             item.progress = progress
             item.bytesDownloaded = totalBytesWritten

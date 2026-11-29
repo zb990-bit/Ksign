@@ -59,8 +59,9 @@ struct ServerView: View {
 								ProgressView()
 									.controlSize(.mini)
 							}
-							Image(systemName: "chevron.up.chevron.down")
-								.font(.caption.weight(.semibold))
+							// iOS 16 可用；勿用仅高版本才有的符号
+							Image(systemName: "arrowtriangle.up.arrowtriangle.down")
+								.font(.caption2.weight(.semibold))
 						}
 						.foregroundStyle(.secondary)
 					}
