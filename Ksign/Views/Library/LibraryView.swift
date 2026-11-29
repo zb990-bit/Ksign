@@ -68,7 +68,8 @@ struct LibraryView: View {
 	// MARK: Body
     var body: some View {
 		NBNavigationView("", displayMode: .inline) {
-			NBListAdaptable {
+			// 用真正的 List（勿 NBListAdaptable 外壳）：下滑多选手势要挂在 UIScrollView 上
+			List {
 				if _selectedTab == 0 {
 					ForEach(Array(_filteredImportedApps.enumerated()), id: \.element.objectID) { index, app in
 						LibraryCellView(
@@ -110,6 +111,8 @@ struct LibraryView: View {
 				}
 			}
 			.id("\(_listEpoch.uuidString)-\(_isEditing)")
+			.listStyle(.plain)
+			.listSectionSeparator(.hidden, edges: .top)
 			.environment(\.defaultMinListRowHeight, 52)
 			.listDragSelect(
 				isEnabled: _isEditing,

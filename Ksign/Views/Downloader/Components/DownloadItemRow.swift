@@ -57,6 +57,7 @@ struct DownloadItemRow: View {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(isSelected ? .accentColor : .secondary)
                     .font(.title3)
+                    .frame(width: 28, alignment: .center)
             }
             
             DownloadRowLeadingBadge(kind: leadingKind)
@@ -212,6 +213,7 @@ struct AppStoreDownloadItemRow: View {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(isSelected ? .accentColor : .secondary)
                     .font(.title3)
+                    .frame(width: 28, alignment: .center)
             }
             
             DownloadRowLeadingBadge(kind: leadingKind)
