@@ -288,6 +288,15 @@ extension SigningView {
 				Text(.localized("Inject Plugins"))
 			}
 
+			NavigationLink {
+				SigningDylibView(
+					app: app,
+					options: $_temporaryOptions.optional()
+				)
+			} label: {
+				Text(.localized("Existing Dylibs"))
+			}
+
 			SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict, showsLeadingIcon: false)
 
 			NavigationLink {
