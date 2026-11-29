@@ -88,45 +88,39 @@ final class SigningHandler: NSObject {
 		
         try await _removeCodeSignature(for: movedAppPath)
 		try await _removeProvisioning(for: movedAppPath)
-		
-        try await _inject(for: movedAppPath, with: _options.injectionFiles, with: _options)
         
         if _options.experiment_supportLiquidGlass {
             try await _locateMachosAndChangeToSDK26(for: movedAppPath)
         }
         
-        if _options.experiment_replaceSubstrateWithEllekit {
-            try await _inject(for: movedAppPath, with: _options.injectionFiles, with: _options)
-        } else {
-            if !_options.injectionFiles.isEmpty {
-                try await _inject(for: movedAppPath, with: _options.injectionFiles, with: _options)
-            }
-        }
+		// 只注入一次。ElleKit 替换在 TweakHandler 内处理；勿先无条件再分支各调一次。
+		if _options.experiment_replaceSubstrateWithEllekit || !_options.injectionFiles.isEmpty {
+			try await _inject(for: movedAppPath, with: _options.injectionFiles, with: _options)
+		}
         
         if #available(iOS 19, *) {
             try await _locateMachosAndFixupArm64eSlice(for: movedAppPath)
         }
 		
-        let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
-        try await handler.disinject()
+		let zsigner = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
+		try await zsigner.disinject()
 		
 		if !_options.onlyModify {
-			let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
-			
 			if _options.doAdhocSigning {
-				try await handler.adhocSign()
-			} else if (appCertificate != nil) {
-				try await handler.sign()
+				try await zsigner.adhocSign()
+			} else if appCertificate != nil {
+				try await zsigner.sign()
 			} else {
 				throw SigningFileHandlerError.missingCertifcate
 			}
+			// 必须在入库前检查：失败写在同一 zsigner 上，避免假成功进「已签名」
+			if let error = zsigner.hadError {
+				throw error
+			}
 		}
-        try await self.move()
-        try await self.addToDatabase()
-
-        if let error = handler.hadError {
-            throw error
-        }
+		
+		try await self.move()
+		try await self.addToDatabase()
 	}
 	
 	func move() async throws {
