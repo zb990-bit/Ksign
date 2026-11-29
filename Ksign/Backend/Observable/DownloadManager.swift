@@ -82,6 +82,9 @@ class DownloadManager: NSObject, ObservableObject {
 	private let _completedIdsKey = "Feather.completedSourceDownloadIds"
 	private let _completedFilesKey = "Feather.completedSourceDownloadFiles"
 	private let _completedImportedKey = "Feather.completedSourceDownloadImported"
+	/// 进度回调很密；节流 manager 级刷新，行内进度仍靠 Download.@Published。
+	private var _lastProgressPublish: CFAbsoluteTime = 0
+	private let _progressPublishInterval: CFAbsoluteTime = 0.25
 	
 	var manualDownloads: [Download] {
 		downloads.filter { isManualDownload($0.id) }
@@ -473,8 +476,12 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			: 0
             download.bytesDownloaded = totalBytesWritten
             download.totalBytes = totalBytesExpectedToWrite
-			// 驱动商店按钮 / 下载页 / 顶部岛（单改 Download 属性时父级偶发不刷）
-			self.objectWillChange.send()
+			// 行进度走 Download.@Published；manager 刷新节流，避免资料库等页卡顿
+			let now = CFAbsoluteTimeGetCurrent()
+			if now - self._lastProgressPublish >= self._progressPublishInterval {
+				self._lastProgressPublish = now
+				self.objectWillChange.send()
+			}
             if #available(iOS 26.0, *) {
                 BackgroundTaskManager.shared.updateProgress(for: download.id, progress: download.overallProgress)
             }

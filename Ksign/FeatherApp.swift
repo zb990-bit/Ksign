@@ -14,7 +14,6 @@ import IDeviceSwift
 struct FeatherApp: App {
 	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 	let heartbeat = HeartbeatManager.shared
-	@StateObject var downloadManager = DownloadManager.shared
 	@StateObject var accentColorManager = AccentColorManager.shared
     @StateObject var extractManager = ExtractManager.shared
 	@StateObject var logsManager = LogsManager.shared
@@ -31,7 +30,6 @@ struct FeatherApp: App {
 						.transition(.move(edge: .top).combined(with: .opacity))
 					VariedTabbarView()
 						.environment(\.managedObjectContext, storage.context)
-						.environmentObject(downloadManager)
 						.onOpenURL(perform: _handleURL)
 						.transition(.move(edge: .top).combined(with: .opacity))
 				}

@@ -20,7 +20,6 @@ struct FilesView: View {
     @Namespace private var _namespace
     
     @StateObject private var viewModel: FilesViewModel
-    @StateObject private var downloadManager = DownloadManager.shared
     @State private var searchText = ""
 
     @AppStorage("Feather.useLastExportLocation") private var _useLastExportLocation: Bool = false
@@ -452,12 +451,11 @@ struct FilesView: View {
     
     private func importIpaToLibrary(_ file: FileItem) {
         let id = "FeatherManualDownload_\(UUID().uuidString)"
-        let download = self.downloadManager.startArchive(from: file.url, id: id)
-        downloadManager.handlePachageFile(url: file.url, dl: download) { err in
+        let download = DownloadManager.shared.startArchive(from: file.url, id: id)
+        DownloadManager.shared.handlePachageFile(url: file.url, dl: download) { err in
             DispatchQueue.main.async {
-                if let error = err {
+                if err != nil {
                     UIAlertController.showAlertWithOk(title: .localized("Error"), message: .localized("Whoops!, something went wrong when extracting the file. \nMaybe try switching the extraction library in the settings?"))
-                } else {
                 }
                 if let index = DownloadManager.shared.getDownloadIndex(by: download.id) {
                     DownloadManager.shared.downloads.remove(at: index)

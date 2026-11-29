@@ -11,7 +11,7 @@ import NimbleViews
 
 // MARK: - View
 struct LibraryView: View {
-	@StateObject var downloadManager = DownloadManager.shared
+	// 勿订阅 DownloadManager：下载进度会高频 objectWillChange，卡住「已下载/已签名」分段切换。
 	
 	@State private var _selectedInfoAppPresenting: AnyApp?
 	@State private var _selectedSigningAppPresenting: AnyApp?
@@ -243,9 +243,9 @@ struct LibraryView: View {
 						
 						for ipas in urls {
 							let id = "FeatherManualDownload_\(UUID().uuidString)"
-							let dl = downloadManager.startArchive(from: ipas, id: id)
-							downloadManager.handlePachageFile(url: ipas, dl: dl) { err in
-								if let error = err {
+							let dl = DownloadManager.shared.startArchive(from: ipas, id: id)
+							DownloadManager.shared.handlePachageFile(url: ipas, dl: dl) { err in
+								if err != nil {
 									UIAlertController.showAlertWithOk(title: .localized("Error"), message: .localized("Whoops!, something went wrong when extracting the file. \nMaybe try switching the extraction library in the settings?"))
 								}
 							}
@@ -260,7 +260,7 @@ struct LibraryView: View {
 				}
 				Button(.localized("OK")) {
 					if let url = URL(string: _alertDownloadString) {
-						_ = downloadManager.startDownload(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
+						_ = DownloadManager.shared.startDownload(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
 					}
 				}
 			}
