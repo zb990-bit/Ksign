@@ -81,7 +81,7 @@ struct LibraryView: View {
 							selectedApps: $_selectedApps
 						)
 						.id("imp-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
-						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, coordinateSpace: _listCoordSpace)
+						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, spaceName: _listCoordSpace)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
@@ -96,7 +96,7 @@ struct LibraryView: View {
 							selectedApps: $_selectedApps
 						)
 						.id("sig-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
-						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, coordinateSpace: _listCoordSpace)
+						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, spaceName: _listCoordSpace)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
@@ -106,7 +106,7 @@ struct LibraryView: View {
 			.environment(\.defaultMinListRowHeight, 52)
 			.listDragSelect(
 				isEnabled: _isEditMode.isEditing,
-				coordinateSpace: _listCoordSpace,
+				spaceName: _listCoordSpace,
 				frames: $_rowFrames,
 				selectedIds: $_selectedApps,
 				dragMode: $_dragSelectMode

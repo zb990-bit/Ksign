@@ -16,13 +16,13 @@ struct ListRowFramePreferenceKey: PreferenceKey {
 }
 
 extension View {
-	/// Report this row’s frame in `coordinateSpace` for drag-select hit testing.
-	func listDragSelectFrame(id: String, coordinateSpace: String) -> some View {
+	/// Report this row’s frame in named space for drag-select hit testing.
+	func listDragSelectFrame(id: String, spaceName: String) -> some View {
 		background(
 			GeometryReader { geo in
 				Color.clear.preference(
 					key: ListRowFramePreferenceKey.self,
-					value: [id: geo.frame(in: .named(coordinateSpace))]
+					value: [id: geo.frame(in: .named(spaceName))]
 				)
 			}
 		)
@@ -31,16 +31,16 @@ extension View {
 	/// Drag from the leading ~56pt to paint-select / deselect rows while editing.
 	func listDragSelect(
 		isEnabled: Bool,
-		coordinateSpace: String,
+		spaceName: String,
 		frames: Binding<[String: CGRect]>,
 		selectedIds: Binding<Set<String>>,
 		dragMode: Binding<Bool?>,
 		leadingArmWidth: CGFloat = 56
 	) -> some View {
-		coordinateSpace(name: coordinateSpace)
+		self.coordinateSpace(name: spaceName)
 			.onPreferenceChange(ListRowFramePreferenceKey.self) { frames.wrappedValue = $0 }
 			.simultaneousGesture(
-				DragGesture(minimumDistance: 8, coordinateSpace: .named(coordinateSpace))
+				DragGesture(minimumDistance: 8, coordinateSpace: .named(spaceName))
 					.onChanged { value in
 						guard isEnabled else { return }
 						

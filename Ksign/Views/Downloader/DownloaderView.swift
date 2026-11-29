@@ -73,7 +73,7 @@ struct DownloaderView: View {
                         selectedIds: $selectedIds
                     )
                     .id(download.id)
-                    .listDragSelectFrame(id: download.id, coordinateSpace: listCoordSpace)
+                    .listDragSelectFrame(id: download.id, spaceName: listCoordSpace)
                     .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 }
                 ForEach(Array(downloadManager.activeItems.enumerated()), id: \.element.id) { index, item in
@@ -88,7 +88,7 @@ struct DownloaderView: View {
                         selectedIds: $selectedIds
                     )
                     .id(item.id)
-                    .listDragSelectFrame(id: item.id.uuidString, coordinateSpace: listCoordSpace)
+                    .listDragSelectFrame(id: item.id.uuidString, spaceName: listCoordSpace)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty && index == 0) ? .hidden : .automatic,
                         edges: .top
@@ -105,7 +105,7 @@ struct DownloaderView: View {
                         selectedIds: $selectedIds
                     )
                     .id(item.id)
-                    .listDragSelectFrame(id: item.id.uuidString, coordinateSpace: listCoordSpace)
+                    .listDragSelectFrame(id: item.id.uuidString, spaceName: listCoordSpace)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty
                          && downloadManager.activeItems.isEmpty
@@ -121,7 +121,7 @@ struct DownloaderView: View {
             .environment(\.editMode, $editMode)
             .listDragSelect(
                 isEnabled: editMode.isEditing,
-                coordinateSpace: listCoordSpace,
+                spaceName: listCoordSpace,
                 frames: $rowFrames,
                 selectedIds: $selectedIds,
                 dragMode: $dragSelectMode
