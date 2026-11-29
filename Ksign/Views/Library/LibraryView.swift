@@ -28,14 +28,13 @@ struct LibraryView: View {
 	/// iOS 16：并发导入后强制重建列表，否则行会复用成错误图标/名称
 	@State private var _listEpoch = UUID()
 	
-	// MARK: Edit Mode
-	@State private var _isEditMode: EditMode = .inactive
+	// MARK: Edit Mode（Bool，不用系统 EditMode：与自定义 Edit 按钮更稳）
+	@State private var _isEditing = false
 	@State private var _selectedApps: Set<String> = []
 	@State private var _rowFrames: [String: CGRect] = [:]
 	@State private var _dragSelectMode: Bool? = nil
 	
 	@Namespace private var _namespace
-	private let _listCoordSpace = "libraryListDragSelect"
 	
 	// horror
 	private func filteredAndSortedApps<T>(from apps: FetchedResults<T>) -> [T] where T: NSManagedObject {
@@ -74,6 +73,7 @@ struct LibraryView: View {
 					ForEach(Array(_filteredImportedApps.enumerated()), id: \.element.objectID) { index, app in
 						LibraryCellView(
 							app: app,
+							isEditing: _isEditing,
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
 							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
 							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
@@ -81,7 +81,10 @@ struct LibraryView: View {
 							selectedApps: $_selectedApps
 						)
 						.id("imp-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
-						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, spaceName: _listCoordSpace)
+						.listDragSelectFrame(
+							id: app.uuid ?? app.objectID.uriRepresentation().absoluteString,
+							frames: $_rowFrames
+						)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
@@ -89,6 +92,7 @@ struct LibraryView: View {
 					ForEach(Array(_filteredSignedApps.enumerated()), id: \.element.objectID) { index, app in
 						LibraryCellView(
 							app: app,
+							isEditing: _isEditing,
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
 							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
 							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
@@ -96,17 +100,19 @@ struct LibraryView: View {
 							selectedApps: $_selectedApps
 						)
 						.id("sig-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
-						.listDragSelectFrame(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, spaceName: _listCoordSpace)
+						.listDragSelectFrame(
+							id: app.uuid ?? app.objectID.uriRepresentation().absoluteString,
+							frames: $_rowFrames
+						)
 						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
 				}
 			}
-			.id(_listEpoch)
+			.id("\(_listEpoch.uuidString)-\(_isEditing)")
 			.environment(\.defaultMinListRowHeight, 52)
 			.listDragSelect(
-				isEnabled: _isEditMode.isEditing,
-				spaceName: _listCoordSpace,
+				isEnabled: _isEditing,
 				frames: $_rowFrames,
 				selectedIds: $_selectedApps,
 				dragMode: $_dragSelectMode
@@ -167,9 +173,28 @@ struct LibraryView: View {
 					.frame(maxWidth: 220)
 				}
                 ToolbarItem(placement: .topBarLeading) {
-                    EditButton()
+					Button {
+						withAnimation(.default) {
+							if _isEditing {
+								_isEditing = false
+								_dragSelectMode = nil
+								_rowFrames.removeAll()
+								_selectedApps.removeAll()
+							} else {
+								_rowFrames.removeAll()
+								_isEditing = true
+							}
+						}
+					} label: {
+						if _isEditing {
+							Image(systemName: "checkmark.circle.fill")
+								.font(.title3)
+						} else {
+							Text(.localized("Edit"))
+						}
+					}
                 }
-                if _isEditMode.isEditing {
+                if _isEditing {
 					ToolbarItemGroup(placement: .topBarTrailing) {
                         if _selectedTab == 0 {
                             Button {
@@ -203,7 +228,6 @@ struct LibraryView: View {
                     }
 				}
 			}
-            .environment(\.editMode, $_isEditMode)
 			.onReceive(NotificationCenter.default.publisher(for: TabRouter.selectTabNotification)) { note in
 				if let segment = note.userInfo?["librarySegment"] as? Int {
 					_selectedTab = segment
@@ -282,11 +306,12 @@ struct LibraryView: View {
 				}
 			}
         }
-        .onChange(of: _isEditMode) { state in
-            if !state.isEditing {
+        .onChange(of: _isEditing) { editing in
+            if !editing {
 				_dragSelectMode = nil
+				_rowFrames.removeAll()
                 DispatchQueue.main.asyncAfter(deadline: .now()) {
-                    withAnimation{
+                    withAnimation {
                         _selectedApps.removeAll()
                     }
                 }
@@ -294,6 +319,7 @@ struct LibraryView: View {
         }
 		.onChange(of: _selectedTab) { _ in
 			_dragSelectMode = nil
+			_rowFrames.removeAll()
 			_selectedApps.removeAll()
 		}
     }

@@ -22,11 +22,11 @@ struct DownloaderView: View {
     @State private var fileToExport: URL?
     /// 仅在解压结束时重建，避免每次 downloads.count 变化整表销毁导致进度卡闪/空白
     @State private var listEpoch = UUID()
-    @State private var editMode: EditMode = .inactive
+    /// 不用系统 EditButton/EditMode：在此页易与列表脱节（表现为只亮勾、无多选圈）
+    @State private var isEditing = false
     @State private var selectedIds: Set<String> = []
     @State private var rowFrames: [String: CGRect] = [:]
     @State private var dragSelectMode: Bool? = nil
-    private let listCoordSpace = "downloaderListDragSelect"
 
     /// 解压中的 IPA 已落在 Downloads 目录时，不要再当「已完成」重复显示一行
     private var finishedItemsExcludingActive: [DownloadItem] {
@@ -69,11 +69,11 @@ struct DownloaderView: View {
                 ForEach(Array(libraryManager.downloads.enumerated()), id: \.element.id) { index, download in
                     AppStoreDownloadItemRow(
                         download: download,
-                        isEditing: editMode.isEditing,
+                        isEditing: isEditing,
                         selectedIds: $selectedIds
                     )
                     .id(download.id)
-                    .listDragSelectFrame(id: download.id, spaceName: listCoordSpace)
+                    .listDragSelectFrame(id: download.id, frames: $rowFrames)
                     .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 }
                 ForEach(Array(downloadManager.activeItems.enumerated()), id: \.element.id) { index, item in
@@ -84,11 +84,11 @@ struct DownloaderView: View {
                         exportToFiles: { item in exportToFiles(item) },
                         deleteItem: { item in deleteItem(item) },
                         pauseOrResumeItem: { item in pauseOrResumeItem(item) },
-                        isEditing: editMode.isEditing,
+                        isEditing: isEditing,
                         selectedIds: $selectedIds
                     )
                     .id(item.id)
-                    .listDragSelectFrame(id: item.id.uuidString, spaceName: listCoordSpace)
+                    .listDragSelectFrame(id: item.id.uuidString, frames: $rowFrames)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty && index == 0) ? .hidden : .automatic,
                         edges: .top
@@ -101,11 +101,11 @@ struct DownloaderView: View {
                         importIpaToLibrary: { item in importIpaToLibrary(item) },
                         exportToFiles: { item in exportToFiles(item) },
                         deleteItem: { item in deleteItem(item) },
-                        isEditing: editMode.isEditing,
+                        isEditing: isEditing,
                         selectedIds: $selectedIds
                     )
                     .id(item.id)
-                    .listDragSelectFrame(id: item.id.uuidString, spaceName: listCoordSpace)
+                    .listDragSelectFrame(id: item.id.uuidString, frames: $rowFrames)
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty
                          && downloadManager.activeItems.isEmpty
@@ -114,14 +114,12 @@ struct DownloaderView: View {
                     )
                 }
             }
-            .id(listEpoch)
+            .id("\(listEpoch.uuidString)-\(isEditing)")
             .listStyle(.plain)
             .listSectionSeparator(.hidden, edges: .top)
             .environment(\.defaultMinListRowHeight, 40)
-            .environment(\.editMode, $editMode)
             .listDragSelect(
-                isEnabled: editMode.isEditing,
-                spaceName: listCoordSpace,
+                isEnabled: isEditing,
                 frames: $rowFrames,
                 selectedIds: $selectedIds,
                 dragMode: $dragSelectMode
@@ -163,9 +161,28 @@ struct DownloaderView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    EditButton()
+                    Button {
+                        withAnimation(.default) {
+                            if isEditing {
+                                isEditing = false
+                                dragSelectMode = nil
+                                rowFrames.removeAll()
+                                selectedIds.removeAll()
+                            } else {
+                                rowFrames.removeAll()
+                                isEditing = true
+                            }
+                        }
+                    } label: {
+                        if isEditing {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.title3)
+                        } else {
+                            Text(.localized("Edit"))
+                        }
+                    }
                 }
-                if editMode.isEditing {
+                if isEditing {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             _bulkDeleteSelected()
@@ -182,12 +199,6 @@ struct DownloaderView: View {
                     ) {
                        _addDownload()
                     }
-                }
-            }
-            .onChange(of: editMode) { mode in
-                if !mode.isEditing {
-                    dragSelectMode = nil
-                    selectedIds.removeAll()
                 }
             }
             .onAppear {

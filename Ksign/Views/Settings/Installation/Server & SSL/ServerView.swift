@@ -29,41 +29,48 @@ struct ServerView: View {
 	var body: some View {
 		Group {
 			Section {
-				HStack {
-					Label(.localized("Installation Type"), systemImage: "server.rack")
-					Spacer(minLength: 8)
-					Menu {
-						ForEach(_serverMethods.indices, id: \.self) { index in
-							Button {
-								_serverMethod = index
-							} label: {
-								if index == 0 {
-									_menuLabel(title: _serverMethods[index], ms: nil, selected: _serverMethod == index)
-								} else {
+				// 低版本一行塞「名称+延迟」易被 List 裁成「国...349...」：延迟单独一行，避免截断
+				VStack(alignment: .leading, spacing: 6) {
+					HStack(spacing: 8) {
+						Label(.localized("Installation Type"), systemImage: "server.rack")
+							.lineLimit(1)
+						Spacer(minLength: 8)
+						Menu {
+							ForEach(_serverMethods.indices, id: \.self) { index in
+								Button {
+									_serverMethod = index
+								} label: {
 									_menuLabel(
 										title: _serverMethods[index],
-										ms: index == 1 ? _overseasMs : _domesticMs,
+										ms: index == 0 ? nil : (index == 1 ? _overseasMs : _domesticMs),
 										selected: _serverMethod == index
 									)
 								}
 							}
-						}
-					} label: {
-						HStack(spacing: 6) {
-							Text(_serverMethods[_serverMethod])
-							if _serverMethod != 0, let ms = _latency(for: _serverMethod) {
-								Text("\(ms)ms")
-									.font(.subheadline.monospacedDigit())
-									.foregroundStyle(_latencyColor(ms))
-							} else if _serverMethod != 0 && _probing {
-								ProgressView()
-									.controlSize(.mini)
+						} label: {
+							HStack(spacing: 4) {
+								Text(_serverMethods[_serverMethod])
+									.lineLimit(1)
+									.minimumScaleFactor(0.8)
+								Image(systemName: "arrowtriangle.up.arrowtriangle.down")
+									.font(.caption2.weight(.semibold))
 							}
-							// iOS 16 可用；勿用仅高版本才有的符号
-							Image(systemName: "arrowtriangle.up.arrowtriangle.down")
-								.font(.caption2.weight(.semibold))
+							.foregroundStyle(.secondary)
 						}
-						.foregroundStyle(.secondary)
+					}
+					
+					if _serverMethod != 0 {
+						HStack {
+							Spacer(minLength: 0)
+							if let ms = _latency(for: _serverMethod) {
+								Text("\(ms)ms")
+									.font(.footnote.monospacedDigit().weight(.semibold))
+									.foregroundStyle(_latencyColor(ms))
+							} else if _probing {
+								ProgressView()
+									.scaleEffect(0.7)
+							}
+						}
 					}
 				}
 				
@@ -98,7 +105,6 @@ struct ServerView: View {
 				}
 			}
 		}
-		// 应用内 Safari（与获取 UDID 相同），不跳出到外部浏览器
 		.sheet(isPresented: Binding(
 			get: { _trustProfileURL != nil },
 			set: { if !$0 { _dismissTrustProfileSheet() } }
@@ -166,7 +172,6 @@ struct ServerView: View {
 	}
 	
 	private func _presentLocalTrustProfile() {
-		// 先清空再 present，避免同一会话里 sheet 不刷新
 		_trustProfileURL = nil
 		LocalInstallCertificateManager.prepareTrustProfileURL { url in
 			guard let url else {

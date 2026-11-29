@@ -2,84 +2,158 @@
 //  ListDragSelect.swift
 //  Feather
 //
-//  Edit-mode drag across rows to multi-select (leading-edge start).
+//  Edit-mode vertical drag to multi-select.
+//  Frames via UIView layout (Binding) — PreferenceKey often drops outside NBListAdaptable.
 //
 
 import SwiftUI
-
-struct ListRowFramePreferenceKey: PreferenceKey {
-	static var defaultValue: [String: CGRect] = [:]
-	
-	static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-		value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-	}
-}
+import UIKit
 
 extension View {
-	/// Report this row’s frame in named space for drag-select hit testing.
-	/// 用 overlay 而非 background：iOS 16 List 里 GeometryReader 作 background 易撑高行。
-	func listDragSelectFrame(id: String, spaceName: String) -> some View {
-		overlay(
-			GeometryReader { geo in
-				Color.clear.preference(
-					key: ListRowFramePreferenceKey.self,
-					value: [id: geo.frame(in: .named(spaceName))]
-				)
-			}
-			.allowsHitTesting(false)
+	/// Publish this row’s global frame into `frames` (updates on scroll/layout).
+	func listDragSelectFrame(id: String, frames: Binding<[String: CGRect]>) -> some View {
+		background(
+			ListDragSelectFrameReporter(id: id, frames: frames)
+				.allowsHitTesting(false)
 		)
 	}
 	
-	/// Drag from the leading ~56pt to paint-select / deselect rows while editing.
+	/// 编辑态：从行左侧勾选区纵向拖动 → 连续勾选/取消。不影响纵向滚动与普通点击。
 	func listDragSelect(
 		isEnabled: Bool,
-		spaceName: String,
 		frames: Binding<[String: CGRect]>,
 		selectedIds: Binding<Set<String>>,
-		dragMode: Binding<Bool?>,
-		leadingArmWidth: CGFloat = 56
+		dragMode: Binding<Bool?>
 	) -> some View {
-		self.coordinateSpace(name: spaceName)
-			.onPreferenceChange(ListRowFramePreferenceKey.self) { frames.wrappedValue = $0 }
-			.simultaneousGesture(
-				DragGesture(minimumDistance: 8, coordinateSpace: .named(spaceName))
-					.onChanged { value in
-						guard isEnabled else { return }
+		simultaneousGesture(
+			DragGesture(minimumDistance: 10, coordinateSpace: .global)
+				.onChanged { value in
+					guard isEnabled else { return }
+					
+					let dx = abs(value.translation.width)
+					let dy = abs(value.translation.height)
+					
+					if dragMode.wrappedValue == nil {
+						guard dy > dx, dy >= 10 else { return }
+						guard let startId = _listDragHitTest(value.startLocation, frames: frames.wrappedValue) else { return }
+						guard let rect = frames.wrappedValue[startId] else { return }
+						let leadingLimit = rect.minX + max(52, min(72, rect.width * 0.4))
+						guard value.startLocation.x <= leadingLimit else { return }
 						
-						if dragMode.wrappedValue == nil {
-							// 从左侧勾选区起滑才进入连续选择，避免和列表滚动抢手势
-							guard value.startLocation.x <= leadingArmWidth else { return }
-							guard let startId = _hitTest(value.startLocation, frames: frames.wrappedValue) else { return }
-							let selecting = !selectedIds.wrappedValue.contains(startId)
-							dragMode.wrappedValue = selecting
-							_apply(startId, selecting: selecting, selectedIds: selectedIds)
-						}
-						
-						guard let selecting = dragMode.wrappedValue else { return }
-						if let id = _hitTest(value.location, frames: frames.wrappedValue) {
-							_apply(id, selecting: selecting, selectedIds: selectedIds)
+						let selecting = !selectedIds.wrappedValue.contains(startId)
+						dragMode.wrappedValue = selecting
+						_listDragApply(startId, selecting: selecting, selectedIds: selectedIds)
+						UISelectionFeedbackGenerator().selectionChanged()
+					}
+					
+					guard let selecting = dragMode.wrappedValue else { return }
+					if let id = _listDragHitTest(value.location, frames: frames.wrappedValue) {
+						let before = selectedIds.wrappedValue.count
+						_listDragApply(id, selecting: selecting, selectedIds: selectedIds)
+						if selectedIds.wrappedValue.count != before {
+							UISelectionFeedbackGenerator().selectionChanged()
 						}
 					}
-					.onEnded { _ in
-						dragMode.wrappedValue = nil
-					}
-			)
+				}
+				.onEnded { _ in
+					dragMode.wrappedValue = nil
+				}
+		)
 	}
 }
 
-private func _hitTest(_ point: CGPoint, frames: [String: CGRect]) -> String? {
-	for (id, rect) in frames {
-		if rect.contains(point) { return id }
-	}
-	return nil
-}
+// MARK: - Frame reporter (UIKit layout)
 
-private func _apply(_ id: String, selecting: Bool, selectedIds: Binding<Set<String>>) {
-	if selecting {
-		if !selectedIds.wrappedValue.contains(id) {
-			selectedIds.wrappedValue.insert(id)
+private struct ListDragSelectFrameReporter: UIViewRepresentable {
+	let id: String
+	@Binding var frames: [String: CGRect]
+	
+	func makeCoordinator() -> Coordinator {
+		Coordinator(id: id, frames: $frames)
+	}
+	
+	func makeUIView(context: Context) -> ListDragSelectFrameView {
+		let view = ListDragSelectFrameView()
+		view.isUserInteractionEnabled = false
+		view.backgroundColor = .clear
+		view.onFrame = { [weak coordinator = context.coordinator] rect in
+			coordinator?.publish(rect)
 		}
-	} else if selectedIds.wrappedValue.contains(id) {
+		return view
+	}
+	
+	func updateUIView(_ uiView: ListDragSelectFrameView, context: Context) {
+		context.coordinator.id = id
+		context.coordinator.frames = $frames
+		uiView.onFrame = { [weak coordinator = context.coordinator] rect in
+			coordinator?.publish(rect)
+		}
+		uiView.setNeedsLayout()
+	}
+	
+	static func dismantleUIView(_ uiView: ListDragSelectFrameView, coordinator: Coordinator) {
+		uiView.onFrame = nil
+	}
+	
+	final class Coordinator {
+		var id: String
+		var frames: Binding<[String: CGRect]>
+		
+		init(id: String, frames: Binding<[String: CGRect]>) {
+			self.id = id
+			self.frames = frames
+		}
+		
+		func publish(_ rect: CGRect) {
+			DispatchQueue.main.async { [weak self] in
+				guard let self else { return }
+				if self.frames.wrappedValue[self.id] != rect {
+					self.frames.wrappedValue[self.id] = rect
+				}
+			}
+		}
+	}
+}
+
+private final class ListDragSelectFrameView: UIView {
+	var onFrame: ((CGRect) -> Void)?
+	private var lastReported: CGRect = .null
+	
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		guard window != nil, bounds.width > 1, bounds.height > 1 else { return }
+		let rect = convert(bounds, to: nil)
+		guard rect != lastReported else { return }
+		lastReported = rect
+		onFrame?(rect)
+	}
+}
+
+// MARK: - Hit / apply
+
+private func _listDragHitTest(_ point: CGPoint, frames: [String: CGRect]) -> String? {
+	var best: (id: String, dist: CGFloat)?
+	for (id, rect) in frames {
+		let padded = rect.insetBy(dx: -12, dy: 2)
+		if padded.contains(point) {
+			return id
+		}
+		if point.x >= padded.minX && point.x <= padded.maxX {
+			let dist = abs(point.y - padded.midY)
+			if dist <= max(padded.height * 0.75, 22) {
+				if best == nil || dist < best!.dist {
+					best = (id, dist)
+				}
+			}
+		}
+	}
+	return best?.id
+}
+
+private func _listDragApply(_ id: String, selecting: Bool, selectedIds: Binding<Set<String>>) {
+	if selecting {
+		selectedIds.wrappedValue.insert(id)
+	} else {
 		selectedIds.wrappedValue.remove(id)
 	}
 }

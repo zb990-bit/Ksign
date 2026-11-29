@@ -12,12 +12,13 @@ import NimbleViews
 // MARK: - View
 struct LibraryCellView: View {
 	@AppStorage("Feather.libraryCellAppearance") private var _libraryCellAppearance: Int = 0
-    @Environment(\.editMode) private var editMode
 	var certInfo: Date.ExpirationInfo? {
 		Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo()
 	}
 	
 	var app: AppInfoPresentable
+	/// 由父视图显式传入，避免 EditMode 环境与自定义 Edit 按钮脱节
+	var isEditing: Bool = false
 	@Binding var selectedInfoAppPresenting: AnyApp?
 	@Binding var selectedSigningAppPresenting: AnyApp?
 	@Binding var selectedInstallAppPresenting: AnyApp?
@@ -30,17 +31,13 @@ struct LibraryCellView: View {
 	}
 	// MARK: Body
 	var body: some View {
-        let isEditing = editMode?.wrappedValue == .active
         HStack(spacing: 8) {
 			if isEditing {
-				Button {
-					_toggleSelection()
-				} label: {
-					Image(systemName: _isSelected ? "checkmark.circle.fill" : "circle")
-						.foregroundColor(_isSelected ? .accentColor : .secondary)
-						.font(.title3)
-				}
-				.buttonStyle(.borderless)
+				// 纯图标（勿包 Button）：否则会抢走下滑连选手势
+				Image(systemName: _isSelected ? "checkmark.circle.fill" : "circle")
+					.foregroundColor(_isSelected ? .accentColor : .secondary)
+					.font(.title3)
+					.frame(width: 28, alignment: .center)
 			}
 			
 			FRAppIconView(app: app, size: 46)
