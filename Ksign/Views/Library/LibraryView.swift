@@ -124,7 +124,25 @@ struct LibraryView: View {
                                 Text(.localized("Import")).bg()
                             }
                         }
-                    }
+                    } else {
+						VStack(spacing: 12) {
+							Image(systemName: "questionmark.app.fill")
+								.font(.system(size: 40))
+								.foregroundStyle(.secondary)
+							Text(.localized("No Apps"))
+								.font(.headline)
+							Text(.localized("Get started by importing your first IPA file."))
+								.font(.subheadline)
+								.foregroundStyle(.secondary)
+								.multilineTextAlignment(.center)
+							Menu {
+								_importActions()
+							} label: {
+								Text(.localized("Import")).bg()
+							}
+						}
+						.padding()
+					}
                 }
             }
 			.toolbar {

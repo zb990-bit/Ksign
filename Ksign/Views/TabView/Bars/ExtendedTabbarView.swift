@@ -20,7 +20,7 @@ struct ExtendedTabbarView: View {
 	@FetchRequest(
 		entity: AltSource.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)],
-		animation: .snappy
+		animation: .default
 	) private var _sources: FetchedResults<AltSource>
 		
 	var body: some View {

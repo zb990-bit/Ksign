@@ -46,7 +46,18 @@ struct BulkInstallProgressView: View {
                 // 完全本地：低版本用 openSensitiveURL；国内/国外保持 WebView
                 if _serverMethod == 0 {
                     if let url = URL(string: installer.iTunesLink) {
-                        UIApplication.openSensitiveURL(url)
+                        let opened = UIApplication.openSensitiveURL(url)
+                        if !opened {
+                            UIAlertController.showAlertWithOk(
+                                title: .localized("Install"),
+                                message: .localized("If no install prompt appeared, trust the local certificate in Settings and ensure playablesign.localhost can resolve on this device.")
+                            )
+                        }
+                    } else {
+                        UIAlertController.showAlertWithOk(
+                            title: .localized("Install"),
+                            message: .localized("Could not build the install link.")
+                        )
                     }
                 } else {
                     _triggerInstallWebView = true

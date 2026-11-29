@@ -35,7 +35,7 @@ struct FeatherApp: App {
 						.onOpenURL(perform: _handleURL)
 						.transition(.move(edge: .top).combined(with: .opacity))
 				}
-				.animation(.smooth, value: extractManager.extractItems.description)
+				.animation(.default, value: extractManager.extractItems.description)
 				.disabled(deviceGate.blockResult != nil)
 				.allowsHitTesting(deviceGate.blockResult == nil)
 

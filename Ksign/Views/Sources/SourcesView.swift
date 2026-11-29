@@ -24,7 +24,7 @@ struct SourcesView: View {
 	@FetchRequest(
 		entity: AltSource.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)],
-		animation: .snappy
+		animation: .default
 	) private var _sources: FetchedResults<AltSource>
 	
 	// MARK: Body
@@ -75,7 +75,25 @@ struct SourcesView: View {
                                 Text(.localized("Add Source")).bg()
                             }
                         }
-                    }
+                    } else {
+						VStack(spacing: 12) {
+							Image(systemName: "globe.desk.fill")
+								.font(.system(size: 40))
+								.foregroundStyle(.secondary)
+							Text(.localized("No Repositories"))
+								.font(.headline)
+							Text(.localized("Get started by adding your first repository."))
+								.font(.subheadline)
+								.foregroundStyle(.secondary)
+								.multilineTextAlignment(.center)
+							Button {
+								_isAddingPresenting = true
+							} label: {
+								Text(.localized("Add Source")).bg()
+							}
+						}
+						.padding()
+					}
                 }
             }
             .toolbar {

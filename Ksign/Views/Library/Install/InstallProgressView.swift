@@ -27,7 +27,7 @@ struct InstallProgressView: View {
 				_fullBody
 			}
 		}
-		.animation(.smooth, value: viewModel.isCompleted)
+		.animation(.default, value: viewModel.isCompleted)
 		.onAppear {
 			_startedAt = Date()
 			if viewModel.isCompleted {
@@ -48,7 +48,7 @@ struct InstallProgressView: View {
 				.opacity(_isPulsing && !viewModel.isCompleted ? 0.78 : 1.0)
 				.animation(
 					viewModel.isCompleted
-						? .smooth
+						? .default
 						: .easeInOut(duration: 1.0).repeatForever(autoreverses: true),
 					value: _isPulsing
 				)
@@ -104,7 +104,7 @@ struct InstallProgressView: View {
 				.scaleEffect(_isPulsing && !viewModel.isCompleted ? 0.96 : 0.92)
 				.animation(
 					viewModel.isCompleted
-						? .smooth
+						? .default
 						: .easeInOut(duration: 1.0).repeatForever(autoreverses: true),
 					value: _isPulsing
 				)
@@ -153,7 +153,7 @@ struct InstallProgressView: View {
 			ProgressView(value: min(max(viewModel.overallProgress, 0), 1))
 				.progressViewStyle(.linear)
 				.tint(Color.accentColor)
-				.animation(.smooth, value: viewModel.overallProgress)
+				.animation(.default, value: viewModel.overallProgress)
 			
 			HStack {
 				Group {
@@ -192,10 +192,10 @@ struct InstallProgressView: View {
 						Circle().strokeBorder(Color.white, lineWidth: compact ? 3.0 : 4.5)
 						PieShape(progress: viewModel.overallProgress)
 							.scaleEffect(viewModel.isCompleted ? 2.2 : 1)
-							.animation(.smooth, value: viewModel.isCompleted)
+							.animation(.default, value: viewModel.isCompleted)
 					}
 				)
-				.animation(.smooth, value: viewModel.overallProgress)
+				.animation(.default, value: viewModel.overallProgress)
 		}
 		.frame(width: size, height: size)
 		.accessibilityHidden(true)

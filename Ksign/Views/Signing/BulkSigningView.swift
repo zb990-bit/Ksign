@@ -20,12 +20,22 @@ struct BulkSigningView: View {
 	@FetchRequest(
 		entity: CertificatePair.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)],
-		animation: .snappy
+		animation: .default
 	) private var certificates: FetchedResults<CertificatePair>
 	
 	private func _selectedCert() -> CertificatePair? {
-		guard certificates.indices.contains(_temporaryCertificate) else { return nil }
-		return certificates[_temporaryCertificate]
+		guard !certificates.isEmpty else { return nil }
+		if certificates.indices.contains(_temporaryCertificate) {
+			return certificates[_temporaryCertificate]
+		}
+		return certificates[0]
+	}
+	
+	private func _clampSelectedCertificate() {
+		guard !certificates.isEmpty else { return }
+		guard !certificates.indices.contains(_temporaryCertificate) else { return }
+		_temporaryCertificate = 0
+		UserDefaults.standard.set(0, forKey: "feather.selectedCert")
 	}
 	
 	@StateObject private var _optionsManager = OptionsManager.shared
@@ -120,7 +130,14 @@ struct BulkSigningView: View {
 				}
 			}
 			.disabled(_isSigning)
-			.animation(.smooth, value: _isSigning)
+			.animation(.default, value: _isSigning)
+			.onAppear { _clampSelectedCertificate() }
+			.onChange(of: certificates.count) { _ in
+				_clampSelectedCertificate()
+			}
+			.onChange(of: _temporaryCertificate) { newValue in
+				UserDefaults.standard.set(newValue, forKey: "feather.selectedCert")
+			}
 		}
 	}
 }
@@ -178,14 +195,18 @@ extension BulkSigningView {
 	@ViewBuilder
 	private func _cert() -> some View {
 		NBSection(.localized("Signing")) {
-			if let cert = _selectedCert() {
-				NavigationLink {
-					CertificatesView(selectedCert: $_temporaryCertificate)
-				} label: {
+			NavigationLink {
+				CertificatesView(selectedCert: $_temporaryCertificate)
+			} label: {
+				if let cert = _selectedCert() {
 					CertificatesCellView(
 						cert: cert,
 						style: .row
 					)
+				} else {
+					Text(.localized("No Certificates"))
+						.foregroundStyle(.secondary)
+						.frame(maxWidth: .infinity, alignment: .leading)
 				}
 			}
 		}

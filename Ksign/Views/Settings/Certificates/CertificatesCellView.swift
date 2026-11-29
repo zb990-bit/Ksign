@@ -17,9 +17,10 @@ struct CertificatesCellView: View {
 		case row
 	}
 	
-	@State var data: Certificate?
+	@State private var data: Certificate?
 	
-	@ObservedObject var cert: CertificatePair
+	/// 不用 @ObservedObject：放进 Form/NavigationLink label 时在 iOS 16 会导致整行不渲染。
+	var cert: CertificatePair
 	var style: Style = .card
 	var isSelected: Bool = false
 	
@@ -41,9 +42,13 @@ struct CertificatesCellView: View {
 				_rowBody
 			}
 		}
-		.contentTransition(.opacity)
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.onAppear {
+			if data == nil {
+				data = Storage.shared.getProvisionFileDecoded(for: cert)
+			}
+		}
+		.task(id: cert.objectID) {
 			data = Storage.shared.getProvisionFileDecoded(for: cert)
 		}
 	}

@@ -75,9 +75,7 @@ struct InstallPreviewView: View {
 				// 完全本地：低版本 WKWebView JS 跳转 itms 常不弹窗，改走 openSensitiveURL；
 				// 国内/国外仍用原 WebView，避免改动其它安装方式。
 				if _serverMethod == 0 {
-					if let url = URL(string: installer.iTunesLink) {
-						UIApplication.openSensitiveURL(url)
-					}
+					_triggerFullyLocalInstall()
 				} else {
 					_triggerInstallWebView = true
 				}
@@ -121,7 +119,26 @@ struct InstallPreviewView: View {
 			.frame(maxWidth: .infinity, alignment: .center)
 			.padding(.horizontal, 16)
 			.padding(.vertical, 8)
-			.animation(.smooth, value: viewModel.statusImage)
+			.animation(.default, value: viewModel.statusImage)
+	}
+	
+	/// 完全本地：打开安装链接；若未弹窗则提示证书信任 / localhost 解析。
+	private func _triggerFullyLocalInstall() {
+		guard let url = URL(string: installer.iTunesLink) else {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Install"),
+				message: .localized("Could not build the install link.")
+			)
+			return
+		}
+		_ = UIApplication.openSensitiveURL(url)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+			guard case .ready = viewModel.status else { return }
+			UIAlertController.showAlertWithOk(
+				title: .localized("Install"),
+				message: .localized("If no install prompt appeared, trust the local certificate in Settings and ensure playablesign.localhost can resolve on this device.")
+			)
+		}
 	}
 	
 	private func _install() {

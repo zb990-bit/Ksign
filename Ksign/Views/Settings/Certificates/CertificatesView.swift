@@ -20,7 +20,7 @@ struct CertificatesView: View {
 	@FetchRequest(
 		entity: CertificatePair.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)],
-		animation: .snappy
+		animation: .default
 	) private var certificates: FetchedResults<CertificatePair>
 	
 	//
@@ -56,7 +56,25 @@ struct CertificatesView: View {
 							Text(.localized("Import")).bg()
                         }
                     }
-                }
+                } else {
+					VStack(spacing: 12) {
+						Image(systemName: "questionmark.folder.fill")
+							.font(.system(size: 40))
+							.foregroundStyle(.secondary)
+						Text(.localized("No Certificates"))
+							.font(.headline)
+						Text(.localized("Get started signing by importing your first certificate."))
+							.font(.subheadline)
+							.foregroundStyle(.secondary)
+							.multilineTextAlignment(.center)
+						Button {
+							_isAddingPresenting = true
+						} label: {
+							Text(.localized("Import")).bg()
+						}
+					}
+					.padding()
+				}
             }
         }
 		.toolbar {
@@ -88,6 +106,16 @@ struct CertificatesView: View {
 			CertificatesAddView()
 				.presentationDetents([.medium])
 		}
+		.onAppear { _clampSelectedCertificate() }
+		.onChange(of: certificates.count) { _ in
+			_clampSelectedCertificate()
+		}
+	}
+	
+	private func _clampSelectedCertificate() {
+		guard !certificates.isEmpty else { return }
+		guard !certificates.indices.contains(_selectedCertBinding.wrappedValue) else { return }
+		_selectedCertBinding.wrappedValue = 0
 	}
 }
 
@@ -121,7 +149,7 @@ extension CertificatesView {
 				Divider()
 				_actions(for: cert)
 			}
-			.animation(.smooth, value: _selectedCertBinding.wrappedValue)
+			.animation(.default, value: _selectedCertBinding.wrappedValue)
 		}
 		.buttonStyle(.plain)
 	}

@@ -52,7 +52,7 @@ struct DownloadButtonView: View {
 						.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
 						.rotationEffect(.degrees(-90))
 						.frame(width: 27, height: 27)
-						.animation(.smooth, value: downloadProgress)
+						.animation(.default, value: downloadProgress)
 
 					Image(systemName: downloadProgress >= 0.75
 						  ? "archivebox"

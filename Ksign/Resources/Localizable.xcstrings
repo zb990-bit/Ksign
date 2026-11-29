@@ -18076,6 +18076,40 @@
           }
         }
       }
+    },
+    "Could not build the install link.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not build the install link."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成安装链接。"
+          }
+        }
+      }
+    },
+    "If no install prompt appeared, trust the local certificate in Settings and ensure playablesign.localhost can resolve on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If no install prompt appeared, trust the local certificate in Settings and ensure playablesign.localhost can resolve on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "若未弹出安装窗口：请到系统设置信任本地证书，并确认本机可解析 playablesign.localhost（低系统常需额外 DNS）。"
+          }
+        }
+      }
     }
   },
   "version": "1.1",

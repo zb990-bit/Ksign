@@ -35,12 +35,23 @@ struct SigningView: View {
 	@FetchRequest(
 		entity: CertificatePair.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)],
-		animation: .snappy
+		animation: .default
 	) private var certificates: FetchedResults<CertificatePair>
 	
 	private func _selectedCert() -> CertificatePair? {
-		guard certificates.indices.contains(_temporaryCertificate) else { return nil }
-		return certificates[_temporaryCertificate]
+		guard !certificates.isEmpty else { return nil }
+		if certificates.indices.contains(_temporaryCertificate) {
+			return certificates[_temporaryCertificate]
+		}
+		// 索引失效（删证后等）时回退第一张，避免签名区空白
+		return certificates[0]
+	}
+	
+	private func _clampSelectedCertificate() {
+		guard !certificates.isEmpty else { return }
+		guard !certificates.indices.contains(_temporaryCertificate) else { return }
+		_temporaryCertificate = 0
+		UserDefaults.standard.set(0, forKey: "feather.selectedCert")
 	}
 	
 	var app: AppInfoPresentable
@@ -123,9 +134,10 @@ struct SigningView: View {
 					}
 				}
 			}
-			.animation(.smooth, value: _isSigning)
+			.animation(.default, value: _isSigning)
 		}
 		.onAppear {
+			_clampSelectedCertificate()
 			// ppq protection
 			if
 				_optionsManager.options.ppqProtection,
@@ -172,6 +184,12 @@ struct SigningView: View {
 			
 			// 应用默认插件分组（文件名 → injectionFiles）
 			_ = _temporaryOptions.applyDefaultPluginGroup()
+		}
+		.onChange(of: certificates.count) { _ in
+			_clampSelectedCertificate()
+		}
+		.onChange(of: _temporaryCertificate) { newValue in
+			UserDefaults.standard.set(newValue, forKey: "feather.selectedCert")
 		}
     }
 }
@@ -236,14 +254,18 @@ extension SigningView {
 	@ViewBuilder
 	private func _cert() -> some View {
 		NBSection(.localized("Signing")) {
-			if let cert = _selectedCert() {
-				NavigationLink {
-					CertificatesView(selectedCert: $_temporaryCertificate)
-				} label: {
+			NavigationLink {
+				CertificatesView(selectedCert: $_temporaryCertificate)
+			} label: {
+				if let cert = _selectedCert() {
 					CertificatesCellView(
 						cert: cert,
 						style: .row
 					)
+				} else {
+					Text(.localized("No Certificates"))
+						.foregroundStyle(.secondary)
+						.frame(maxWidth: .infinity, alignment: .leading)
 				}
 			}
 		}

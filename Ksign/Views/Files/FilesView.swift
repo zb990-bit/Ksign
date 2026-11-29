@@ -225,7 +225,25 @@ struct FilesView: View {
                             Text(.localized("Import Files")).bg()
                         }
                     }
-                }
+                } else {
+					VStack(spacing: 12) {
+						Image(systemName: "folder.fill.badge.questionmark")
+							.font(.system(size: 40))
+							.foregroundStyle(.secondary)
+						Text(.localized("No Files"))
+							.font(.headline)
+						Text(.localized("Get started by importing your first file."))
+							.font(.subheadline)
+							.foregroundStyle(.secondary)
+							.multilineTextAlignment(.center)
+						Button {
+							viewModel.showingImporter = true
+						} label: {
+							Text(.localized("Import Files")).bg()
+						}
+					}
+					.padding()
+				}
             }
         }
     }
