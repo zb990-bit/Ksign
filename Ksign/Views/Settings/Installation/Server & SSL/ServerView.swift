@@ -139,9 +139,9 @@ struct ServerView: View {
 		if let ms {
 			(
 				Text(title)
-					.foregroundStyle(.secondary)
+					.foregroundColor(.secondary)
 				+ Text(" \(_formatMs(ms))")
-					.foregroundStyle(_latencyColor(ms))
+					.foregroundColor(_latencyColor(ms))
 			)
 			.font(.subheadline.monospacedDigit().weight(.semibold))
 			.lineLimit(1)
