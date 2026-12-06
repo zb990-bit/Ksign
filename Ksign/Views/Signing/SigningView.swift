@@ -304,7 +304,10 @@ extension SigningView {
 					showsLeadingIcon: false
 				)
 			}
+		}
 
+		// 独立分区，不挂在「高级」下
+		Section {
 			NavigationLink {
 				Form { SigningOptionsView(
 					options: $_temporaryOptions,
