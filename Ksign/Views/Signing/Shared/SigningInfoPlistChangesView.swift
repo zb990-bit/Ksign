@@ -3,86 +3,109 @@
 //  Feather
 //
 //  Add / replace Info.plist key-values (defaults + per-sign).
+//  Single-row entry → detail editor (no one-row-per-key in parent lists).
 //
 
 import SwiftUI
 import UIKit
 import NimbleViews
 
-// MARK: - View
+// MARK: - Entry (single row)
 struct SigningInfoPlistChangesView: View {
 	@Binding var changes: [String: String]
 	/// 签名页不显示左侧图标；签名选项等页面保持显示。
 	var showsLeadingIcon: Bool = true
-	/// 签名页：已有默认/已填 Key-Value 时隐藏「添加」入口；设置页始终显示。
-	var hidesAddWhenHasEntries: Bool = false
+
+	private var _count: Int { changes.count }
+
+	var body: some View {
+		NavigationLink {
+			SigningInfoPlistChangesEditorView(changes: $changes)
+				.navigationTitle(.localized("Key - Value"))
+		} label: {
+			Group {
+				if showsLeadingIcon {
+					Label {
+						_titleRow
+					} icon: {
+						Image(systemName: "list.bullet.rectangle")
+					}
+				} else {
+					_titleRow
+				}
+			}
+		}
+	}
+
+	@ViewBuilder
+	private var _titleRow: some View {
+		HStack {
+			Text(.localized("Key - Value"))
+			Spacer(minLength: 0)
+			if _count > 0 {
+				Text("\(_count)")
+					.foregroundStyle(.secondary)
+			}
+		}
+	}
+}
+
+// MARK: - Editor (detail)
+struct SigningInfoPlistChangesEditorView: View {
+	@Binding var changes: [String: String]
 
 	private var _sortedKeys: [String] {
 		changes.keys.sorted()
 	}
 
-	private var _showsAddButton: Bool {
-		!hidesAddWhenHasEntries || changes.isEmpty
-	}
-
 	var body: some View {
-		ForEach(_sortedKeys, id: \.self) { key in
-			Button {
-				_presentEditor(key: key, value: changes[key] ?? "", originalKey: key)
-			} label: {
-				_rowLabel(title: _displayRow(key: key, value: changes[key] ?? ""))
-			}
-			.buttonStyle(.borderless)
-			.tint(.primary)
-			.swipeActions(edge: .trailing, allowsFullSwipe: true) {
-				Button(role: .destructive) {
-					changes.removeValue(forKey: key)
+		List {
+			Section {
+				ForEach(_sortedKeys, id: \.self) { key in
+					Button {
+						_presentEditor(key: key, value: changes[key] ?? "", originalKey: key)
+					} label: {
+						HStack(spacing: 8) {
+							Text(_displayRow(key: key, value: changes[key] ?? ""))
+								.foregroundStyle(Color.primary)
+								.lineLimit(1)
+							Spacer(minLength: 0)
+							Image(systemName: "chevron.right")
+								.font(.caption.weight(.semibold))
+								.foregroundStyle(.tertiary)
+						}
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.contentShape(Rectangle())
+					}
+					.buttonStyle(.borderless)
+					.tint(.primary)
+					.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+						Button(role: .destructive) {
+							changes.removeValue(forKey: key)
+						} label: {
+							Label(.localized("Delete"), systemImage: "trash")
+						}
+					}
+				}
+
+				Button {
+					_presentEditor(key: "", value: "", originalKey: nil)
 				} label: {
-					Label(.localized("Delete"), systemImage: "trash")
+					HStack(spacing: 8) {
+						Text(.localized("Add Key - Value"))
+							.foregroundStyle(Color.primary)
+						Spacer(minLength: 0)
+						Image(systemName: "plus.circle")
+							.foregroundStyle(.secondary)
+					}
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.contentShape(Rectangle())
 				}
+				.buttonStyle(.borderless)
+				.tint(.primary)
+			} footer: {
+				Text(.localized("Add or replace Info.plist content"))
 			}
-		}
-
-		if _showsAddButton {
-			Button {
-				_presentEditor(key: "", value: "", originalKey: nil)
-			} label: {
-				_rowLabel(title: .localized("Add Key - Value"))
-			}
-			// plain 在部分系统会吃掉 List 左边距，改用 borderless 与 Toggle 行对齐
-			.buttonStyle(.borderless)
-			.tint(.primary)
-		}
-	}
-
-	@ViewBuilder
-	private func _rowLabel(title: String) -> some View {
-		// 与 SigningOptionsView._toggle 的 Label 同结构，避免 Button+HStack 把图标/文字挤向左边
-		Group {
-			if showsLeadingIcon {
-				Label {
-					_titleWithChevron(title)
-				} icon: {
-					Image(systemName: "list.bullet.rectangle")
-				}
-			} else {
-				_titleWithChevron(title)
-			}
-		}
-		.frame(maxWidth: .infinity, alignment: .leading)
-		.contentShape(Rectangle())
-	}
-
-	@ViewBuilder
-	private func _titleWithChevron(_ title: String) -> some View {
-		HStack(spacing: 8) {
-			Text(title)
-				.foregroundStyle(Color.primary)
-				.lineLimit(1)
-			Spacer(minLength: 0)
-			Image(systemName: "chevron.right")
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.tertiary)
 		}
 	}
 

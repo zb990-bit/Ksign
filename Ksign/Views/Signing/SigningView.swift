@@ -297,11 +297,13 @@ extension SigningView {
 				Text(.localized("Existing Dylibs"))
 			}
 
-			SigningInfoPlistChangesView(
-				changes: $_temporaryOptions.infoPlistChangesDict,
-				showsLeadingIcon: false,
-				hidesAddWhenHasEntries: true
-			)
+			// 仅当「签名选项」里已配置默认 Key-Value 时显示入口
+			if !(_optionsManager.options.infoPlistChanges ?? [:]).isEmpty {
+				SigningInfoPlistChangesView(
+					changes: $_temporaryOptions.infoPlistChangesDict,
+					showsLeadingIcon: false
+				)
+			}
 
 			NavigationLink {
 				Form { SigningOptionsView(

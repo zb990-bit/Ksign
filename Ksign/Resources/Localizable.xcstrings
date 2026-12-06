@@ -17496,6 +17496,23 @@
         }
       }
     },
+    "Key - Value": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key - Value"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key - Value"
+          }
+        }
+      }
+    },
     "Enter a key and value to add or replace.": {
       "extractionState": "manual",
       "localizations": {
