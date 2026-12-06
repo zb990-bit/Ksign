@@ -678,9 +678,12 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 		}
 	}
 
+	// bRemoveProvision / dontGenerateEmbeddedMobileProvision:
+	// true  = exclude provision from the signed app
+	// false = embed the signing certificate's mobileprovision
 	ZFile::RemoveFileV("%s/embedded.mobileprovision", m_strAppFolder.c_str());
 	if (!pSignAsset->m_strProvData.empty()) {
-		if (bRemoveProvision) {
+		if (!bRemoveProvision) {
 			if (!ZFile::WriteFileV(pSignAsset->m_strProvData, "%s/embedded.mobileprovision", m_strAppFolder.c_str())) { // embedded.mobileprovision
 				ZLog::ErrorV(">>> Can't write embedded.mobileprovision!\n");
 				return false;
@@ -734,7 +737,7 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 	ZLog::PrintV(">>> TeamId: \t%s\n", m_pSignAsset->m_strTeamId.c_str());
 	ZLog::PrintV(">>> SubjectCN: \t%s\n", m_pSignAsset->m_strSubjectCN.c_str());
 	ZLog::PrintV(">>> ReadCache: \t%s\n", m_bForceSign ? "NO" : "YES");
-	ZLog::PrintV(">>> Exclude MobileProvision: \t%s\n", bRemoveProvision ? "NO" : "YES");
+	ZLog::PrintV(">>> Exclude MobileProvision: \t%s\n", bRemoveProvision ? "YES" : "NO");
 
 	if (SignNode(jvRoot)) {
 		if (bEnableCache) {
