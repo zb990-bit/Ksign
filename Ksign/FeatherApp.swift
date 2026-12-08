@@ -442,9 +442,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         
         FR.downloadSSLCertificates(from: serverURL) { success in
             if success {
-                print("SSL certificates downloaded successfully")
+                print("SSL 证书下载成功")
             } else {
-                print("Failed to download SSL certificates")
+                print("SSL 证书下载失败")
             }
         }
     }

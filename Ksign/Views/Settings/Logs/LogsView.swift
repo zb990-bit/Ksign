@@ -18,7 +18,7 @@ struct LogsView: View {
 				ScrollView {
 					LazyVStack(alignment: .leading, spacing: 0) {
 						ForEach(manager.entries) { entry in
-							Text(entry.message)
+							Text(LogMessageLocalizer.localize(entry.message))
 								.font(.system(size: 12, weight: .regular, design: .monospaced))
 								.textSelection(.enabled)
 								.frame(maxWidth: .infinity, alignment: .leading)
@@ -54,7 +54,7 @@ struct LogsView: View {
 		let dateFormatter = DateFormatter()
 		dateFormatter.dateFormat = "yyyy-MM-dd-HHmmss"
 		let timestamp = dateFormatter.string(from: Date())
-		let fileName = "Ksign-Logs-\(timestamp).txt"
+		let fileName = "可玩签-日志-\(timestamp).txt"
 
 		let tempDir = FileManager.default.temporaryDirectory
 		let fileURL = tempDir.appendingPathComponent(fileName)
@@ -63,7 +63,7 @@ struct LogsView: View {
 			try logText.write(to: fileURL, atomically: true, encoding: .utf8)
 			UIActivityViewController.show(activityItems: [fileURL])
 		} catch {
-			print("Error exporting logs: \(error.localizedDescription)")
+			print("导出日志失败：\(error.localizedDescription)")
 		}
 	}
 }

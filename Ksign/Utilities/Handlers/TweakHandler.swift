@@ -221,14 +221,14 @@ class TweakHandler {
 			for: "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
 			with: "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
 		)
-		print("Path change result for \(fexe.lastPathComponent): \(pathChangeResult)")
+		print("路径替换结果（\(fexe.lastPathComponent)）：\(pathChangeResult ? "成功" : "失败/未改到")")
 		
 		// inject if there's a valid app main executable
 		let injectResult = Zsign.injectDyLib(
 			appExecutable: appexe.path,
 			with: "@executable_path/Frameworks/\(destinationURL.lastPathComponent)/\(fexe.lastPathComponent)"
 		)
-		print("Inject result for \(destinationURL.lastPathComponent): \(injectResult)")
+		print("注入结果（\(destinationURL.lastPathComponent)）：\(injectResult ? "成功" : "失败")")
 	}
 
 	private func _handleBundle(at url: URL) async throws {
@@ -260,7 +260,7 @@ class TweakHandler {
 					let directoryURL = baseURL.appendingPathComponent(path)
 					
 					guard _fileManager.fileExists(atPath: directoryURL.path) else {
-						print("Directory does not exist: \(directoryURL.path). Skipping.")
+						print("目录不存在：\(directoryURL.path)。已跳过。")
 						continue
 					}
 					

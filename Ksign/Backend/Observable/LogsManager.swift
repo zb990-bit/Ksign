@@ -13,9 +13,9 @@ final class LogsManager: ObservableObject {
 
 	@Published var entries: [LogEntry] = []
 #if DEBUG
-    @Published var isCapturing: Bool = false
+	@Published var isCapturing: Bool = false
 #else
-    @Published var isCapturing: Bool = true
+	@Published var isCapturing: Bool = true
 #endif
 
 	private var _stdoutPipe: Pipe?
@@ -49,13 +49,13 @@ final class LogsManager: ObservableObject {
 		exportDateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
 		let exportTimestamp = exportDateFormatter.string(from: Date())
 
-		var logText = "Ksign Logs Export\n"
-		logText += "Exported: \(exportTimestamp)\n"
-		logText += "Total entries: \(entries.count)\n"
+		var logText = "可玩签 日志导出\n"
+		logText += "导出时间：\(exportTimestamp)\n"
+		logText += "总条数：\(entries.count)\n"
 		logText += String(repeating: "=", count: 30) + "\n\n"
 
 		for entry in entries {
-			logText += "\(entry.message)\n"
+			logText += "\(LogMessageLocalizer.localize(entry.message))\n"
 		}
 
 		return logText
@@ -70,18 +70,19 @@ final class LogsManager: ObservableObject {
 		guard let pipe else { return }
 		pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
 			guard let self else { return }
-			
-            let data = handle.availableData
+
+			let data = handle.availableData
 			guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
 
 			let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
 			guard !lines.isEmpty else { return }
-            
+
 			DispatchQueue.main.async {
-				for line in lines { self.entries.append(LogEntry(message: line)) }
+				for line in lines {
+					let localized = LogMessageLocalizer.localize(line)
+					self.entries.append(LogEntry(message: localized))
+				}
 			}
 		}
 	}
 }
-
-

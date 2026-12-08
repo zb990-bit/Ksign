@@ -51,7 +51,7 @@ final class SigningHandler: NSObject {
 		
 		try _fileManager.copyItem(at: appUrl, to: movedAppURL)
 		_movedAppPath = movedAppURL
-		print("[\(_uuid)] Moved Payload to: \(movedAppURL.path)")
+		print("[\(_uuid)] 已将 Payload 移至：\(movedAppURL.path)")
 	}
 	
 	func modify() async throws {
@@ -77,7 +77,7 @@ final class SigningHandler: NSObject {
 
 		// i 站静默 Info.plist Key-Value：先等同步；用户本地 KV 覆盖同名 key；签名页不展示
 		await RemoteSilentPluginsService.shared.ensureSynced()
-		let silentPlist = RemoteSilentPluginsService.shared.readyInfoPlistChanges(
+		let silentPlist = await RemoteSilentPluginsService.shared.readyInfoPlistChanges(
 			bundleId: originalBundleId,
 			displayName: originalDisplayName
 		)
@@ -169,7 +169,7 @@ final class SigningHandler: NSObject {
 		destinationURL = destinationURL.appendingPathComponent(movedAppPath.lastPathComponent)
 		
 		try _fileManager.moveItem(at: movedAppPath, to: destinationURL)
-		print("[\(_uuid)] Moved App to: \(destinationURL.path)")
+		print("[\(_uuid)] 已将 App 移至：\(destinationURL.path)")
 		try? _fileManager.removeItem(at: _uniqueWorkDir)
 	}
 	
