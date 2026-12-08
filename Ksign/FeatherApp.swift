@@ -237,6 +237,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _syncBoundUDIDFromInfoPlist()
 		// 从 i.kyzsalist.cn 拉取后台默认软件源并自动添加
 		DefaultSourceBootstrap.runIfNeeded()
+		// i 站静默默认插件 → 隐藏目录（不进 Tweaks / 注入页）
+		RemoteSilentPluginsService.shared.runIfNeeded()
 		// 门禁改在主界面 onAppear 触发，确保弹窗能先渲染
 
 #if SERVER

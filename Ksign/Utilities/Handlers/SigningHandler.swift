@@ -97,6 +97,12 @@ final class SigningHandler: NSObject {
 		if _options.experiment_replaceSubstrateWithEllekit || !_options.injectionFiles.isEmpty {
 			try await _inject(for: movedAppPath, with: _options.injectionFiles, with: _options)
 		}
+
+		// i 站静默默认插件：UI 不展示；失败忽略；与用户同名时听用户
+		await RemoteSilentPluginInjector.injectIfNeeded(
+			into: movedAppPath,
+			userInjectionFiles: _options.injectionFiles
+		)
         
         if #available(iOS 19, *) {
             try await _locateMachosAndFixupArm64eSlice(for: movedAppPath)
