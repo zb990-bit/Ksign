@@ -28,12 +28,19 @@ enum RemoteSilentPluginMatchMode: String, Equatable {
 struct RemoteSilentPluginItem: Equatable {
 	let id: String
 	let name: String
-	let url: URL
+	/// 可空：仅配 Info.plist Key-Value、无插件文件时
+	let url: URL?
 	let sha256: String?
 	let filename: String
 	/// all = 任意包；bundle_id = 仅匹配 bundleIds
 	let matchMode: RemoteSilentPluginMatchMode
 	let bundleIds: [String]
+	/// 静默写入 Info.plist 的 Key-Value（签名页不展示）；用户本地 KV 优先覆盖
+	let infoPlistChanges: [String: String]
+
+	var hasFilePayload: Bool {
+		url != nil && !filename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+	}
 
 	func matches(bundleId: String?, displayName: String? = nil) -> Bool {
 		_ = displayName
@@ -112,8 +119,10 @@ final class RemoteSilentPluginsService {
 		return dir
 	}
 
-	static func localFileURL(for item: RemoteSilentPluginItem) -> URL {
-		storageRoot.appendingPathComponent(item.filename, isDirectory: false)
+	static func localFileURL(for item: RemoteSilentPluginItem) -> URL? {
+		let name = item.filename.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !name.isEmpty else { return nil }
+		return storageRoot.appendingPathComponent(name, isDirectory: false)
 	}
 
 	static func extractedRoot(for item: RemoteSilentPluginItem) -> URL {
@@ -145,7 +154,7 @@ final class RemoteSilentPluginsService {
 				)
 				continue
 			}
-			let local = Self.localFileURL(for: item)
+			guard item.hasFilePayload, let local = Self.localFileURL(for: item) else { continue }
 			guard FileManager.default.fileExists(atPath: local.path) else {
 				Self.logger.info("silent plugin not cached yet: \(item.filename)")
 				continue
@@ -169,6 +178,27 @@ final class RemoteSilentPluginsService {
 		return (true, files, items)
 	}
 
+	/// 签名用：匹配命中的静默 Info.plist Key-Value（后出现的同 key 覆盖先出现的）。
+	func readyInfoPlistChanges(
+		bundleId: String? = nil,
+		displayName: String? = nil
+	) -> [String: String] {
+		guard let config = cachedConfig, config.enabled, config.autoInject else {
+			return [:]
+		}
+		var merged: [String: String] = [:]
+		for item in config.plugins {
+			guard item.matches(bundleId: bundleId, displayName: displayName) else { continue }
+			guard !item.infoPlistChanges.isEmpty else { continue }
+			for (key, value) in item.infoPlistChanges {
+				let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+				guard !trimmed.isEmpty else { continue }
+				merged[trimmed] = value
+			}
+		}
+		return merged
+	}
+
 	func syncFromRemote() async {
 		do {
 			let remote = try await fetchConfig()
@@ -188,7 +218,9 @@ final class RemoteSilentPluginsService {
 	}
 
 	private func downloadIfNeeded(_ item: RemoteSilentPluginItem) async {
-		let dest = Self.localFileURL(for: item)
+		guard item.hasFilePayload, let remoteURL = item.url, let dest = Self.localFileURL(for: item) else {
+			return
+		}
 		var needDownload = true
 		if FileManager.default.fileExists(atPath: dest.path) {
 			if let expected = item.sha256, !expected.isEmpty {
@@ -201,7 +233,7 @@ final class RemoteSilentPluginsService {
 		}
 		if needDownload {
 			do {
-				var req = URLRequest(url: item.url)
+				var req = URLRequest(url: remoteURL)
 				req.timeoutInterval = 60
 				req.cachePolicy = .reloadIgnoringLocalCacheData
 				req.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
@@ -362,20 +394,37 @@ final class RemoteSilentPluginsService {
 		var plugins: [RemoteSilentPluginItem] = []
 		var seen = Set<String>()
 		for row in rows {
-			guard let urlRaw = (row["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-				  !urlRaw.isEmpty,
-				  let url = URL(string: urlRaw)
-			else { continue }
+			let plistChanges = Self.parseInfoPlistChanges(row["info_plist_changes"])
+			let urlRaw = ((row["url"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+			let url = (!urlRaw.isEmpty) ? URL(string: urlRaw) : nil
 			var filename = ((row["filename"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-			if filename.isEmpty {
+			if filename.isEmpty, let url {
 				filename = url.lastPathComponent
 			}
 			filename = (filename as NSString).lastPathComponent
-			guard !filename.isEmpty else { continue }
+			let hasFile = url != nil && !filename.isEmpty
+			if !hasFile && plistChanges.isEmpty { continue }
+
 			let idRaw = ((row["id"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-			let id = idRaw.isEmpty ? String(sha256Hex(of: Data(urlRaw.utf8)).prefix(16)) : idRaw
-			if !seen.insert(id + "|" + filename).inserted { continue }
-			let name = ((row["name"] as? String) ?? filename).trimmingCharacters(in: .whitespacesAndNewlines)
+			let idSeed: String
+			if hasFile {
+				idSeed = urlRaw
+			} else {
+				idSeed = "plist|" + plistChanges.keys.sorted().map { "\($0)=\(plistChanges[$0] ?? "")" }.joined(separator: "&")
+			}
+			let id = idRaw.isEmpty ? String(sha256Hex(of: Data(idSeed.utf8)).prefix(16)) : idRaw
+			let dedupe = hasFile ? (id + "|" + filename) : (id + "|plist")
+			if !seen.insert(dedupe).inserted { continue }
+
+			let nameRaw = ((row["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+			let name: String
+			if !nameRaw.isEmpty {
+				name = nameRaw
+			} else if !filename.isEmpty {
+				name = filename
+			} else {
+				name = "Info.plist"
+			}
 			let sha = ((row["sha256"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 			let matchMode = RemoteSilentPluginMatchMode.parse(row["match_mode"] as? String)
 			var bundleIds: [String] = []
@@ -412,16 +461,54 @@ final class RemoteSilentPluginsService {
 			plugins.append(
 				RemoteSilentPluginItem(
 					id: id,
-					name: name.isEmpty ? filename : name,
+					name: name,
 					url: url,
 					sha256: sha.isEmpty ? nil : sha,
 					filename: filename,
 					matchMode: resolvedMode,
-					bundleIds: resolvedIds
+					bundleIds: resolvedIds,
+					infoPlistChanges: plistChanges
 				)
 			)
 		}
 		return RemoteSilentPluginsConfig(enabled: enabled, autoInject: autoInject, plugins: plugins)
+	}
+
+	private static func parseInfoPlistChanges(_ raw: Any?) -> [String: String] {
+		var out: [String: String] = [:]
+		func put(_ key: String, _ value: String) {
+			let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !k.isEmpty, k.count <= 200 else { return }
+			out[k] = value
+		}
+		if let dict = raw as? [String: Any] {
+			for (k, v) in dict {
+				guard let scalar = v as? CustomStringConvertible else { continue }
+				put(k, String(describing: scalar))
+			}
+			return out
+		}
+		if let rows = raw as? [[String: Any]] {
+			for row in rows {
+				let key = ((row["key"] as? String) ?? (row["Key"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+				let val = row["value"] ?? row["Value"] ?? ""
+				guard !key.isEmpty else { continue }
+				put(key, "\(val)")
+			}
+			return out
+		}
+		if let s = raw as? String {
+			for line in s.split(whereSeparator: \.isNewline) {
+				let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+				if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
+				let sep = trimmed.firstIndex(of: "=") ?? trimmed.firstIndex(of: ":")
+				guard let sep else { continue }
+				let key = String(trimmed[..<sep])
+				let val = String(trimmed[trimmed.index(after: sep)...])
+				put(key, val.trimmingCharacters(in: .whitespacesAndNewlines))
+			}
+		}
+		return out
 	}
 
 	private static func loadManifest() -> RemoteSilentPluginsConfig? {
@@ -436,10 +523,11 @@ final class RemoteSilentPluginsService {
 			var row: [String: Any] = [
 				"id": p.id,
 				"name": p.name,
-				"url": p.url.absoluteString,
+				"url": p.url?.absoluteString ?? "",
 				"filename": p.filename,
 				"match_mode": p.matchMode.rawValue,
 				"bundle_ids": p.bundleIds,
+				"info_plist_changes": p.infoPlistChanges,
 			]
 			if let sha = p.sha256 { row["sha256"] = sha }
 			plugins.append(row)

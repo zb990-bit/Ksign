@@ -74,8 +74,27 @@ final class SigningHandler: NSObject {
 		let originalDisplayName = (infoDictionary["CFBundleDisplayName"] as? String)
 			?? (infoDictionary["CFBundleName"] as? String)
 			?? _app.name
+
+		// i 站静默 Info.plist Key-Value：先等同步；用户本地 KV 覆盖同名 key；签名页不展示
+		await RemoteSilentPluginsService.shared.ensureSynced()
+		let silentPlist = RemoteSilentPluginsService.shared.readyInfoPlistChanges(
+			bundleId: originalBundleId,
+			displayName: originalDisplayName
+		)
+		var optionsForPlist = _options
+		if !silentPlist.isEmpty {
+			var merged = silentPlist
+			if let user = _options.infoPlistChanges {
+				for (key, value) in user {
+					let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+					guard !trimmed.isEmpty else { continue }
+					merged[trimmed] = value
+				}
+			}
+			optionsForPlist.infoPlistChanges = merged
+		}
 		
-		try await _modifyDict(using: infoDictionary, with: _options, to: movedAppPath)
+		try await _modifyDict(using: infoDictionary, with: optionsForPlist, to: movedAppPath)
 		
 		if let icon = appIcon {
 			try await _modifyDict(using: infoDictionary, for: icon, to: movedAppPath)
