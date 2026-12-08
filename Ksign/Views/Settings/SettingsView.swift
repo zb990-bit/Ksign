@@ -127,15 +127,22 @@ extension SettingsView {
 	@ViewBuilder
 	private func _udidRows() -> some View {
 		if let udid = boundUDID {
+			// 与下方「证书管理」Label 同行：左侧图标对齐，标题列对齐
 			HStack(spacing: 10) {
-				Text(.localized("UDID"))
-					.foregroundStyle(.primary)
+				Label {
+					Text(.localized("UDID"))
+				} icon: {
+					Image(systemName: "iphone")
+				}
+				.foregroundStyle(.primary)
+
 				Text(udid)
 					.font(.footnote.monospaced())
 					.foregroundStyle(.secondary)
 					.lineLimit(1)
 					.minimumScaleFactor(0.65)
 					.frame(maxWidth: .infinity, alignment: .leading)
+
 				Button {
 					UIPasteboard.general.string = udid
 					_didCopyUDID = true
@@ -217,26 +224,26 @@ extension SettingsView {
 					await AppUpdateService.shared.openConfiguredSite()
 				}
 			} label: {
-				HStack(spacing: 10) {
+				HStack(spacing: 12) {
 					Image(uiImage: Self._currentAppIcon())
-						.appIconStyle(size: 28)
+						.appIconStyle(size: 36)
 
 					Text(Bundle.main.name)
-						.font(.subheadline.weight(.semibold))
+						.font(.body.weight(.semibold))
 						.foregroundStyle(.primary)
 						.lineLimit(1)
 
 					Spacer(minLength: 8)
 
 					Text(Bundle.main.version)
-						.font(.footnote.monospacedDigit())
+						.font(.subheadline.monospacedDigit())
 						.foregroundStyle(.secondary)
 				}
-				.padding(.vertical, 0)
+				.padding(.vertical, 4)
+				.frame(minHeight: 36)
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
-			.listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 			.accessibilityElement(children: .combine)
 			.accessibilityLabel("\(Bundle.main.name) \(Bundle.main.version)")
 			.accessibilityHint("打开可玩签官网 / 更新页")
