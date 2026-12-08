@@ -223,14 +223,26 @@ enum FR {
 		silent: Bool = false,
 		competion: @escaping () -> Void
 	) {
-		guard let url = URL(string: urlString) else { return }
+		guard let url = URL(string: urlString) else {
+			DispatchQueue.main.async {
+				if !silent {
+					UIAlertController.showAlertWithOk(
+						title: .localized("Error"),
+						message: .localized("Invalid URL")
+					)
+				}
+				competion()
+			}
+			return
+		}
 
 		Task.detached(priority: .userInitiated) {
+			let udid = await MainActor.run { BoundDeviceUDID.current }
 			do {
 				// 带上绑定 UDID，避免首次加源灌入「未解锁」缓存，之后又被覆盖
 				let (data, payload) = try await ASRepositoryFetcher.fetchPayload(
 					from: url,
-					udid: BoundDeviceUDID.current,
+					udid: udid,
 					unlockCode: nil
 				)
 				let id = data.id ?? url.absoluteString

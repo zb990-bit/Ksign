@@ -157,7 +157,7 @@ struct SourcesView: View {
 							.font(.subheadline.weight(.semibold))
 					}
 				}
-				.buttonStyle(.bordered)
+				.buttonStyle(.borderless)
 				.disabled(busy || _addingSourceLoading)
 			)
 		)
@@ -165,11 +165,66 @@ struct SourcesView: View {
 
 	private func _addRecommended(_ item: RecommendedSourceItem) {
 		guard _addingRecommendedURL == nil else { return }
+		guard let url = URL(string: item.url) else {
+			UIAlertController.showAlertWithOk(
+				title: .localized("Error"),
+				message: .localized("Invalid URL")
+			)
+			return
+		}
+
 		_addingRecommendedURL = item.url
 		_addingSourceLoading = true
-		FR.handleSource(item.url) {
-			_addingRecommendedURL = nil
-			_addingSourceLoading = false
+
+		Task { @MainActor in
+			defer {
+				_addingRecommendedURL = nil
+				_addingSourceLoading = false
+			}
+
+			if RecommendedSourcesService.isAlreadyAdded(item, among: Storage.shared.getSources()) {
+				return
+			}
+
+			do {
+				let udid = BoundDeviceUDID.current
+				// 推荐源常在 GitHub；限时拉取，避免按钮一直转圈
+				let (data, payload) = try await Self._fetchRepository(from: url, udid: udid, timeoutSeconds: 20)
+				let id = data.id ?? url.absoluteString
+				if Storage.shared.sourceExists(id) {
+					return
+				}
+				await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+					Storage.shared.addSource(url, repository: data, id: id) { _ in
+						SourcesViewModel.shared.applyPreloaded(data, for: url, payload: payload)
+						cont.resume()
+					}
+				}
+			} catch {
+				UIAlertController.showAlertWithOk(
+					title: .localized("Error"),
+					message: error.localizedDescription
+				)
+			}
+		}
+	}
+
+	private static func _fetchRepository(
+		from url: URL,
+		udid: String?,
+		timeoutSeconds: UInt64
+	) async throws -> (ASRepository, Data) {
+		try await withThrowingTaskGroup(of: (ASRepository, Data).self) { group in
+			group.addTask {
+				try await ASRepositoryFetcher.fetchPayload(from: url, udid: udid)
+			}
+			group.addTask {
+				try await Task.sleep(nanoseconds: timeoutSeconds * 1_000_000_000)
+				throw URLError(.timedOut)
+			}
+			let first = try await group.next()!
+			group.cancelAll()
+			return first
 		}
 	}
 }
