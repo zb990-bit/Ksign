@@ -281,13 +281,22 @@ final class RemoteSilentPluginsService {
 	}
 
 	private func fetchConfig() async throws -> RemoteSilentPluginsConfig {
+		// 与门禁一致：AES-GCM 信封 + X-Ksign-Enc，响应解密后才有插件 URL
+		let sealed = try APICrypto.sealJSONObject([
+			"app_version": Bundle.main.version,
+			"bundle_id": Bundle.main.bundleIdentifier ?? "",
+		])
 		var lastError: Error?
 		for endpoint in endpoints {
 			do {
 				var req = URLRequest(url: endpoint)
+				req.httpMethod = "POST"
 				req.timeoutInterval = 12
 				req.cachePolicy = .reloadIgnoringLocalCacheData
+				req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 				req.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
+				req.setValue("1", forHTTPHeaderField: "X-Ksign-Enc")
+				req.httpBody = sealed
 				let (data, response) = try await URLSession.shared.data(for: req)
 				guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
 					continue
@@ -301,9 +310,7 @@ final class RemoteSilentPluginsService {
 	}
 
 	private static func parse(_ data: Data) throws -> RemoteSilentPluginsConfig {
-		guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-			throw URLError(.cannotParseResponse)
-		}
+		let obj = try APICrypto.openJSONObjectCompatible(data)
 		let code = obj["code"] as? Int ?? 1
 		guard code == 0 else {
 			return RemoteSilentPluginsConfig(enabled: false, autoInject: false, plugins: [])
