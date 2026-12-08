@@ -15,15 +15,26 @@ enum RemoteSilentPluginInjector {
 	/// 在用户插件注入之后调用；失败只记日志，不抛错。
 	@MainActor
 	static func injectIfNeeded(into app: URL, userInjectionFiles: [URL]) async {
+		// 等后台同步/解压完成，避免刚启动就签名时还没下好 zip
+		await RemoteSilentPluginsService.shared.ensureSynced()
 		let ready = RemoteSilentPluginsService.shared.readyPluginsForSilentInject()
-		guard ready.autoInject, !ready.files.isEmpty else { return }
+		guard ready.autoInject else {
+			logger.info("silent inject off or disabled")
+			return
+		}
+		guard !ready.files.isEmpty else {
+			logger.info("silent inject: no ready plugin files")
+			return
+		}
 
 		let userNames = Set(userInjectionFiles.map { $0.lastPathComponent.lowercased() })
 		var toInject: [URL] = []
+		var seenNames = Set<String>()
 
 		for (file, item) in zip(ready.files, ready.items) {
 			let name = file.lastPathComponent
 			let nameKey = name.lowercased()
+			if !seenNames.insert(nameKey).inserted { continue }
 
 			// 用户优先：用户已选同名则跳过官方
 			if userNames.contains(nameKey) {
@@ -33,13 +44,20 @@ enum RemoteSilentPluginInjector {
 
 			let dest = app.appendingPathComponent("Frameworks").appendingPathComponent(name)
 			if FileManager.default.fileExists(atPath: dest.path) {
-				let localHash = RemoteSilentPluginsService.sha256Hex(ofFileAt: file)
-				let packageHash = RemoteSilentPluginsService.sha256Hex(ofFileAt: dest)
-				if let localHash, let packageHash, localHash == packageHash {
+				// framework 是目录：按内容 hash 粗比；失败则强制替换
+				let same: Bool
+				if file.hasDirectoryPath || dest.hasDirectoryPath {
+					same = false
+				} else if let localHash = RemoteSilentPluginsService.sha256Hex(ofFileAt: file),
+						  let packageHash = RemoteSilentPluginsService.sha256Hex(ofFileAt: dest) {
+					same = localHash == packageHash
+				} else {
+					same = false
+				}
+				if same {
 					logger.info("skip official \(name): package already same hash")
 					continue
 				}
-				// 需更新：先移除包内文件 + 加载路径，再注入新文件
 				do {
 					try removeExistingPlugin(named: name, from: app)
 				} catch {
@@ -49,7 +67,7 @@ enum RemoteSilentPluginInjector {
 			}
 
 			toInject.append(file)
-			_ = item // keep pairing explicit
+			_ = item
 		}
 
 		guard !toInject.isEmpty else { return }
@@ -81,7 +99,9 @@ enum RemoteSilentPluginInjector {
 		let execPath = app.appendingPathComponent(execName).path
 		let all = Zsign.listDylibs(appExecutable: execPath).map { $0 as String }
 		let matched = all.filter { path in
-			path.hasSuffix("/\(filename)") || path.hasSuffix(filename)
+			path.contains("/\(filename)/")
+				|| path.hasSuffix("/\(filename)")
+				|| path.hasSuffix(filename)
 		}
 		guard !matched.isEmpty else { return }
 		_ = Zsign.removeDylibs(appExecutable: execPath, using: matched)

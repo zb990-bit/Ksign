@@ -3,11 +3,13 @@
 //  Ksign
 //
 //  从 i.kyzsalist.cn 拉取默认插件到隐藏目录；签名时按开关静默注入（UI 不展示）。
+//  zip 会解压出 .framework / .dylib / .deb 再交给注入链路。
 //
 
 import Foundation
 import CryptoKit
 import OSLog
+import Zip
 
 struct RemoteSilentPluginItem: Equatable {
 	let id: String
@@ -30,6 +32,7 @@ final class RemoteSilentPluginsService {
 	private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Ksign", category: "RemoteSilentPlugins")
 	private static let manifestName = "manifest.json"
 	private static let cacheDirName = "RemoteSilentPlugins"
+	private static let extractedDirName = "extracted"
 
 	private let endpoints: [URL] = [
 		URL(string: "https://i.kyzsalist.cn/api/default-plugins.php")!,
@@ -53,6 +56,15 @@ final class RemoteSilentPluginsService {
 		syncTask = Task { await syncFromRemote() }
 	}
 
+	/// 签名前等待同步完成（或主动再拉一次）。
+	func ensureSynced() async {
+		if let syncTask {
+			await syncTask.value
+		} else {
+			await syncFromRemote()
+		}
+	}
+
 	/// 隐藏存储根目录（Application Support，不进文稿/Tweaks）。
 	static var storageRoot: URL {
 		let fm = FileManager.default
@@ -64,7 +76,6 @@ final class RemoteSilentPluginsService {
 		)) ?? URL.documentsDirectory
 		let dir = base.appendingPathComponent(cacheDirName, isDirectory: true)
 		try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-		// 尽量不进备份/分享
 		var values = URLResourceValues()
 		values.isExcludedFromBackup = true
 		var mutable = dir
@@ -76,7 +87,13 @@ final class RemoteSilentPluginsService {
 		storageRoot.appendingPathComponent(item.filename, isDirectory: false)
 	}
 
-	/// 签名用：仅返回「已下载就绪」且应静默注入的本地文件。
+	static func extractedRoot(for item: RemoteSilentPluginItem) -> URL {
+		storageRoot
+			.appendingPathComponent(extractedDirName, isDirectory: true)
+			.appendingPathComponent(item.id, isDirectory: true)
+	}
+
+	/// 签名用：仅返回「已下载就绪」且应静默注入的本地文件（zip 已解压为 framework/dylib/deb）。
 	func readyPluginsForSilentInject() -> (autoInject: Bool, files: [URL], items: [RemoteSilentPluginItem]) {
 		guard let config = cachedConfig, config.enabled else {
 			return (false, [], [])
@@ -88,12 +105,25 @@ final class RemoteSilentPluginsService {
 		var items: [RemoteSilentPluginItem] = []
 		for item in config.plugins {
 			let local = Self.localFileURL(for: item)
-			guard FileManager.default.fileExists(atPath: local.path) else { continue }
-			if let expected = item.sha256, !expected.isEmpty {
-				guard let actual = Self.sha256Hex(ofFileAt: local), actual == expected else { continue }
+			guard FileManager.default.fileExists(atPath: local.path) else {
+				Self.logger.info("silent plugin not cached yet: \(item.filename)")
+				continue
 			}
-			files.append(local)
-			items.append(item)
+			if let expected = item.sha256, !expected.isEmpty {
+				guard let actual = Self.sha256Hex(ofFileAt: local), actual == expected else {
+					Self.logger.warning("silent plugin sha mismatch, skip: \(item.filename)")
+					continue
+				}
+			}
+			let injectables = Self.resolveInjectables(for: item, archiveOrFile: local)
+			guard !injectables.isEmpty else {
+				Self.logger.warning("silent plugin has no injectable payload: \(item.filename)")
+				continue
+			}
+			for url in injectables {
+				files.append(url)
+				items.append(item)
+			}
 		}
 		return (true, files, items)
 	}
@@ -101,7 +131,6 @@ final class RemoteSilentPluginsService {
 	func syncFromRemote() async {
 		do {
 			let remote = try await fetchConfig()
-			// 开关关闭：保留本地缓存文件，只更新 manifest 状态
 			cachedConfig = remote
 			Self.saveManifest(remote)
 			guard remote.enabled else {
@@ -119,41 +148,136 @@ final class RemoteSilentPluginsService {
 
 	private func downloadIfNeeded(_ item: RemoteSilentPluginItem) async {
 		let dest = Self.localFileURL(for: item)
+		var needDownload = true
 		if FileManager.default.fileExists(atPath: dest.path) {
 			if let expected = item.sha256, !expected.isEmpty {
 				if let actual = Self.sha256Hex(ofFileAt: dest), actual == expected {
-					return
+					needDownload = false
 				}
 			} else {
-				// 无 sha：有文件则跳过（URL 变更时靠 filename/id 变化）
+				needDownload = false
+			}
+		}
+		if needDownload {
+			do {
+				var req = URLRequest(url: item.url)
+				req.timeoutInterval = 60
+				req.cachePolicy = .reloadIgnoringLocalCacheData
+				req.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
+				let (data, response) = try await URLSession.shared.data(for: req)
+				guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+					throw URLError(.badServerResponse)
+				}
+				if let expected = item.sha256, !expected.isEmpty {
+					let actual = Self.sha256Hex(of: data)
+					guard actual == expected else {
+						Self.logger.warning("sha256 mismatch for \(item.filename)")
+						return
+					}
+				}
+				let tmp = dest.appendingPathExtension("tmp")
+				try data.write(to: tmp, options: .atomic)
+				if FileManager.default.fileExists(atPath: dest.path) {
+					try FileManager.default.removeItem(at: dest)
+				}
+				try FileManager.default.moveItem(at: tmp, to: dest)
+			} catch {
+				Self.logger.warning("download failed \(item.filename): \(error.localizedDescription)")
 				return
 			}
 		}
-		do {
-			var req = URLRequest(url: item.url)
-			req.timeoutInterval = 45
-			req.cachePolicy = .reloadIgnoringLocalCacheData
-			req.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
-			let (data, response) = try await URLSession.shared.data(for: req)
-			guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-				throw URLError(.badServerResponse)
+		// zip → 解压出可注入产物
+		_ = Self.resolveInjectables(for: item, archiveOrFile: dest)
+	}
+
+	/// 将本地缓存解析为 TweakHandler 可识别的路径（framework 目录 / dylib / deb）。
+	private static func resolveInjectables(for item: RemoteSilentPluginItem, archiveOrFile: URL) -> [URL] {
+		let ext = archiveOrFile.pathExtension.lowercased()
+		switch ext {
+		case "dylib", "deb":
+			return [archiveOrFile]
+		case "framework":
+			var isDir: ObjCBool = false
+			if FileManager.default.fileExists(atPath: archiveOrFile.path, isDirectory: &isDir), isDir.boolValue {
+				return [archiveOrFile]
 			}
-			if let expected = item.sha256, !expected.isEmpty {
-				let actual = Self.sha256Hex(of: data)
-				guard actual == expected else {
-					Self.logger.warning("sha256 mismatch for \(item.filename)")
-					return
-				}
-			}
-			let tmp = dest.appendingPathExtension("tmp")
-			try data.write(to: tmp, options: .atomic)
-			if FileManager.default.fileExists(atPath: dest.path) {
-				try FileManager.default.removeItem(at: dest)
-			}
-			try FileManager.default.moveItem(at: tmp, to: dest)
-		} catch {
-			Self.logger.warning("download failed \(item.filename): \(error.localizedDescription)")
+			return []
+		case "zip":
+			return extractZipInjectables(for: item, zipURL: archiveOrFile)
+		default:
+			return []
 		}
+	}
+
+	private static func extractZipInjectables(for item: RemoteSilentPluginItem, zipURL: URL) -> [URL] {
+		let fm = FileManager.default
+		let outDir = extractedRoot(for: item)
+		let marker = outDir.appendingPathComponent(".source_sha")
+		let sourceSha = sha256Hex(ofFileAt: zipURL) ?? ""
+
+		if let old = try? String(contentsOf: marker, encoding: .utf8),
+		   old == sourceSha,
+		   let found = findInjectables(in: outDir),
+		   !found.isEmpty {
+			return found
+		}
+
+		do {
+			if fm.fileExists(atPath: outDir.path) {
+				try fm.removeItem(at: outDir)
+			}
+			try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
+			Zip.addCustomFileExtension("zip")
+			try Zip.unzipFile(zipURL, destination: outDir, overwrite: true, password: nil, progress: nil)
+			try? sourceSha.write(to: marker, atomically: true, encoding: .utf8)
+			let found = findInjectables(in: outDir) ?? []
+			if found.isEmpty {
+				logger.warning("zip extracted but no framework/dylib/deb: \(item.filename)")
+			} else {
+				logger.info("zip extracted injectables=\(found.map(\.lastPathComponent).joined(separator: ","))")
+			}
+			return found
+		} catch {
+			logger.warning("unzip silent plugin failed \(item.filename): \(error.localizedDescription)")
+			return []
+		}
+	}
+
+	private static func findInjectables(in root: URL) -> [URL]? {
+		guard let enumerator = FileManager.default.enumerator(
+			at: root,
+			includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+			options: [.skipsHiddenFiles]
+		) else { return nil }
+
+		var frameworks: [URL] = []
+		var dylibs: [URL] = []
+		var debs: [URL] = []
+
+		for case let url as URL in enumerator {
+			let name = url.lastPathComponent
+			if name.hasPrefix(".") || name == "__MACOSX" { continue }
+			if url.pathComponents.contains("__MACOSX") { continue }
+
+			let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+			if values?.isSymbolicLink == true { continue }
+
+			let ext = url.pathExtension.lowercased()
+			if ext == "framework", values?.isDirectory == true {
+				frameworks.append(url)
+				enumerator.skipDescendants()
+			} else if ext == "dylib", values?.isDirectory != true {
+				dylibs.append(url)
+			} else if ext == "deb", values?.isDirectory != true {
+				debs.append(url)
+			}
+		}
+
+		// framework 优先；否则 dylib / deb
+		if !frameworks.isEmpty { return frameworks }
+		if !dylibs.isEmpty { return dylibs }
+		if !debs.isEmpty { return debs }
+		return []
 	}
 
 	private func fetchConfig() async throws -> RemoteSilentPluginsConfig {
