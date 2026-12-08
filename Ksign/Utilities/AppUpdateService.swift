@@ -70,7 +70,26 @@ final class AppUpdateService: ObservableObject {
 	func openUpdate() {
 		guard let info = pending else { return }
 		guard let url = info.url else { return }
+		Self.openURL(url, versionHint: info.version)
+		pending = nil
+	}
 
+	/// 设置页版本卡：优先用 i 站 app-update 下发的默认更新/下载地址，失败回落官网。
+	func openConfiguredSite() async {
+		if let pendingURL = pending?.url {
+			Self.openURL(pendingURL, versionHint: pending?.version)
+			return
+		}
+		if let remoteURL = try? await fetchConfiguredURL() {
+			Self.openURL(remoteURL, versionHint: nil)
+			return
+		}
+		if let fallback = URL(string: "https://i.kyzsalist.cn") {
+			UIApplication.shared.open(fallback, options: [:], completionHandler: nil)
+		}
+	}
+
+	private static func openURL(_ url: URL, versionHint: String?) {
 		let scheme = (url.scheme ?? "").lowercased()
 		if scheme == "itms-services" {
 			UIApplication.shared.open(url, options: [:], completionHandler: nil)
@@ -81,11 +100,11 @@ final class AppUpdateService: ObservableObject {
 		let path = url.path.lowercased()
 		let isIPAFile = path.hasSuffix(".ipa") || path.hasSuffix(".tipa")
 		if isIPAFile, scheme == "http" || scheme == "https" {
+			let suffix = versionHint ?? "site"
 			_ = DownloadManager.shared.startDownload(
 				from: url,
-				id: "AppUpdate_\(info.version)_\(UUID().uuidString)"
+				id: "AppUpdate_\(suffix)_\(UUID().uuidString)"
 			)
-			pending = nil
 			return
 		}
 
@@ -93,6 +112,22 @@ final class AppUpdateService: ObservableObject {
 	}
 
 	private func fetchRemote() async throws -> AppUpdateInfo? {
+		let obj = try await fetchRawObject()
+		return try Self.parseUpdateInfo(obj)
+	}
+
+	/// 读取 i 站配置的更新/下载地址（不要求 enabled / 有新版本）。
+	private func fetchConfiguredURL() async throws -> URL? {
+		let obj = try await fetchRawObject()
+		let code = obj["code"] as? Int ?? 1
+		guard code == 0 else { return nil }
+		guard let raw = obj["url"] as? String else { return nil }
+		let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty else { return nil }
+		return URL(string: trimmed)
+	}
+
+	private func fetchRawObject() async throws -> [String: Any] {
 		var lastError: Error?
 		for endpoint in endpoints {
 			var req = URLRequest(url: endpoint)
@@ -104,19 +139,19 @@ final class AppUpdateService: ObservableObject {
 				guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
 					continue
 				}
-				return try Self.parse(data)
+				guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+					throw URLError(.cannotParseResponse)
+				}
+				return obj
 			} catch {
 				lastError = error
 			}
 		}
 		if let lastError { throw lastError }
-		return nil
+		throw URLError(.badServerResponse)
 	}
 
-	private static func parse(_ data: Data) throws -> AppUpdateInfo? {
-		guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-			throw URLError(.cannotParseResponse)
-		}
+	private static func parseUpdateInfo(_ obj: [String: Any]) throws -> AppUpdateInfo? {
 		let code = obj["code"] as? Int ?? 1
 		let enabled = (obj["enabled"] as? Bool) ?? false
 		guard code == 0, enabled else { return nil }

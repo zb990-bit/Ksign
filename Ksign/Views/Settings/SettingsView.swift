@@ -68,24 +68,9 @@ struct SettingsView: View {
     var body: some View {
 		NBNavigationView(.localized("Settings"), displayMode: .inline) {
 			Form {
-                _deviceUDIDSection()
+				// 模块一：证书管理 + 设备 UDID
+				_certificatesAndDeviceSection()
 
-				Section {
-					// 应用图标功能保留（AppIconView / 备用图标），仅隐藏设置入口
-					NavigationLink(destination: AppearanceView()) {
-                        Label("外观修改", systemImage: "paintbrush")
-                    }
-				}
-                
-                NBSection(.localized("Certificates")) {
-                    // 设置页仅保留入口按钮；证书详情在证书管理页展示
-                    NavigationLink(destination: CertificatesView()) {
-                        Label("证书管理", systemImage: "signature")
-                    }
-                } footer: {
-                    Text(.localized("Add and manage certificates used for signing applications."))
-                }
-				
 				NBSection(.localized("Features")) {
                     NavigationLink(destination: LogsView(manager: LogsManager.shared)) {
                         Label("日志查看", systemImage: "doc.text")
@@ -103,16 +88,9 @@ struct SettingsView: View {
                         Label("安装设置", systemImage: "server.rack")
                     }
 				}
-				
-				_directories()
-                
-                Section {
-                    NavigationLink(destination: ResetView()) {
-                        Label("重置管理", systemImage: "trash")
-                    }
-                } footer: {
-                    Text(.localized("Reset the applications sources, certificates, apps, and general contents."))
-               }
+
+				// 模块二：通用（原杂项 + 外观修改 + 重置）
+				_generalSection()
 
 				_appVersionCard()
 
@@ -135,73 +113,87 @@ struct SettingsView: View {
 
 // MARK: - View extension
 extension SettingsView {
-    @ViewBuilder
-    private func _deviceUDIDSection() -> some View {
-        NBSection(.localized("Device")) {
-            if let udid = boundUDID {
-                HStack(spacing: 10) {
-                    Text(.localized("UDID"))
-                        .foregroundStyle(.primary)
-                    Text(udid)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button {
-                        UIPasteboard.general.string = udid
-                        _didCopyUDID = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                            _didCopyUDID = false
-                        }
-                    } label: {
-                        Label(
-                            _didCopyUDID ? .localized("Copied") : .localized("Copy"),
-                            systemImage: _didCopyUDID ? "checkmark" : "doc.on.doc"
-                        )
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.semibold))
-                    }
-                    .buttonStyle(.borderless)
-                    .tint(.accentColor)
-                }
-            } else {
-                Text("暂无绑定 UDID，可点「获取 UDID」安装临时描述文件。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+	@ViewBuilder
+	private func _certificatesAndDeviceSection() -> some View {
+		NBSection("证书与设备") {
+			_udidRows()
 
-				Button {
-					_udidCapture.startCapture()
-				} label: {
-					if case .preparing = _udidCapture.phase {
-						ProgressView()
-					} else if case .waitingInstall = _udidCapture.phase {
-						Label("等待安装描述文件…", systemImage: "hourglass")
-					} else {
-						Label("获取 UDID", systemImage: "qrcode.viewfinder")
-					}
-				}
-				.disabled(_udidCapture.isBusy)
-
-				if case .waitingInstall = _udidCapture.phase {
-					Text("请到系统「设置 → 通用 → VPN与设备管理」安装已下载的描述文件。安装成功后会自动返回可玩签并写入 UDID。")
-						.font(.caption)
-						.foregroundStyle(.secondary)
-					Button("取消", role: .cancel) {
-						_udidCapture.cancel()
-					}
-				} else if case .failed(let message) = _udidCapture.phase {
-					Text(message)
-						.font(.caption)
-						.foregroundStyle(.red)
-				}
-            }
-        }
-    }
+			NavigationLink(destination: CertificatesView()) {
+				Label("证书管理", systemImage: "signature")
+			}
+		} footer: {
+			Text(.localized("Add and manage certificates used for signing applications."))
+		}
+	}
 
 	@ViewBuilder
-	private func _directories() -> some View {
-		NBSection(.localized("Misc")) {
+	private func _udidRows() -> some View {
+		if let udid = boundUDID {
+			HStack(spacing: 10) {
+				Text(.localized("UDID"))
+					.foregroundStyle(.primary)
+				Text(udid)
+					.font(.footnote.monospaced())
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.65)
+					.frame(maxWidth: .infinity, alignment: .leading)
+				Button {
+					UIPasteboard.general.string = udid
+					_didCopyUDID = true
+					DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+						_didCopyUDID = false
+					}
+				} label: {
+					Label(
+						_didCopyUDID ? .localized("Copied") : .localized("Copy"),
+						systemImage: _didCopyUDID ? "checkmark" : "doc.on.doc"
+					)
+					.labelStyle(.titleAndIcon)
+					.font(.subheadline.weight(.semibold))
+				}
+				.buttonStyle(.borderless)
+				.tint(.accentColor)
+			}
+		} else {
+			Text("暂无绑定 UDID，可点「获取 UDID」安装临时描述文件。")
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+
+			Button {
+				_udidCapture.startCapture()
+			} label: {
+				if case .preparing = _udidCapture.phase {
+					ProgressView()
+				} else if case .waitingInstall = _udidCapture.phase {
+					Label("等待安装描述文件…", systemImage: "hourglass")
+				} else {
+					Label("获取 UDID", systemImage: "qrcode.viewfinder")
+				}
+			}
+			.disabled(_udidCapture.isBusy)
+
+			if case .waitingInstall = _udidCapture.phase {
+				Text("请到系统「设置 → 通用 → VPN与设备管理」安装已下载的描述文件。安装成功后会自动返回可玩签并写入 UDID。")
+					.font(.caption)
+					.foregroundStyle(.secondary)
+				Button("取消", role: .cancel) {
+					_udidCapture.cancel()
+				}
+			} else if case .failed(let message) = _udidCapture.phase {
+				Text(message)
+					.font(.caption)
+					.foregroundStyle(.red)
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func _generalSection() -> some View {
+		NBSection(.localized("General")) {
+			NavigationLink(destination: AppearanceView()) {
+				Label("外观修改", systemImage: "paintbrush")
+			}
 			Button(.localized("Open Documents"), systemImage: "folder") {
 				if let url = URL.documentsDirectory.toSharedDocumentsURL() {
 					UIApplication.open(url)
@@ -212,18 +204,21 @@ extension SettingsView {
 					UIApplication.open(url)
 				}
 			}
+			NavigationLink(destination: ResetView()) {
+				Label("重置管理", systemImage: "trash")
+			}
 		} footer: {
-			Text(.localized("All of Ksign files except certificates are contained in the documents directory, here are some quick links to these."))
+			Text(.localized("Reset the applications sources, certificates, apps, and general contents."))
 		}
 	}
 
-	/// 设置页最底部：左侧图标+工具名，右侧版本号（一排）；点击打开官网
+	/// 底部版本卡：点击打开 i 站配置的默认更新/下载地址（失败则回落官网）
 	@ViewBuilder
 	private func _appVersionCard() -> some View {
 		Section {
 			Button {
-				if let url = URL(string: "https://i.kyzsalist.cn") {
-					UIApplication.open(url)
+				Task { @MainActor in
+					await AppUpdateService.shared.openConfiguredSite()
 				}
 			} label: {
 				HStack(spacing: 12) {
@@ -247,7 +242,7 @@ extension SettingsView {
 			.buttonStyle(.plain)
 			.accessibilityElement(children: .combine)
 			.accessibilityLabel("\(Bundle.main.name) \(Bundle.main.version)")
-			.accessibilityHint("打开 https://i.kyzsalist.cn")
+			.accessibilityHint("打开可玩签官网 / 更新页")
 		}
 	}
 

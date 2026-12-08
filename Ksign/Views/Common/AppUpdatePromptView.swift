@@ -74,9 +74,9 @@ struct AppUpdatePromptView: View {
 				VStack(spacing: 12) {
 					Button(action: onUpdate) {
 						Text("立即更新")
-							.font(.body.weight(.semibold))
+							.font(.subheadline.weight(.semibold))
 							.frame(maxWidth: .infinity)
-							.padding(.vertical, 13)
+							.padding(.vertical, 10)
 							.foregroundStyle(.white)
 							.background(
 								Capsule()
