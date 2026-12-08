@@ -121,8 +121,6 @@ extension SettingsView {
 			NavigationLink(destination: CertificatesView()) {
 				Label("证书管理", systemImage: "signature")
 			}
-		} footer: {
-			Text(.localized("Add and manage certificates used for signing applications."))
 		}
 	}
 
@@ -207,8 +205,6 @@ extension SettingsView {
 			NavigationLink(destination: ResetView()) {
 				Label("重置管理", systemImage: "trash")
 			}
-		} footer: {
-			Text(.localized("Reset the applications sources, certificates, apps, and general contents."))
 		}
 	}
 
@@ -221,25 +217,26 @@ extension SettingsView {
 					await AppUpdateService.shared.openConfiguredSite()
 				}
 			} label: {
-				HStack(spacing: 12) {
+				HStack(spacing: 10) {
 					Image(uiImage: Self._currentAppIcon())
-						.appIconStyle(size: 36)
+						.appIconStyle(size: 28)
 
 					Text(Bundle.main.name)
-						.font(.body.weight(.semibold))
+						.font(.subheadline.weight(.semibold))
 						.foregroundStyle(.primary)
 						.lineLimit(1)
 
 					Spacer(minLength: 8)
 
 					Text(Bundle.main.version)
-						.font(.subheadline.monospacedDigit())
+						.font(.footnote.monospacedDigit())
 						.foregroundStyle(.secondary)
 				}
-				.padding(.vertical, 4)
+				.padding(.vertical, 0)
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
+			.listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 			.accessibilityElement(children: .combine)
 			.accessibilityLabel("\(Bundle.main.name) \(Bundle.main.version)")
 			.accessibilityHint("打开可玩签官网 / 更新页")

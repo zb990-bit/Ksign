@@ -168,7 +168,7 @@ struct SourcesView: View {
 		guard let url = URL(string: item.url) else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Error"),
-				message: .localized("Invalid URL")
+				message: "无效的源地址"
 			)
 			return
 		}
