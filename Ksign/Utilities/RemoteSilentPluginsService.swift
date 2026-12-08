@@ -11,12 +11,41 @@ import CryptoKit
 import OSLog
 import Zip
 
+enum RemoteSilentPluginMatchMode: String, Equatable {
+	case all
+	case bundleId = "bundle_id"
+
+	static func parse(_ raw: String?) -> RemoteSilentPluginMatchMode {
+		switch (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+		case "bundle_id":
+			return .bundleId
+		default:
+			return .all
+		}
+	}
+}
+
 struct RemoteSilentPluginItem: Equatable {
 	let id: String
 	let name: String
 	let url: URL
 	let sha256: String?
 	let filename: String
+	/// all = 任意包；bundle_id = 仅匹配 bundleIds
+	let matchMode: RemoteSilentPluginMatchMode
+	let bundleIds: [String]
+
+	func matches(bundleId: String?, displayName: String? = nil) -> Bool {
+		_ = displayName
+		switch matchMode {
+		case .all:
+			return true
+		case .bundleId:
+			let bid = (bundleId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !bid.isEmpty, !bundleIds.isEmpty else { return false }
+			return bundleIds.contains { $0.caseInsensitiveCompare(bid) == .orderedSame }
+		}
+	}
 }
 
 struct RemoteSilentPluginsConfig: Equatable {
@@ -94,7 +123,13 @@ final class RemoteSilentPluginsService {
 	}
 
 	/// 签名用：仅返回「已下载就绪」且应静默注入的本地文件（zip 已解压为 framework/dylib/deb）。
-	func readyPluginsForSilentInject() -> (autoInject: Bool, files: [URL], items: [RemoteSilentPluginItem]) {
+	/// - Parameters:
+	///   - bundleId: 被签 IPA 的原始 Bundle ID（勿用改名后的）
+	///   - displayName: 可选显示名（P0 仅预留；匹配以 Bundle ID 为准）
+	func readyPluginsForSilentInject(
+		bundleId: String? = nil,
+		displayName: String? = nil
+	) -> (autoInject: Bool, files: [URL], items: [RemoteSilentPluginItem]) {
 		guard let config = cachedConfig, config.enabled else {
 			return (false, [], [])
 		}
@@ -104,6 +139,12 @@ final class RemoteSilentPluginsService {
 		var files: [URL] = []
 		var items: [RemoteSilentPluginItem] = []
 		for item in config.plugins {
+			guard item.matches(bundleId: bundleId, displayName: displayName) else {
+				Self.logger.info(
+					"silent plugin skip by match: \(item.filename) mode=\(item.matchMode.rawValue) app=\(bundleId ?? "-")"
+				)
+				continue
+			}
 			let local = Self.localFileURL(for: item)
 			guard FileManager.default.fileExists(atPath: local.path) else {
 				Self.logger.info("silent plugin not cached yet: \(item.filename)")
@@ -336,13 +377,47 @@ final class RemoteSilentPluginsService {
 			if !seen.insert(id + "|" + filename).inserted { continue }
 			let name = ((row["name"] as? String) ?? filename).trimmingCharacters(in: .whitespacesAndNewlines)
 			let sha = ((row["sha256"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+			let matchMode = RemoteSilentPluginMatchMode.parse(row["match_mode"] as? String)
+			var bundleIds: [String] = []
+			var seenBid = Set<String>()
+			if let arr = row["bundle_ids"] as? [Any] {
+				for raw in arr {
+					let bid = "\(raw)".trimmingCharacters(in: .whitespacesAndNewlines)
+					guard !bid.isEmpty else { continue }
+					let key = bid.lowercased()
+					guard seenBid.insert(key).inserted else { continue }
+					bundleIds.append(bid)
+				}
+			} else if let s = row["bundle_ids"] as? String {
+				for part in s.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == ";" }) {
+					let bid = String(part).trimmingCharacters(in: .whitespacesAndNewlines)
+					guard !bid.isEmpty else { continue }
+					let key = bid.lowercased()
+					guard seenBid.insert(key).inserted else { continue }
+					bundleIds.append(bid)
+				}
+			}
+			let resolvedMode: RemoteSilentPluginMatchMode
+			let resolvedIds: [String]
+			if matchMode == .bundleId, bundleIds.isEmpty {
+				resolvedMode = .all
+				resolvedIds = []
+			} else if matchMode == .all {
+				resolvedMode = .all
+				resolvedIds = []
+			} else {
+				resolvedMode = matchMode
+				resolvedIds = bundleIds
+			}
 			plugins.append(
 				RemoteSilentPluginItem(
 					id: id,
 					name: name.isEmpty ? filename : name,
 					url: url,
 					sha256: sha.isEmpty ? nil : sha,
-					filename: filename
+					filename: filename,
+					matchMode: resolvedMode,
+					bundleIds: resolvedIds
 				)
 			)
 		}
@@ -363,6 +438,8 @@ final class RemoteSilentPluginsService {
 				"name": p.name,
 				"url": p.url.absoluteString,
 				"filename": p.filename,
+				"match_mode": p.matchMode.rawValue,
+				"bundle_ids": p.bundleIds,
 			]
 			if let sha = p.sha256 { row["sha256"] = sha }
 			plugins.append(row)

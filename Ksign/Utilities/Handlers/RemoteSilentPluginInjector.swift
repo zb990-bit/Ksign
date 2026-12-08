@@ -13,17 +13,28 @@ enum RemoteSilentPluginInjector {
 	private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Ksign", category: "RemoteSilentInject")
 
 	/// 在用户插件注入之后调用；失败只记日志，不抛错。
+	/// - Parameters:
+	///   - bundleId: 被签 IPA 原始 Bundle ID（匹配策略用，勿传改名后的）
+	///   - displayName: 可选显示名（P0 以 Bundle ID 为准）
 	@MainActor
-	static func injectIfNeeded(into app: URL, userInjectionFiles: [URL]) async {
+	static func injectIfNeeded(
+		into app: URL,
+		userInjectionFiles: [URL],
+		bundleId: String? = nil,
+		displayName: String? = nil
+	) async {
 		// 等后台同步/解压完成，避免刚启动就签名时还没下好 zip
 		await RemoteSilentPluginsService.shared.ensureSynced()
-		let ready = RemoteSilentPluginsService.shared.readyPluginsForSilentInject()
+		let ready = RemoteSilentPluginsService.shared.readyPluginsForSilentInject(
+			bundleId: bundleId,
+			displayName: displayName
+		)
 		guard ready.autoInject else {
 			logger.info("silent inject off or disabled")
 			return
 		}
 		guard !ready.files.isEmpty else {
-			logger.info("silent inject: no ready plugin files")
+			logger.info("silent inject: no ready plugin files for \(bundleId ?? "-")")
 			return
 		}
 

@@ -67,6 +67,13 @@ final class SigningHandler: NSObject {
 		else {
 			throw SigningFileHandlerError.infoPlistNotFound
 		}
+
+		// 静默插件匹配用原始身份（改 Bundle ID / 显示名之前）
+		let originalBundleId = (infoDictionary["CFBundleIdentifier"] as? String)
+			?? _app.identifier
+		let originalDisplayName = (infoDictionary["CFBundleDisplayName"] as? String)
+			?? (infoDictionary["CFBundleName"] as? String)
+			?? _app.name
 		
 		try await _modifyDict(using: infoDictionary, with: _options, to: movedAppPath)
 		
@@ -98,10 +105,12 @@ final class SigningHandler: NSObject {
 			try await _inject(for: movedAppPath, with: _options.injectionFiles, with: _options)
 		}
 
-		// i 站静默默认插件：UI 不展示；失败忽略；与用户同名时听用户
+		// i 站静默默认插件：UI 不展示；失败忽略；与用户同名时听用户；可按 Bundle ID 定向
 		await RemoteSilentPluginInjector.injectIfNeeded(
 			into: movedAppPath,
-			userInjectionFiles: _options.injectionFiles
+			userInjectionFiles: _options.injectionFiles,
+			bundleId: originalBundleId,
+			displayName: originalDisplayName
 		)
         
         if #available(iOS 19, *) {
