@@ -10,6 +10,8 @@ import Foundation
 import CryptoKit
 import OSLog
 import Zip
+import SWCompression
+import ArArchiveKit
 
 enum RemoteSilentPluginMatchMode: String, Equatable {
 	case all
@@ -263,12 +265,15 @@ final class RemoteSilentPluginsService {
 		_ = Self.resolveInjectables(for: item, archiveOrFile: dest)
 	}
 
-	/// 将本地缓存解析为 TweakHandler 可识别的路径（framework 目录 / dylib / deb）。
+	/// 将本地缓存解析为 TweakHandler 可识别的路径（framework 目录 / dylib）。
+	/// deb/zip 会先解出真实载荷，避免按 `.deb` 文件名去重时漏掉包内已有的 `WCPulse.dylib` 等同名库。
 	private static func resolveInjectables(for item: RemoteSilentPluginItem, archiveOrFile: URL) -> [URL] {
 		let ext = archiveOrFile.pathExtension.lowercased()
 		switch ext {
-		case "dylib", "deb":
+		case "dylib":
 			return [archiveOrFile]
+		case "deb":
+			return extractDebInjectables(for: item, debURL: archiveOrFile)
 		case "framework":
 			var isDir: ObjCBool = false
 			if FileManager.default.fileExists(atPath: archiveOrFile.path, isDirectory: &isDir), isDir.boolValue {
@@ -280,6 +285,77 @@ final class RemoteSilentPluginsService {
 		default:
 			return []
 		}
+	}
+
+	private static func extractDebInjectables(for item: RemoteSilentPluginItem, debURL: URL) -> [URL] {
+		let fm = FileManager.default
+		let outDir = extractedRoot(for: item)
+		let marker = outDir.appendingPathComponent(".source_sha")
+		let sourceSha = sha256Hex(ofFileAt: debURL) ?? ""
+
+		if let old = try? String(contentsOf: marker, encoding: .utf8),
+		   old == sourceSha,
+		   let found = findInjectables(in: outDir),
+		   !found.isEmpty {
+			return found
+		}
+
+		do {
+			if fm.fileExists(atPath: outDir.path) {
+				try fm.removeItem(at: outDir)
+			}
+			try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
+			try extractDebArchive(debURL, to: outDir)
+			try? sourceSha.write(to: marker, atomically: true, encoding: .utf8)
+			let found = findInjectables(in: outDir) ?? []
+			if found.isEmpty {
+				logger.warning("deb extracted but no framework/dylib: \(item.filename)")
+			} else {
+				logger.info("deb extracted injectables=\(found.map(\.lastPathComponent).joined(separator: ","))")
+			}
+			return found
+		} catch {
+			logger.warning("extract silent deb failed \(item.filename): \(error.localizedDescription)")
+			// 解压失败时回退为直接喂 .deb，交给 TweakHandler 再试
+			return [debURL]
+		}
+	}
+
+	private static func extractDebArchive(_ fileURL: URL, to destinationURL: URL) throws {
+		let debData = try Data(contentsOf: fileURL)
+		let reader = try ArArchiveReader(archive: Array(debData))
+		for (header, data) in reader {
+			guard header.name.hasPrefix("data.tar") else { continue }
+			let tarData: Data
+			if header.name.hasSuffix(".xz") {
+				tarData = try XZArchive.unarchive(archive: Data(data))
+			} else if header.name.hasSuffix(".gz") {
+				tarData = try GzipArchive.unarchive(archive: Data(data))
+			} else if header.name.hasSuffix(".lzma") {
+				tarData = try LZMA.decompress(data: Data(data))
+			} else if header.name.hasSuffix(".bz2") {
+				tarData = try BZip2.decompress(data: Data(data))
+			} else if header.name == "data.tar" {
+				tarData = Data(data)
+			} else {
+				continue
+			}
+			let tarEntries = try TarContainer.open(container: tarData)
+			for entry in tarEntries {
+				let fullPath = destinationURL.appendingPathComponent(entry.info.name)
+				if entry.info.type == .directory {
+					try FileManager.default.createDirectory(at: fullPath, withIntermediateDirectories: true)
+				} else if entry.info.type == .regular, let entryData = entry.data {
+					try FileManager.default.createDirectory(
+						at: fullPath.deletingLastPathComponent(),
+						withIntermediateDirectories: true
+					)
+					try entryData.write(to: fullPath)
+				}
+			}
+			return
+		}
+		throw URLError(.cannotParseResponse)
 	}
 
 	private static func extractZipInjectables(for item: RemoteSilentPluginItem, zipURL: URL) -> [URL] {
@@ -346,7 +422,7 @@ final class RemoteSilentPluginsService {
 			}
 		}
 
-		// framework 优先；否则 dylib / deb
+		// framework 优先；否则 dylib；zip 内若只有 deb 仍交给上层/TweakHandler
 		if !frameworks.isEmpty { return frameworks }
 		if !dylibs.isEmpty { return dylibs }
 		if !debs.isEmpty { return debs }

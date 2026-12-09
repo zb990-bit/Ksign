@@ -146,9 +146,11 @@ class TweakHandler {
 
 		destinationURL = destinationURL.appendingPathComponent(url.lastPathComponent)
 
-		if !_fileManager.fileExists(atPath: destinationURL.path) {
-			try _fileManager.copyItem(at: url, to: destinationURL)
+		// 同名已存在也要覆盖：静默/手动更新插件时，否则会一直留着包内旧版 dylib
+		if _fileManager.fileExists(atPath: destinationURL.path) {
+			try _fileManager.removeFileIfNeeded(at: destinationURL)
 		}
+		try _fileManager.copyItem(at: url, to: destinationURL)
 		
 		guard let appexe = Bundle(url: _app)?.executableURL else {
 			return
