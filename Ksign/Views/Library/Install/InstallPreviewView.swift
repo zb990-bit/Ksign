@@ -8,7 +8,6 @@
 import SwiftUI
 import NimbleViews
 import IDeviceSwift
-import OSLog
 
 // MARK: - View
 struct InstallPreviewView: View {
@@ -81,31 +80,36 @@ struct InstallPreviewView: View {
 				}
 			}
             
-            if case .installing = newStatus {
-                if progressTask == nil, let bundleID = app.identifier {
-                    progressTask = startInstallProgressPolling(
-                        bundleID: bundleID,
-                        viewModel: viewModel
-                    )
-                }
-            }
+			if case .installing = newStatus {
+				if progressTask == nil, let bundleID = app.identifier {
+					progressTask = InstallProgressPoller.start(
+						bundleID: bundleID,
+						viewModel: viewModel
+					)
+				}
+			}
             
-            switch newStatus {
-            case .completed, .broken(_):
-                progressTask?.cancel()
-                progressTask = nil
-                BackgroundAudioManager.shared.stop()
-            default:
-                break
-            }
+			switch newStatus {
+			case .completed:
+				// Keep local server + audio alive until the sheet closes.
+				// Early teardown mid-verify is a common cause of system installs stuck at ~50%.
+				progressTask?.cancel()
+				progressTask = nil
+			case .broken(_):
+				progressTask?.cancel()
+				progressTask = nil
+				BackgroundAudioManager.shared.stop()
+			default:
+				break
+			}
 		}
 		.onAppear(perform: _install)
 		.onAppear {
 			BackgroundAudioManager.shared.start()
 		}
 		.onDisappear {
-            progressTask?.cancel()
-            progressTask = nil
+			progressTask?.cancel()
+			progressTask = nil
 			BackgroundAudioManager.shared.stop()
 		}
 	}
@@ -162,27 +166,16 @@ struct InstallPreviewView: View {
 				let packageUrl = try await handler.archive()
 				
 				if !sharing {
-                    if installationMethod == 0 {
-                        await MainActor.run {
-                            installer.packageUrl = packageUrl
-                            viewModel.status = .ready
-                        }
-                        
-                        if case .installing = await viewModel.status, let bundleID = app.identifier {
-                            let task = await startInstallProgressPolling(
-                                bundleID: bundleID,
-                                viewModel: viewModel
-                            )
-
-                            await MainActor.run {
-                                progressTask = task
-                            }
-                        }
-                    }
-                    else if installationMethod == 1 {
-                        let handler = await InstallationProxy(viewModel: viewModel)
-                        try await handler.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
-                    }
+					if installationMethod == 0 {
+						await MainActor.run {
+							installer.packageUrl = packageUrl
+							viewModel.status = .ready
+						}
+						// Progress polling starts when status becomes .installing.
+					} else if installationMethod == 1 {
+						let handler = await InstallationProxy(viewModel: viewModel)
+						try await handler.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
+					}
 				} else {
 					// Present share while this sheet is still the top presenter.
 					// Dismiss-then-present raced sheet teardown and often never showed.
@@ -204,7 +197,7 @@ struct InstallPreviewView: View {
 					}
 				}
 			} catch {
-                await progressTask?.cancel()
+				await progressTask?.cancel()
 				await MainActor.run {
 					UIAlertController.showAlertWithOk(
 						title: .localized("Install"),
@@ -218,46 +211,4 @@ struct InstallPreviewView: View {
 			}
 		}
 	}
-    private func startInstallProgressPolling(
-            bundleID: String,
-            viewModel: InstallerStatusViewModel
-        ) -> Task<Void, Never> {
-
-            Task.detached(priority: .background) {
-                var hasStarted = false
-
-                while !Task.isCancelled {
-                    let rawProgress = await UIApplication.installProgress(for: bundleID) ?? 0.0
-
-                    if rawProgress > 0 {
-                        hasStarted = true
-                    }
-
-                    let progress = await hasStarted
-                        ? _normalizeInstallProgress(rawProgress)
-                        : 0.0
-
-                    Logger.misc.info("Install progress for \(bundleID): \(progress) - \(rawProgress) - \(viewModel.installProgress)")
-
-                    await MainActor.run {
-                        viewModel.installProgress = progress
-                    }
-
-                    if hasStarted && rawProgress == 0 {
-                        await MainActor.run {
-                            viewModel.installProgress = 1.0
-                            viewModel.status = .completed(.success(()))
-                            print(viewModel.installProgress)
-                        }
-                        break
-                    }
-
-                    try? await Task.sleep(nanoseconds: 1_000_000) // 1 ms
-                }
-            }
-        }
-
-        private func _normalizeInstallProgress(_ rawProgress: Double) -> Double {
-            min(1.0, max(0.0, (rawProgress - 0.6) / 0.3))
-        }
 }

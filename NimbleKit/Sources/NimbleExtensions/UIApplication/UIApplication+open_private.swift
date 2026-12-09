@@ -6,6 +6,7 @@
 //
 
 import UIKit.UIApplication
+import ObjectiveC.runtime
 
 extension UIApplication {
 	/// Opens an `itms-services://` (or other sensitive) URL via LSApplicationWorkspace
@@ -62,38 +63,88 @@ extension UIApplication {
 	}
     
     
-    /// Returns install progress for a bundle identifier (0.0 – 1.0)
-    /// - Parameters:
-    ///   - identifier: Bundle identifier
-    ///   - synchronous: Whether the call should block
-    /// - Returns: Progress value if available
-    static public func installProgress(
-        for identifier: String,
-        makeSynchronous synchronous: Bool = true
-    ) -> Double? {
+	/// Returns install progress for a bundle identifier (0.0 – 1.0)
+	/// - Parameters:
+	///   - identifier: Bundle identifier
+	///   - synchronous: Whether the call should block
+	/// - Returns: Progress value if available
+	static public func installProgress(
+		for identifier: String,
+		makeSynchronous synchronous: Bool = true
+	) -> Double? {
+		let classNameBase64 = "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==" // LSApplicationWorkspace
+		let defaultSelectorBase64 = "ZGVmYXVsdFdvcmtzcGFjZQ==" // defaultWorkspace
+		// installProgressForBundleID:makeSynchronous:
+		let progressSelectorBase64 = "aW5zdGFsbFByb2dyZXNzRm9yQnVuZGxlSUQ6bWFrZVN5bmNocm9ub3VzOg=="
 
-        let classNameBase64 = "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==" // LSApplicationWorkspace
-        let defaultSelectorBase64 = "ZGVmYXVsdFdvcmtzcGFjZQ=="   // defaultWorkspace
-        let progressSelectorBase64 = "aW5zdGFsbFByb2dyZXNzRm9yQnVuZGxlSUQ6bWFrZVN5bmNocm9ub3VzOg==" // installProgressForBundleID:makeSynchronous:
+		guard
+			let className = String(data: Data(base64Encoded: classNameBase64)!, encoding: .utf8),
+			let defaultSelector = String(data: Data(base64Encoded: defaultSelectorBase64)!, encoding: .utf8),
+			let progressSelectorName = String(data: Data(base64Encoded: progressSelectorBase64)!, encoding: .utf8),
+			let workspaceClass = NSClassFromString(className) as? NSObject.Type,
+			let workspace = workspaceClass.perform(NSSelectorFromString(defaultSelector))?.takeUnretainedValue()
+		else { return nil }
 
-        guard
-            let className = String(data: Data(base64Encoded: classNameBase64)!, encoding: .utf8),
-            let defaultSelector = String(data: Data(base64Encoded: defaultSelectorBase64)!, encoding: .utf8),
-            let progressSelector = String(data: Data(base64Encoded: progressSelectorBase64)!, encoding: .utf8),
-            let workspaceClass = NSClassFromString(className) as? NSObject.Type,
-            let workspace = workspaceClass.perform(NSSelectorFromString(defaultSelector))?.takeUnretainedValue()
-        else { return nil }
+		let selector = NSSelectorFromString(progressSelectorName)
+		guard let method = class_getInstanceMethod(object_getClass(workspace), selector) else {
+			return nil
+		}
 
-        let result = workspace.perform(
-            NSSelectorFromString(progressSelector),
-            with: identifier,
-            with: synchronous
-        )?.takeUnretainedValue()
+		// perform(_:with:with:) cannot pass a real BOOL; use the IMP directly.
+		typealias InstallProgressIMP = @convention(c) (
+			AnyObject,
+			Selector,
+			NSString,
+			Bool
+		) -> AnyObject?
 
-        if let number = result as? Progress {
-            return number.fractionCompleted
-        }
+		let imp = unsafeBitCast(
+			method_getImplementation(method),
+			to: InstallProgressIMP.self
+		)
+		guard let result = imp(
+			workspace as AnyObject,
+			selector,
+			identifier as NSString,
+			synchronous
+		) else {
+			return nil
+		}
 
-        return nil
-    }
+		if let progress = result as? Progress {
+			return progress.fractionCompleted
+		}
+		return nil
+	}
+
+	/// Whether an app with the given bundle ID is currently installed.
+	static public func isAppInstalled(bundleID: String) -> Bool {
+		let classNameBase64 = "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==" // LSApplicationWorkspace
+		let defaultSelectorBase64 = "ZGVmYXVsdFdvcmtzcGFjZQ==" // defaultWorkspace
+		// applicationIsInstalled:
+		let installedSelectorBase64 = "YXBwbGljYXRpb25Jc0luc3RhbGxlZDo="
+
+		guard
+			let className = String(data: Data(base64Encoded: classNameBase64)!, encoding: .utf8),
+			let defaultSelector = String(data: Data(base64Encoded: defaultSelectorBase64)!, encoding: .utf8),
+			let installedSelectorName = String(
+				data: Data(base64Encoded: installedSelectorBase64)!,
+				encoding: .utf8
+			),
+			let workspaceClass = NSClassFromString(className) as? NSObject.Type,
+			let workspace = workspaceClass.perform(NSSelectorFromString(defaultSelector))?
+				.takeUnretainedValue()
+		else {
+			return false
+		}
+
+		let selector = NSSelectorFromString(installedSelectorName)
+		guard let method = class_getInstanceMethod(object_getClass(workspace), selector) else {
+			return false
+		}
+
+		typealias IsInstalledIMP = @convention(c) (AnyObject, Selector, NSString) -> Bool
+		let imp = unsafeBitCast(method_getImplementation(method), to: IsInstalledIMP.self)
+		return imp(workspace as AnyObject, selector, bundleID as NSString)
+	}
 }
