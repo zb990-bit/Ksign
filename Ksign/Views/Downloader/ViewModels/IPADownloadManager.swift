@@ -283,7 +283,10 @@ class IPADownloadManager: NSObject, ObservableObject {
     }
     
     /// 仅解析 itms-services 清单里的 IPA 直链，不开始本管理器下载。
-    static func resolveITMSIPAURL(_ url: URL, completion: @escaping (Result<URL, Error>) -> Void) {
+    static func resolveITMSIPAURL(
+        _ url: URL, session: URLSession = .shared, requireHTTPS: Bool = false,
+        completion: @escaping (Result<URL, Error>) -> Void
+    ) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let queryItems = components.queryItems,
               let manifestURLString = queryItems.first(where: { $0.name == "url" })?.value,
@@ -292,16 +295,33 @@ class IPADownloadManager: NSObject, ObservableObject {
             return
         }
 
-        URLSession.shared.dataTask(with: manifestURL) { data, _, error in
+        if requireHTTPS, !ShareDownloadRetry.isSecure(manifestURL) {
+            completion(.failure(URLError(.secureConnectionFailed)))
+            return
+        }
+
+        session.dataTask(with: manifestURL) { data, response, error in
             if let error = error {
                 completion(.failure(error))
                 return
+            }
+            if requireHTTPS {
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                      let responseURL = http.url, ShareDownloadRetry.isSecure(responseURL) else {
+                    completion(.failure(URLError(.badServerResponse)))
+                    return
+                }
             }
             guard let data = data else {
                 completion(.failure(NSError(domain: "ITMSError", code: 2, userInfo: [NSLocalizedDescriptionKey: "No data"])))
                 return
             }
-            Self.parseManifestPlistData(data, completion: completion)
+            Self.parseManifestPlistData(data) { result in
+                completion(result.flatMap { ipaURL in
+                    !requireHTTPS || ShareDownloadRetry.isSecure(ipaURL)
+                        ? .success(ipaURL) : .failure(URLError(.secureConnectionFailed))
+                })
+            }
         }.resume()
     }
 

@@ -15524,6 +15524,46 @@
         }
       }
     },
+    "Could not resolve a download link from this share page. Please try again later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从网盘分享链接解析出下载地址，请稍后重试。"
+          }
+        }
+      }
+    },
+    "No other download server passed certificate validation. Please try again later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到证书校验通过的下载节点，请稍后重试。"
+          }
+        }
+      }
+    },
+    "The download server did not return an IPA file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载节点没有返回 IPA 文件。"
+          }
+        }
+      }
+    },
+    "This download requires a secure HTTPS link.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此下载需要使用有效的 HTTPS 链接。"
+          }
+        }
+      }
+    },
     "This app has no download URL in the source.": {
       "extractionState": "manual",
       "localizations": {
