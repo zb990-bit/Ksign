@@ -13,7 +13,6 @@ struct BulkInstallProgressView: View {
 	var app: AppInfoPresentable
 	@StateObject var viewModel = InstallerStatusViewModel()
 	
-	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 2
 	@StateObject var installer: ServerInstaller
 	@State private var _triggerInstallWebView = false
@@ -24,8 +23,7 @@ struct BulkInstallProgressView: View {
 	
 	init(app: AppInfoPresentable) {
 		self.app = app
-		let method = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
-		let viewModel = InstallerStatusViewModel(isIdevice: method == 1)
+		let viewModel = InstallerStatusViewModel(isIdevice: AppInstallationMethod.current == .iDevice)
 		self._viewModel = StateObject(wrappedValue: viewModel)
 		self._installer = StateObject(wrappedValue: ServerInstaller(app: app, viewModel: viewModel))
 	}
@@ -111,7 +109,7 @@ struct BulkInstallProgressView: View {
 		let app = app
 		let viewModel = viewModel
 		let installer = installer
-		let installationMethod = _installationMethod
+		let installationMethod = AppInstallationMethod.current
 		
 		installTask = Task {
 			let acquired = await slot.acquire()
@@ -131,22 +129,19 @@ struct BulkInstallProgressView: View {
 					return
 				}
 				
-				if installationMethod == 0 {
+				switch installationMethod {
+				case .server:
 					await MainActor.run {
 						installer.packageUrl = packageUrl
 						viewModel.status = .ready
 					}
 					// Hold the bulk slot until .completed / .broken / disappear.
-				} else if installationMethod == 1 {
+				case .iDevice:
 					let proxy = await InstallationProxy(viewModel: viewModel)
 					try await proxy.install(
 						at: packageUrl,
 						suspend: app.identifier == Bundle.main.bundleIdentifier!
 					)
-					await MainActor.run {
-						slot.release()
-					}
-				} else {
 					await MainActor.run {
 						slot.release()
 					}

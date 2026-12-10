@@ -9,10 +9,14 @@ import SwiftUI
 import NimbleViews
 
 struct ServerView: View {
+	@Environment(\.scenePhase) private var _scenePhase
 	// 默认：国内服务器 + 仅 localhost（首次无键时 AppStorage 默认值生效；已有用户见 FeatherApp 迁移）
 	@AppStorage("Feather.ipFix") private var _ipFix: Bool = true
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 2
-	@State private var _trustProfileURL: URL?
+	@State private var _trustProfile: TrustProfile?
+	@State private var _preparingTrustProfile = false
+	@State private var _trustStatus: LocalInstallCertificateManager.TrustStatus?
+	@State private var _trustCheckRevision = 0
 	@State private var _overseasMs: Int?
 	@State private var _domesticMs: Int?
 	@State private var _probing = false
@@ -24,10 +28,18 @@ struct ServerView: View {
 		.localized("Domestic Server"),
 	]
 	
-	private let _serverPackUrl = "https://backloop.dev/pack.json"
+	private struct TrustProfile: Identifiable {
+		let url: URL
+		var id: URL { url }
+	}
+
+	private struct TrustCheckRequest: Equatable {
+		let shouldCheck: Bool
+		let revision: Int
+	}
 	
 	var body: some View {
-		Group {
+		NBList(.localized("Installation")) {
 			Section {
 				// 单行：左标题 | 右「服务器名 + 延迟」不换行；延迟 fixedSize，名称可缩放，避免低系统裁成「国...349...」
 				HStack(spacing: 8) {
@@ -71,52 +83,61 @@ struct ServerView: View {
 			}
 			
 			if _serverMethod == 0 {
-				Section {
-					Button(.localized("Install & Trust Local Certificate"), systemImage: "checkmark.shield") {
-						_presentLocalTrustProfile()
-					}
-				} footer: {
-					Text(.localized("Fully Local uses playablesign.localhost. Install the signed profile, then enable full trust in Settings → General → About → Certificate Trust Settings."))
+				_localTrustSection
+			}
+		}
+		.sheet(item: $_trustProfile, onDismiss: _dismissTrustProfileSheet) { profile in
+			UDIDSafariView(url: profile.url) {
+				_trustProfile = nil
+			}
+			.ignoresSafeArea()
+		}
+		.onAppear(perform: _refreshLatencies)
+		.task(id: TrustCheckRequest(shouldCheck: _serverMethod == 0 && _scenePhase == .active, revision: _trustCheckRevision)) {
+			await _refreshTrustStatus()
+		}
+	}
+
+	private var _localTrustSection: some View {
+		Section {
+			switch _trustStatus {
+			case .trusted:
+				Label(.localized("Local Certificate Trusted"), systemImage: "checkmark.shield.fill")
+					.foregroundStyle(.green)
+			case .untrusted:
+				Button(.localized("Install & Trust Local Certificate"), systemImage: "checkmark.shield") {
+					_presentLocalTrustProfile()
 				}
-			} else {
-				Section {
-					Button(.localized("Update SSL Certificates"), systemImage: "arrow.down.doc") {
-						FR.downloadSSLCertificates(from: _serverPackUrl) { success in
-							if !success {
-								DispatchQueue.main.async {
-									UIAlertController.showAlertWithOk(
-										title: .localized("SSL Certificates"),
-										message: .localized("Failed to download, check your internet connection and try again.")
-									)
-								}
-							}
-						}
-					}
+				.disabled(_preparingTrustProfile)
+			case .unavailable:
+				Label(.localized("Unable to Verify Local Certificate"), systemImage: "exclamationmark.shield")
+				Button(.localized("Check Certificate Again"), systemImage: "arrow.clockwise") {
+					_trustCheckRevision += 1
+				}
+			case nil:
+				HStack {
+					Text(.localized("Checking Local Certificate…"))
+					Spacer()
+					ProgressView()
+						.accessibilityHidden(true)
 				}
 			}
-		}
-		.sheet(isPresented: Binding(
-			get: { _trustProfileURL != nil },
-			set: { if !$0 { _dismissTrustProfileSheet() } }
-		)) {
-			if let url = _trustProfileURL {
-				UDIDSafariView(url: url) {
-					_dismissTrustProfileSheet()
-				}
-				.ignoresSafeArea()
+		} footer: {
+			if _trustStatus == .untrusted {
+				Text(.localized("Fully Local uses playablesign.localhost. Install the signed profile, then enable full trust in Settings → General → About → Certificate Trust Settings."))
 			}
 		}
-		.onAppear {
-			if _serverMethod == 0 {
-				_ = LocalInstallCertificateManager.ensureInstalled()
-			}
-			_refreshLatencies()
-		}
-		.onChange(of: _serverMethod) { method in
-			if method == 0 {
-				_ = LocalInstallCertificateManager.ensureInstalled()
-			}
-		}
+	}
+
+	@MainActor
+	private func _refreshTrustStatus() async {
+		guard !Task.isCancelled else { return }
+		_trustStatus = nil
+		guard _serverMethod == 0, _scenePhase == .active else { return }
+
+		let status = await LocalInstallCertificateManager.checkSystemTrust()
+		guard !Task.isCancelled, _serverMethod == 0, _scenePhase == .active else { return }
+		_trustStatus = status
 	}
 	
 	private func _menuOptionText(for index: Int) -> String {
@@ -189,8 +210,14 @@ struct ServerView: View {
 	}
 	
 	private func _presentLocalTrustProfile() {
-		_trustProfileURL = nil
+		guard !_preparingTrustProfile else { return }
+		_preparingTrustProfile = true
 		LocalInstallCertificateManager.prepareTrustProfileURL { url in
+			_preparingTrustProfile = false
+			guard _serverMethod == 0 else {
+				LocalInstallCertificateManager.stopTrustProfileServer()
+				return
+			}
 			guard let url else {
 				UIAlertController.showAlertWithOk(
 					title: .localized("SSL Certificates"),
@@ -198,19 +225,12 @@ struct ServerView: View {
 				)
 				return
 			}
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-				_trustProfileURL = url
-			}
+			_trustProfile = TrustProfile(url: url)
 		}
 	}
 	
 	private func _dismissTrustProfileSheet() {
-		guard _trustProfileURL != nil else { return }
-		_trustProfileURL = nil
 		LocalInstallCertificateManager.stopTrustProfileServer()
-		UIAlertController.showAlertWithOk(
-			title: .localized("SSL Certificates"),
-			message: .localized("After installing the profile, open Settings → General → About → Certificate Trust Settings and enable full trust for the local install certificate.")
-		)
+		_trustCheckRevision += 1
 	}
 }

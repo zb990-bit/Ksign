@@ -6,11 +6,20 @@
 //  不影响国内/国外服务器模式（仍用外网清单 + 本机 HTTP）。
 //
 
+import Darwin
 import Foundation
-import UIKit
+import Security
 
 enum LocalInstallCertificateManager {
 	static let hostName = "playablesign.localhost"
+
+	enum TrustStatus: Sendable {
+		case trusted
+		case untrusted
+		case unavailable
+	}
+
+	private static let trustQueue = DispatchQueue(label: "LocalInstallCertificateTrust", qos: .userInitiated)
 	
 	private static var directory: URL {
 		URL.documentsDirectory
@@ -70,6 +79,75 @@ enum LocalInstallCertificateManager {
 			return cn
 		}
 		return hostName
+	}
+
+	/// 检查实际使用的叶子证书及根证书，不建立网络连接，也不修改系统信任设置。
+	static func checkSystemTrust() async -> TrustStatus {
+		await withCheckedContinuation { continuation in
+			trustQueue.async {
+				continuation.resume(returning: evaluateSystemTrust())
+			}
+		}
+	}
+
+	private static func evaluateSystemTrust() -> TrustStatus {
+		guard let host = ensureInstalled() else { return .unavailable }
+		return evaluateSystemTrust(host: host, serverCrtURL: serverCrtURL, caCrtURL: caCrtURL, caDerURL: caDerURL)
+	}
+
+	static func evaluateSystemTrust(host: String, serverCrtURL: URL, caCrtURL: URL, caDerURL: URL) -> TrustStatus {
+		guard let serverChain = certificates(inPEMAt: serverCrtURL),
+		      let caChain = certificates(inPEMAt: caCrtURL),
+		      let caDER = try? Data(contentsOf: caDerURL),
+		      let root = caChain.first(where: { SecCertificateCopyData($0) as Data == caDER })
+		else { return .unavailable }
+
+		let chain = serverChain + caChain
+		let policy = SecPolicyCreateSSL(true, host as CFString)
+		guard let systemTrust = makeTrust(chain: chain, policy: policy) else { return .unavailable }
+		var error: CFError?
+		if SecTrustEvaluateWithError(systemTrust, &error) {
+			guard let evaluatedChain = SecTrustCopyCertificateChain(systemTrust) as? [SecCertificate],
+			      let anchor = evaluatedChain.last,
+			      SecCertificateCopyData(anchor) as Data == caDER
+			else { return .unavailable }
+			return .trusted
+		}
+
+		// 只有系统报告不信任且证书链本身能验证时，才提示用户开启完全信任。
+		// 下方的自定义根证书仅用于排除文件损坏、错链等问题，不能产生 .trusted。
+		guard let error,
+		      [errSecNotTrusted, errSecTrustSettingDeny, errSecCreateChainFailed].contains(where: { Int($0) == CFErrorGetCode(error) }),
+		      let diagnosticTrust = makeTrust(chain: chain, policy: policy),
+		      SecTrustSetAnchorCertificates(diagnosticTrust, [root] as CFArray) == errSecSuccess,
+		      SecTrustSetAnchorCertificatesOnly(diagnosticTrust, true) == errSecSuccess,
+		      SecTrustEvaluateWithError(diagnosticTrust, nil)
+		else { return .unavailable }
+		return .untrusted
+	}
+
+	private static func makeTrust(chain: [SecCertificate], policy: SecPolicy) -> SecTrust? {
+		var trust: SecTrust?
+		guard SecTrustCreateWithCertificates(chain as CFArray, policy, &trust) == errSecSuccess,
+		      let trust,
+		      SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess
+		else { return nil }
+		return trust
+	}
+
+	private static func certificates(inPEMAt url: URL) -> [SecCertificate]? {
+		guard let pem = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+		let blocks = pem.components(separatedBy: "-----BEGIN CERTIFICATE-----").dropFirst()
+		guard !blocks.isEmpty else { return nil }
+		var chain: [SecCertificate] = []
+		for block in blocks {
+			guard let end = block.range(of: "-----END CERTIFICATE-----"),
+			      let der = Data(base64Encoded: String(block[..<end.lowerBound]), options: .ignoreUnknownCharacters),
+			      let certificate = SecCertificateCreateWithData(nil, der as CFData)
+			else { return nil }
+			chain.append(certificate)
+		}
+		return chain
 	}
 	
 	static var displayCAName: String {

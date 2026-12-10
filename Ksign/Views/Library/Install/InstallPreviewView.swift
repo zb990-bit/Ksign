@@ -18,7 +18,6 @@ struct InstallPreviewView: View {
 	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = true
 	
 	// Methods
-	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 2
 	@State private var _triggerInstallWebView = false
     @State private var progressTask: Task<Void, Never>?
@@ -31,8 +30,7 @@ struct InstallPreviewView: View {
 	init(app: AppInfoPresentable, isSharing: Bool = false) {
 		self.app = app
 		self.isSharing = isSharing
-        let method = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
-		let viewModel = InstallerStatusViewModel(isIdevice: method == 1)
+		let viewModel = InstallerStatusViewModel(isIdevice: AppInstallationMethod.current == .iDevice)
 		self._viewModel = StateObject(wrappedValue: viewModel)
 		self._installer = StateObject(wrappedValue: ServerInstaller(app: app, viewModel: viewModel))
 	}
@@ -146,7 +144,8 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _install() {
-        guard isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
+		let installationMethod = AppInstallationMethod.current
+        guard isSharing || app.identifier != Bundle.main.bundleIdentifier! || installationMethod == .iDevice else {
             UIAlertController.showAlertWithOk(
                 title: .localized("Install"),
                 message: .localized("You cannot update ‘%@‘ with itself, please use an alternative tool to update it.", arguments: Bundle.main.name)
@@ -155,7 +154,6 @@ struct InstallPreviewView: View {
         }
 
 		let useShareSheet = _useShareSheet
-		let installationMethod = _installationMethod
 		let sharing = isSharing
 
 		Task.detached {
@@ -166,13 +164,14 @@ struct InstallPreviewView: View {
 				let packageUrl = try await handler.archive()
 				
 				if !sharing {
-					if installationMethod == 0 {
+					switch installationMethod {
+					case .server:
 						await MainActor.run {
 							installer.packageUrl = packageUrl
 							viewModel.status = .ready
 						}
 						// Progress polling starts when status becomes .installing.
-					} else if installationMethod == 1 {
+					case .iDevice:
 						let handler = await InstallationProxy(viewModel: viewModel)
 						try await handler.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
 					}
