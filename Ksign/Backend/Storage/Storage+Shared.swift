@@ -22,6 +22,7 @@ extension Storage {
 	}
 	
 	func deleteApp(for app: AppInfoPresentable) {
+		let bundleId = app.identifier
 		do {
 			if let url = getUuidDirectory(for: app) {
 				try? FileManager.default.removeItem(at: url)
@@ -30,6 +31,10 @@ extension Storage {
 				context.delete(object)
 			}
 			saveContext()
+		}
+		// 签名件不参与下载完成态；删除已导入副本后仍要检查下载目录。
+		if !app.isSigned, let bundleId, !bundleId.isEmpty {
+			DownloadManager.shared.reconcileAfterDeletingImport(bundleId: bundleId)
 		}
 	}
 	

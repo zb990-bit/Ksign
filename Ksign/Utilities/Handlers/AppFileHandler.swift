@@ -38,12 +38,13 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 
 	/// 供串行 GCD 队列调用：全程同步，避免 iOS 16 上 Task+信号量不可靠
-	func performImportSync() throws {
+	func performImportSync() throws -> String? {
 		try copySync()
 		try extractSync()
 		try moveSync()
-		try addToDatabaseSync()
+		let bundleId = try addToDatabaseSync()
 		try? cleanSync()
+		return bundleId
 	}
 	
 	func copy() async throws {
@@ -153,10 +154,10 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 	
 	func addToDatabase() async throws {
-		try addToDatabaseSync()
+		_ = try addToDatabaseSync()
 	}
 
-	func addToDatabaseSync() throws {
+	func addToDatabaseSync() throws -> String? {
 		let app = _directoryURL()
 		
 		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
@@ -193,6 +194,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		} else {
 			DispatchQueue.main.sync(execute: runInsert)
 		}
+		return appIdentifier
 	}
 	
 	private func _directoryURL() -> URL {

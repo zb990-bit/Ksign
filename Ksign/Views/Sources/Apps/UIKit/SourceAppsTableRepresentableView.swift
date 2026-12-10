@@ -53,12 +53,6 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         context.coordinator.showBulletin = showBulletin
         context.coordinator.rebuildTableHeader(on: tableView, sources: sources)
         
-        tableView.alpha = 0
-        
-        UIView.transition(with: tableView,  duration: 0.5, options: [.transitionCrossDissolve], animations: {
-            tableView.alpha = 1
-        }, completion: nil)
-        
         return tableView
     }
     
@@ -145,7 +139,13 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     private var _headerHost: UIHostingController<AnyView>?
     /// UIHostingConfiguration 在部分系统上不跟 ObservableObject；下载变化时刷可见行
     private var _downloadCancellable: AnyCancellable?
-    private var _lastDownloadSignature: String = ""
+    private struct DownloadCellState: Equatable {
+        let task: ObjectIdentifier
+        let isPaused: Bool
+        let isHandlingPackage: Bool
+    }
+    private var _lastDownloadStates: [String: DownloadCellState] = [:]
+    private var _lastCompletedIds: Set<String> = []
     
     private var _allAppsWithSource: [(source: ASRepository, app: ASRepository.App)] {
         sources.flatMap { source in source.apps.map { (source: source, app: $0) } }
@@ -198,16 +198,30 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     
     private func _reloadVisibleDownloadCellsIfNeeded() {
         guard let tableView = uiTableView else { return }
-        // 只在任务增删/暂停/完成时刷行；进度百分比由 cell 内 ObservedObject 更新，避免整行重建闪烁
-        let signature = DownloadManager.shared.downloads
-            .map { "\($0.id):\($0.isPaused):\($0.unpackageProgress > 0 ? 1 : 0)" }
-            .sorted()
-            .joined(separator: "|")
-            + "#done:\(DownloadManager.shared.completedIds.sorted().joined(separator: ","))"
-        guard signature != _lastDownloadSignature else { return }
-        _lastDownloadSignature = signature
-        guard let paths = tableView.indexPathsForVisibleRows, !paths.isEmpty else { return }
-        tableView.reconfigureRows(at: paths)
+        let manager = DownloadManager.shared
+        var states: [String: DownloadCellState] = [:]
+        for download in manager.downloads {
+            states[download.id] = DownloadCellState(
+                task: ObjectIdentifier(download), isPaused: download.isPaused, isHandlingPackage: download.isHandlingPackage
+            )
+        }
+        let completed = manager.completedIds
+        var changedIds = completed.symmetricDifference(_lastCompletedIds)
+        for id in Set(states.keys).union(_lastDownloadStates.keys) where states[id] != _lastDownloadStates[id] {
+            changedIds.insert(id)
+        }
+        _lastDownloadStates = states
+        _lastCompletedIds = completed
+        guard !changedIds.isEmpty else { return }
+        // 别的任务变化不重配当前行，否则 UIKit 可能会丢弃正在进行的按钮点击。
+        let paths = (tableView.indexPathsForVisibleRows ?? []).filter { indexPath in
+            guard let entry = _entry(at: indexPath) else { return false }
+            return changedIds.contains(entry.app.currentUniqueId)
+        }
+        guard !paths.isEmpty else { return }
+        UIView.performWithoutAnimation {
+            tableView.reconfigureRows(at: paths)
+        }
     }
     
     /// 单源：公告板 + 可选 News（「最后更新」已移到导航栏标题旁）
@@ -428,15 +442,27 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
         }
     }
     
+    private func _entry(at indexPath: IndexPath) -> (source: ASRepository, app: ASRepository.App)? {
+        let entries: [(source: ASRepository, app: ASRepository.App)]
+        switch sortOption {
+        case .default:
+            guard indexPath.section == 0 else { return nil }
+            entries = _sortedApps
+        case .name, .date:
+            guard _sortedSectionTitles.indices.contains(indexPath.section) else { return nil }
+            let title = _sortedSectionTitles[indexPath.section]
+            entries = (sortOption == .name ? _groupedAppsByNameFirstLetter[title] : _groupedAppsByDate[title]) ?? []
+        }
+        guard entries.indices.contains(indexPath.row) else { return nil }
+        return entries[indexPath.row]
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "AppCell", for: indexPath)
-        let entry: (source: ASRepository, app: ASRepository.App)
-        switch sortOption {
-        case .default: entry = _sortedApps[indexPath.row]
-        case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-        case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
+        guard let entry = _entry(at: indexPath) else {
+            cell.contentConfiguration = nil
+            return cell
         }
-
         cell.contentConfiguration = UIHostingConfiguration {
             SourceAppsCellView(source: entry.source, app: entry.app)
         }
@@ -445,14 +471,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
     
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        
-        let entry: (source: ASRepository, app: ASRepository.App)
-        switch sortOption {
-        case .default: entry = _sortedApps[indexPath.row]
-        case .name: entry = _groupedAppsByNameFirstLetter[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-        case .date: entry = _groupedAppsByDate[_sortedSectionTitles[indexPath.section]]?[indexPath.row] ?? _sortedApps[indexPath.row]
-        }
-        
+        guard let entry = _entry(at: indexPath) else { return }
         onSelect(SourceAppsView.SourceAppRoute(source: entry.source, app: entry.app))
     }
     

@@ -111,6 +111,14 @@ class FilesViewModel: ObservableObject {
                     try fileManager.removeItem(at: item.url)
                     
                     DispatchQueue.main.async {
+                        let directory = URL.documentsDirectory.appendingPathComponent("Downloads").standardizedFileURL.path
+                        let deleted = item.url.standardizedFileURL
+                        if deleted.path == directory {
+                            DownloadManager.shared.reconcileCompletedDownloads()
+                        } else if deleted.deletingLastPathComponent().path == directory {
+                            DownloadManager.shared.reconcileAfterDeletingDownload(named: deleted.lastPathComponent)
+                            IPADownloadManager.shared.loadDownloadedIPAs()
+                        }
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                             if let index = self.files.firstIndex(where: { $0.url == item.url }) {
                                 self.files.remove(at: index)

@@ -18,6 +18,8 @@ struct DownloadItemRow: View {
     var pauseOrResumeItem: ((DownloadItem) -> Void)?
     var isEditing: Bool = false
     @Binding var selectedIds: Set<String>
+    /// 统一列表行 id（如 done:/path）；为空则回退 UUID
+    var selectionIdOverride: String? = nil
 
     @State private var showingConfirmationDialog = false
 
@@ -29,7 +31,8 @@ struct DownloadItemRow: View {
         deleteItem: @escaping (DownloadItem) -> Void,
         pauseOrResumeItem: ((DownloadItem) -> Void)? = nil,
         isEditing: Bool = false,
-        selectedIds: Binding<Set<String>> = .constant([])
+        selectedIds: Binding<Set<String>> = .constant([]),
+        selectionId: String? = nil
     ) {
         self.item = item
         self._shareItems = shareItems
@@ -39,9 +42,10 @@ struct DownloadItemRow: View {
         self.pauseOrResumeItem = pauseOrResumeItem
         self.isEditing = isEditing
         self._selectedIds = selectedIds
+        self.selectionIdOverride = selectionId
     }
     
-    private var selectionId: String { item.id.uuidString }
+    private var selectionId: String { selectionIdOverride ?? item.id.uuidString }
     
     private var isSelected: Bool { selectedIds.contains(selectionId) }
     
@@ -179,26 +183,26 @@ struct AppStoreDownloadItemRow: View {
     @ObservedObject var download: Download
     var isEditing: Bool = false
     @Binding var selectedIds: Set<String>
+    var selectionIdOverride: String? = nil
     
     init(
         download: Download,
         isEditing: Bool = false,
-        selectedIds: Binding<Set<String>> = .constant([])
+        selectedIds: Binding<Set<String>> = .constant([]),
+        selectionId: String? = nil
     ) {
         self.download = download
         self.isEditing = isEditing
         self._selectedIds = selectedIds
+        self.selectionIdOverride = selectionId
     }
     
-    /// 仅下载阶段可暂停；解压中不可打断
-    private var canPause: Bool {
-        download.unpackageProgress <= 0
-    }
+    private var selectionId: String { selectionIdOverride ?? "store:\(download.id)" }
     
-    private var isSelected: Bool { selectedIds.contains(download.id) }
+    private var isSelected: Bool { selectedIds.contains(selectionId) }
     
     private var leadingKind: DownloadRowIconKind {
-        if download.unpackageProgress > 0 { return .extracting }
+        if download.isHandlingPackage { return .extracting }
         if download.isPaused { return .paused }
         return .downloading
     }
@@ -209,7 +213,7 @@ struct AppStoreDownloadItemRow: View {
     
     var body: some View {
         HStack(spacing: 10) {
-            if isEditing {
+            if isEditing && !download.isHandlingPackage {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(isSelected ? .accentColor : .secondary)
                     .font(.title3)
@@ -219,7 +223,7 @@ struct AppStoreDownloadItemRow: View {
             DownloadRowLeadingBadge(kind: leadingKind)
             
             DownloadProgressContent(
-                title: download.fileName,
+                title: download.listDisplayTitle,
                 progress: download.displayProgress,
                 sizeText: download.sizeProgressText,
                 statusText: download.statusLabel,
@@ -230,18 +234,18 @@ struct AppStoreDownloadItemRow: View {
         .padding(.vertical, 1)
         .contentShape(Rectangle())
         .onTapGesture {
+            // 解压中不可打断；其余点击整行切换暂停/继续。
+            guard !download.isHandlingPackage else { return }
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
             if isEditing {
                 if isSelected {
-                    selectedIds.remove(download.id)
+                    selectedIds.remove(selectionId)
                 } else {
-                    selectedIds.insert(download.id)
+                    selectedIds.insert(selectionId)
                 }
                 return
             }
-            // 解压中不可打断；其余点击整行切换暂停/继续
-            guard canPause else { return }
             if download.isPaused {
                 DownloadManager.shared.resumeDownload(download)
             } else {
@@ -249,7 +253,7 @@ struct AppStoreDownloadItemRow: View {
             }
         }
         .swipeActions(edge: .trailing) {
-            if !isEditing {
+            if !isEditing && !download.isHandlingPackage {
                 Button(role: .destructive) {
                     DownloadManager.shared.cancelDownload(download)
                 } label: {

@@ -25,6 +25,19 @@ enum FR {
 		download: Download? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
+		handlePackageFileWithImportedBundleId(ipa, download: download) { result in
+			switch result {
+			case .success: completion(nil)
+			case .failure(let error): completion(error)
+			}
+		}
+	}
+
+	static func handlePackageFileWithImportedBundleId(
+		_ ipa: URL,
+		download: Download?,
+		completion: @escaping (Result<String?, Error>) -> Void
+	) {
 		// 进入排队即显示解压态
 		if let download {
 			DispatchQueue.main.async {
@@ -37,16 +50,16 @@ enum FR {
 
 		_packageQueue.async {
 			let handler = AppFileHandler(file: ipa, download: download)
-			var resultError: Error?
+			let result: Result<String?, Error>
 			do {
-				try handler.performImportSync()
+				result = .success(try handler.performImportSync())
 			} catch {
 				try? handler.cleanSync()
-				resultError = error
+				result = .failure(error)
 			}
 
 			DispatchQueue.main.async {
-				completion(resultError)
+				completion(result)
 				NotificationCenter.default.post(
 					name: .featherDidFinishPackageHandling,
 					object: nil,
