@@ -24,6 +24,7 @@ struct LibraryCellView: View {
 	@Binding var selectedInstallAppPresenting: AnyApp?
 	@Binding var selectedAppDylibsPresenting: AnyApp?
 	@Binding var selectedApps: Set<String>
+	var onDelete: () -> Void
 	@State private var _showActionSheet = false
 	
 	private var _isSelected: Bool {
@@ -41,6 +42,7 @@ struct LibraryCellView: View {
 			}
 			
 			FRAppIconView(app: app, size: 46)
+				.id("\(app.uuid ?? "")-\(app.icon ?? "")")
 			
 			NBTitleWithSubtitleView(
 				title: app.name ?? .localized("Unknown"),
@@ -93,7 +95,11 @@ struct LibraryCellView: View {
 		}
 		.swipeActions {
 			if !isEditing {
-				_actions(for: app)
+				// A destructive swipe tells SwiftUI to remove the cell before the fetch can update.
+				Button(action: onDelete) {
+					Label(.localized("Delete"), systemImage: "trash")
+				}
+				.tint(.red)
 			}
 		}
 		.contextMenu {
@@ -102,7 +108,7 @@ struct LibraryCellView: View {
 				Divider()
 				_contextActionsExtra(for: app)
 				Divider()
-				_actions(for: app)
+				_deleteAction()
 			}
 		}
 	}
@@ -137,9 +143,9 @@ struct LibraryCellView: View {
 // MARK: - Extension: View
 extension LibraryCellView {
 	@ViewBuilder
-	private func _actions(for app: AppInfoPresentable) -> some View {
+	private func _deleteAction() -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			Storage.shared.deleteApp(for: app)
+			onDelete()
 		}
 	}
 	
@@ -217,7 +223,7 @@ extension LibraryCellView {
 		}
 		
 		Button(.localized("Delete"), role: .destructive) {
-			Storage.shared.deleteApp(for: app)
+			onDelete()
 		}
 	}
 	

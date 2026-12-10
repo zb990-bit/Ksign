@@ -13,14 +13,12 @@ struct WebViewSheet: View {
     @State private var isResolvingShare = false
 
     let url: URL
-    var packageTaskID: String? = nil
 
     var body: some View {
         NavigationView {
             ZStack {
                 WebViewContainer(
                     url: url,
-                    packageTaskID: packageTaskID,
                     onDownloadStarted: {
                         dismiss()
                         TabRouter.select(.downloader)

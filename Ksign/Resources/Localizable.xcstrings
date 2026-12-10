@@ -15507,6 +15507,28 @@
         }
       }
     },
+    "Resolving download link…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在解析下载链接…"
+          }
+        }
+      }
+    },
+    "Could not resolve a download link from this share page. Please try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能从网盘分享页解析出下载链接，请稍后重试。"
+          }
+        }
+      }
+    },
     "Looking for another download server…": {
       "extractionState": "manual",
       "localizations": {

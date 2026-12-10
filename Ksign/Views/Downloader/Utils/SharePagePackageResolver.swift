@@ -1,21 +1,23 @@
 import Foundation
 import WebKit
 
-/// Reopen the original share page so HTTP redirects and JavaScript use the normal WebKit path.
+/// Resolve redirects and JavaScript in a WebView that is never added to the view hierarchy.
 /// The new IPA is handed back to URLSession, which still performs standard TLS validation.
 final class SharePagePackageResolver: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let shareURL: URL
     private let webView: WKWebView
-    private var completion: ((URL?) -> Void)?
+    private var completion: ((Result<URL, Error>) -> Void)?
     private var timeoutWork: DispatchWorkItem?
     private var isCapturing = false
+    private var latestMainFrameURL: URL?
+    private var manifestSession: URLSession?
 
-    static func resolve(_ url: URL, timeout: TimeInterval, completion: @escaping (URL?) -> Void) -> (() -> Void) {
+    static func resolve(_ url: URL, timeout: TimeInterval, completion: @escaping (Result<URL, Error>) -> Void) -> (() -> Void) {
         let resolver = SharePagePackageResolver(url: url, timeout: timeout, completion: completion)
-        return { resolver.finish(nil, notify: false) }
+        return { resolver.finish(.failure(URLError(.cancelled)), notify: false) }
     }
 
-    private init(url: URL, timeout: TimeInterval, completion: @escaping (URL?) -> Void) {
+    private init(url: URL, timeout: TimeInterval, completion: @escaping (Result<URL, Error>) -> Void) {
         shareURL = url
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
@@ -24,7 +26,7 @@ final class SharePagePackageResolver: NSObject, WKNavigationDelegate, WKUIDelega
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        let work = DispatchWorkItem { [weak self] in self?.finish(nil) }
+        let work = DispatchWorkItem { [weak self] in self?.finish(.failure(URLError(.timedOut))) }
         timeoutWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: work)
         webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout))
@@ -47,30 +49,37 @@ final class SharePagePackageResolver: NSObject, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = navigationAction.request.url, ShareDownloadRetry.isSecure(url),
-              navigationAction.request.httpMethod == "GET" else {
+        guard completion != nil, !isCapturing, let url = navigationAction.request.url,
+              (navigationAction.request.httpMethod ?? "GET") == "GET" else {
             decisionHandler(.cancel)
             return
         }
-        if navigationAction.targetFrame?.isMainFrame != false, url != shareURL,
-           IPADownloadManager.isIPAFile(url) {
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame != false
+        if isMainFrame, interceptPackage(url) {
             decisionHandler(.cancel)
-            capture(url)
-        } else {
-            decisionHandler(.allow)
+            return
         }
+        guard ShareDownloadRetry.isSecure(url) else {
+            decisionHandler(.cancel)
+            if isMainFrame, url.scheme?.lowercased() == "http" {
+                finish(.failure(URLError(.secureConnectionFailed)))
+            }
+            return
+        }
+        if isMainFrame { latestMainFrameURL = url }
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let response = navigationResponse.response
-        guard let url = response.url, ShareDownloadRetry.isSecure(url) else {
+        guard completion != nil, !isCapturing, let url = response.url, ShareDownloadRetry.isSecure(url) else {
             decisionHandler(.cancel)
             return
         }
-        if navigationResponse.isForMainFrame, Self.packageURL(from: response) != nil {
+        if navigationResponse.isForMainFrame, let packageURL = Self.packageURL(from: response) {
+            capture { [weak self] in self?.finish(.success(packageURL)) }
             decisionHandler(.cancel)
-            capture(url)
         } else {
             decisionHandler(.allow)
         }
@@ -78,14 +87,10 @@ final class SharePagePackageResolver: NSObject, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url, ShareDownloadRetry.isSecure(url),
-           navigationAction.request.httpMethod == "GET" {
-            if url != shareURL, IPADownloadManager.isIPAFile(url) {
-                capture(url)
-            } else {
-                webView.load(navigationAction.request)
-            }
-        }
+        guard completion != nil, !isCapturing, let url = navigationAction.request.url,
+              (navigationAction.request.httpMethod ?? "GET") == "GET",
+              !interceptPackage(url), ShareDownloadRetry.isSecure(url) else { return nil }
+        webView.load(navigationAction.request)
         return nil
     }
 
@@ -99,29 +104,64 @@ final class SharePagePackageResolver: NSObject, WKNavigationDelegate, WKUIDelega
 
     private func handleNavigationFailure(_ error: Error) {
         let error = error as NSError
-        if !isCapturing, !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) {
-            finish(nil)
+        guard !isCapturing, !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) else { return }
+        var metadata = error.userInfo
+        if metadata[NSURLErrorFailingURLErrorKey] == nil,
+           metadata[NSURLErrorFailingURLStringErrorKey] == nil {
+            metadata[NSURLErrorFailingURLErrorKey] = latestMainFrameURL
         }
+        finish(.failure(NSError(domain: error.domain, code: error.code, userInfo: metadata)))
     }
 
-    private func capture(_ url: URL) {
+    private func interceptPackage(_ url: URL) -> Bool {
+        if url.scheme?.lowercased() == "itms-services" {
+            capture { [weak self] in self?.resolveManifest(url) }
+            return true
+        }
+        if url != shareURL, ShareDownloadRetry.isSecure(url), IPADownloadManager.isIPAFile(url) {
+            capture { [weak self] in self?.finish(.success(url)) }
+            return true
+        }
+        return false
+    }
+
+    private func capture(_ next: @escaping () -> Void) {
         guard completion != nil, !isCapturing else { return }
         isCapturing = true
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
             guard let self, self.completion != nil else { return }
             cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
-            self.finish(url)
+            next()
         }
     }
 
-    private func finish(_ url: URL?, notify: Bool = true) {
+    private func resolveManifest(_ url: URL) {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = .shared
+        let session = URLSession(configuration: config, delegate: HTTPSManifestRedirects(), delegateQueue: nil)
+        manifestSession = session
+        IPADownloadManager.resolveITMSIPAURL(url, session: session, requireHTTPS: true) { [weak self] result in
+            DispatchQueue.main.async { [weak self] in self?.finish(result) }
+        }
+    }
+
+    private func finish(_ result: Result<URL, Error>, notify: Bool = true) {
         guard let completion else { return }
         self.completion = nil
         timeoutWork?.cancel()
         timeoutWork = nil
+        manifestSession?.invalidateAndCancel()
+        manifestSession = nil
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         webView.stopLoading()
-        if notify { completion(url) }
+        if notify { completion(result) }
+    }
+}
+
+private final class HTTPSManifestRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(request.url.map(ShareDownloadRetry.isSecure) == true ? request : nil)
     }
 }

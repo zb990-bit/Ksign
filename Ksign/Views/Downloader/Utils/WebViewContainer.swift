@@ -10,7 +10,6 @@ import WebKit
 
 struct WebViewContainer: UIViewRepresentable {
     var url: URL
-    var packageTaskID: String? = nil
     /// 已开始走 DownloadManager（下载页可显示进度）时回调，用于关闭浏览器
     var onDownloadStarted: (() -> Void)? = nil
     var onShareResolutionChanged: ((Bool) -> Void)? = nil
@@ -66,7 +65,7 @@ struct WebViewContainer: UIViewRepresentable {
     }
 
     func beginLibraryDownload(from url: URL, shareRetry: ShareDownloadRetry?) {
-        let id = packageTaskID ?? "FeatherManualDownload_\(UUID().uuidString)"
+        let id = "FeatherManualDownload_\(UUID().uuidString)"
         _ = DownloadManager.shared.startDownload(from: url, id: id, shareRetry: shareRetry)
         onDownloadStarted?()
     }

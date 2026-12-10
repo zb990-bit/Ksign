@@ -3,10 +3,11 @@ import Foundation
 /// A bounded re-resolution budget shared by the browser and the resulting IPA download.
 /// Owned and called on the main queue.
 final class ShareDownloadRetry {
-    typealias Resolve = (URL, TimeInterval, @escaping (URL?) -> Void) -> (() -> Void)
+    typealias Resolve = (URL, TimeInterval, @escaping (Result<URL, Error>) -> Void) -> (() -> Void)
 
     static let maximumAttempts = 5
     private static let maximumDuration: TimeInterval = 30
+    private static let initialTimeout: TimeInterval = 12
     private static let perAttemptTimeout: TimeInterval = 8
 
     let shareURL: URL
@@ -30,6 +31,16 @@ final class ShareDownloadRetry {
         isSecure(url) && url.host?.lowercased() == "pan.kyzspage.cn"
     }
 
+    static func backgroundShareURL(from url: URL) -> URL? {
+        if supports(url) { return url }
+        guard url.scheme?.lowercased() == "http", url.host?.lowercased() == "pan.kyzspage.cn",
+              url.user == nil, url.password == nil, url.port == nil || url.port == 80,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.scheme = "https"
+        components.port = nil
+        return components.url
+    }
+
     static func isSecure(_ url: URL) -> Bool {
         url.scheme?.lowercased() == "https"
             && url.host?.isEmpty == false && url.user == nil && url.password == nil
@@ -51,6 +62,23 @@ final class ShareDownloadRetry {
             return true
         default:
             return false
+        }
+    }
+
+    /// The first lookup does not consume any of the five re-resolutions after a TLS failure.
+    func resolveInitial(completion: @escaping (Result<URL, Error>) -> Void) {
+        guard resolution == nil else { return }
+        let token = UUID()
+        resolution = token
+        cancelResolution = resolve(shareURL, Self.initialTimeout) { [weak self] result in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.resolution == token else { return }
+                self.resolution = nil
+                self.cancelResolution = nil
+                completion(result.flatMap { url in
+                    Self.isSecure(url) ? .success(url) : .failure(URLError(.secureConnectionFailed))
+                })
+            }
         }
     }
 
@@ -90,8 +118,8 @@ final class ShareDownloadRetry {
             self.attempts += 1
             let attempt = UUID()
             self.activeAttempt = attempt
-            self.cancelResolution = self.resolve(self.shareURL, timeout) { [weak self] candidate in
-                self?.handleCandidate(candidate, token: token, attempt: attempt, previousURL: previousURL, completion: completion)
+            self.cancelResolution = self.resolve(self.shareURL, timeout) { [weak self] result in
+                self?.handleCandidate(try? result.get(), token: token, attempt: attempt, previousURL: previousURL, completion: completion)
             }
         }
     }

@@ -40,7 +40,10 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 	}
 	
 	var progressText: String {
-		if isResolvingShare { return String.localized("Looking for another download server…") }
+		if isResolvingShare {
+			return shareRetry?.hasRetried == true
+				? .localized("Looking for another download server…") : .localized("Resolving download link…")
+		}
 		if isPaused {
 			let downloadedStr = bytesDownloaded.formattedByteCount
 			let totalStr = totalBytes.formattedByteCount
@@ -81,6 +84,7 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 		if let saved = savedFileURL?.lastPathComponent, !saved.isEmpty {
 			return saved
 		}
+		if isResolvingShare, let base = Self._storeBaseName(fromTaskId: id) { return base }
 		let fromURL = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
 		if !fromURL.isEmpty,
 		   fromURL != "/",
@@ -307,7 +311,8 @@ class DownloadManager: NSObject, ObservableObject {
     func startDownload(
 		from url: URL,
 		id: String = UUID().uuidString,
-		shareRetry: ShareDownloadRetry? = nil
+		shareRetry: ShareDownloadRetry? = nil,
+		resolveShare: @escaping ShareDownloadRetry.Resolve = SharePagePackageResolver.resolve
 	) -> Download {
 		let begin: () -> Download = {
 			// 只按 id 复用。多个商店条目常共用同一下载链，按 URL 合并会导致
@@ -320,18 +325,27 @@ class DownloadManager: NSObject, ObservableObject {
 			}
 			self._clearCompletedSync(id: id)
 			let download = Download(id: id, url: url)
-			download.shareRetry = shareRetry
-			
-			let task = self._session.downloadTask(with: url)
-			download.task = task
-			
+			let initialLookup = shareRetry == nil ? ShareDownloadRetry.backgroundShareURL(from: url).flatMap {
+				ShareDownloadRetry(shareURL: $0, resolve: resolveShare)
+			} : nil
+			download.shareRetry = shareRetry ?? initialLookup
+			if initialLookup != nil {
+				download.isResolvingShare = true
+			} else {
+				download.task = self._session.downloadTask(with: url)
+			}
+
 			self.downloads.append(download)
 			if #available(iOS 26.0, *) {
 				BackgroundTaskManager.shared.startTask(for: id, filename: url.lastPathComponent)
 			} else {
 				self._updateBackgroundAudioState()
 			}
-			task.resume()
+			if let initialLookup {
+				self._resolveInitialShare(download, retry: initialLookup)
+			} else {
+				download.task?.resume()
+			}
 			return download
 		}
 		if Thread.isMainThread {
@@ -670,13 +684,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				Self.showShareRetryFailure()
 				return
 			}
-			// Only the network task changes; the app's row, ID, and completion tracking stay intact.
-			download.url = candidate
-			let replacement = self._session.downloadTask(with: candidate)
-			download.task = replacement
-			download.isResolvingShare = false
-			self.objectWillChange.send()
-			replacement.resume()
+			self._startResolvedTransfer(download, from: candidate)
 		}
 		if started {
 			download.task = nil
@@ -694,6 +702,32 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				Self._showTransferFailure(error.localizedDescription)
 			}
 		}
+	}
+
+	private func _resolveInitialShare(_ download: Download, retry: ShareDownloadRetry) {
+		retry.resolveInitial { [weak self, weak download, weak retry] result in
+			guard let self, let download, let retry, self._contains(download), download.isResolvingShare else { return }
+			switch result {
+			case .success(let candidate):
+				self._startResolvedTransfer(download, from: candidate)
+			case .failure(let error as NSError) where ShareDownloadRetry.isCertificateFailure(error):
+				self._retryShareDownload(download, retry: retry, error: error, failedURL: retry.shareURL)
+			case .failure:
+				self._finishDownload(download, success: false)
+				Self._showTransferFailure(.localized("Could not resolve a download link from this share page. Please try again later."))
+			}
+		}
+	}
+
+	private func _startResolvedTransfer(_ download: Download, from url: URL) {
+		// The initial lookup and every replacement keep the same app-level task and row.
+		download.url = url
+		download.fileName = url.lastPathComponent
+		let task = _session.downloadTask(with: url)
+		download.task = task
+		download.isResolvingShare = false
+		objectWillChange.send()
+		task.resume()
 	}
 
     private func _notifyDownloadCompleted(fileName: String) {
