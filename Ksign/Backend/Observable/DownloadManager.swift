@@ -7,7 +7,7 @@
 
 import Foundation
 import Combine
-import UIKit
+import UIKit.UIImpactFeedbackGenerator
 import SwiftUI // For ByteCountFormatter
 import UserNotifications
 
@@ -20,10 +20,6 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 	@Published var totalBytes: Int64 = 0
 	@Published var unpackageProgress: Double = 0.0
 	@Published var isPaused: Bool = false
-	@Published fileprivate(set) var isResolvingShare = false
-	fileprivate var shareRetry: ShareDownloadRetry?
-	fileprivate var shareNodeURL: URL?
-	fileprivate var sharePauseToken: UUID?
 	
 	var overallProgress: Double {
 		onlyArchiving
@@ -95,7 +91,6 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
     private var _session: URLSession!
-    private var _shareSession: URLSession!
     
     private func _updateBackgroundAudioState() {
         if #unavailable(iOS 26.0){
@@ -112,7 +107,6 @@ class DownloadManager: NSObject, ObservableObject {
         super.init()
         let configuration = URLSessionConfiguration.default
         _session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-        _shareSession = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
 		if let saved = UserDefaults.standard.array(forKey: _completedIdsKey) as? [String] {
 			completedIds = Set(saved)
 		}
@@ -227,9 +221,7 @@ class DownloadManager: NSObject, ObservableObject {
 	) -> Download {
 		let begin: () -> Download = {
 			self.clearCompleted(id: id)
-			if let existingDownload = self.downloads.first(where: {
-				$0.id == id || ($0.shareRetry == nil && $0.url == url)
-			}) {
+			if let existingDownload = self.downloads.first(where: { $0.id == id || $0.url == url }) {
 				if existingDownload.id != id {
 					existingDownload.id = id
 				}
@@ -263,48 +255,6 @@ class DownloadManager: NSObject, ObservableObject {
 		DispatchQueue.main.sync { result = begin() }
 		return result
     }
-
-	/// Reserve the store row before resolving. Replacements only change the node and network task.
-	@discardableResult
-	func startShareDownload(from url: URL, id: String,
-							resolve: @escaping ShareDownloadRetry.Resolve = SharePagePackageResolver.resolve) -> Download? {
-		if !Thread.isMainThread {
-			return DispatchQueue.main.sync { startShareDownload(from: url, id: id, resolve: resolve) }
-		}
-		if let existing = getDownload(by: id) {
-			if existing.isPaused { resumeDownload(existing) }
-			return existing
-		}
-		guard let shareURL = ShareDownloadRetry.backgroundShareURL(from: url),
-			  let retry = ShareDownloadRetry(shareURL: shareURL, resolve: resolve) else {
-			showShareDownloadError(.localized("This download requires a secure HTTPS link."))
-			return nil
-		}
-		clearCompleted(id: id)
-		let download = Download(id: id, url: url)
-		if ["", "/"].contains(download.fileName) { download.fileName = "IPA" }
-		download.shareRetry = retry
-		download.isResolvingShare = true
-		downloads.append(download)
-		if #available(iOS 26.0, *) {
-			BackgroundTaskManager.shared.startTask(for: id, filename: download.fileName)
-		} else {
-			_updateBackgroundAudioState()
-		}
-		retry.resolveInitial { [weak self, weak download] result in
-			guard let self, let download, download.isResolvingShare,
-				  self.downloads.contains(where: { $0 === download }) else { return }
-			switch result {
-			case .success(let node):
-				self.startShareTransfer(download, from: node)
-			case .failure(let error as NSError) where ShareDownloadRetry.isCertificateFailure(error):
-				self.retryShareDownload(download, error: error, failedURL: shareURL)
-			case .failure:
-				self.failShareDownload(download, message: .localized("Could not resolve a download link from this share page. Please try again later."))
-			}
-		}
-		return download
-	}
 	
 	/// 按 id，其次按下载 URL 查找（应对商店刷新后 uniqueId 漂移）
 	func getDownload(by id: String, url: URL? = nil) -> Download? {
@@ -312,7 +262,7 @@ class DownloadManager: NSObject, ObservableObject {
 			return hit
 		}
 		if let url {
-			return downloads.first(where: { $0.shareRetry == nil && $0.url == url })
+			return downloads.first(where: { $0.url == url })
 		}
 		return nil
 	}
@@ -329,23 +279,7 @@ class DownloadManager: NSObject, ObservableObject {
     
 	/// Pause and keep resume data so the next start continues from the same offset.
 	func pauseDownload(_ download: Download) {
-		guard !download.onlyArchiving, !download.isPaused, !download.isResolvingShare else { return }
-		if download.shareRetry != nil {
-			guard let task = download.task else { return }
-			let token = UUID()
-			download.sharePauseToken = token
-			download.task = nil
-			download.isPaused = true
-			task.cancel(byProducingResumeData: { [weak download] resumeData in
-				DispatchQueue.main.async {
-					guard let download, download.sharePauseToken == token else { return }
-					download.resumeData = resumeData
-				}
-			})
-			objectWillChange.send()
-			_updateBackgroundAudioState()
-			return
-		}
+		guard !download.onlyArchiving, !download.isPaused else { return }
 		guard let task = download.task else {
 			download.isPaused = true
 			objectWillChange.send()
@@ -364,12 +298,6 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
     func resumeDownload(_ download: Download) {
-		if download.shareRetry != nil {
-			guard download.isPaused, let node = download.shareNodeURL else { return }
-			startShareTransfer(download, from: node)
-			_updateBackgroundAudioState()
-			return
-		}
 		download.isPaused = false
         if let resumeData = download.resumeData {
             let task = _session.downloadTask(withResumeData: resumeData)
@@ -388,9 +316,6 @@ class DownloadManager: NSObject, ObservableObject {
     }
     
     func cancelDownload(_ download: Download) {
-		download.shareRetry?.cancel()
-		download.isResolvingShare = false
-		download.sharePauseToken = nil
         download.task?.cancel()
 		download.resumeData = nil
 		download.isPaused = false
@@ -415,57 +340,6 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	func getDownloadTask(by task: URLSessionDownloadTask) -> Download? {
 		return downloads.first(where: { $0.task == task })
-	}
-
-	private func startShareTransfer(_ download: Download, from url: URL) {
-		download.sharePauseToken = nil
-		let task: URLSessionDownloadTask
-		if let resumeData = download.resumeData {
-			task = _shareSession.downloadTask(withResumeData: resumeData)
-		} else {
-			task = _shareSession.downloadTask(with: url)
-		}
-		download.resumeData = nil
-		download.shareNodeURL = url
-		if !url.lastPathComponent.isEmpty { download.fileName = url.lastPathComponent }
-		download.task = task
-		download.isPaused = false
-		download.isResolvingShare = false
-		objectWillChange.send()
-		task.resume()
-	}
-
-	private func retryShareDownload(_ download: Download, error: NSError, failedURL: URL) {
-		let started = download.shareRetry?.retry(error: error, failedURL: failedURL, previousURL: download.shareNodeURL) { [weak self, weak download] node in
-			guard let self, let download, download.isResolvingShare,
-				  self.downloads.contains(where: { $0 === download }) else { return }
-			if let node {
-				self.startShareTransfer(download, from: node)
-			} else {
-				self.failShareDownload(download)
-			}
-		} ?? false
-		if started {
-			download.task = nil
-			download.resumeData = nil
-			download.progress = 0
-			download.bytesDownloaded = 0
-			download.totalBytes = 0
-			download.isResolvingShare = true
-			objectWillChange.send()
-		} else {
-			failShareDownload(download)
-		}
-	}
-
-	private func failShareDownload(_ download: Download, message: String? = nil) {
-		cancelDownload(download)
-		showShareDownloadError(message ?? .localized("No other download server passed certificate validation. Please try again later."))
-	}
-
-	private func showShareDownloadError(_ message: String) {
-		UINotificationFeedbackGenerator().notificationOccurred(.error)
-		UIAlertController.showAlertWithOk(title: .localized("Unable to Download"), message: message)
 	}
 }
 
@@ -532,31 +406,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	}
 	
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-		if session === _shareSession {
-			// The temporary URL is valid only until the delegate returns.
-			let save: () -> Void = {
-				guard let download = self.getDownloadTask(by: downloadTask) else { return }
-				guard let response = downloadTask.response as? HTTPURLResponse,
-					  (200..<300).contains(response.statusCode),
-					  response.url.map(ShareDownloadRetry.isSecure) == true else {
-					self.failShareDownload(download, message: .localized("The download server did not return an IPA file."))
-					return
-				}
-				let mime = (response.mimeType ?? "").lowercased()
-				guard !mime.hasPrefix("text/"), !mime.hasPrefix("application/xhtml"), !mime.hasPrefix("application/json") else {
-					self.failShareDownload(download, message: .localized("The download server did not return an IPA file."))
-					return
-				}
-				self.saveDownloadedPackage(download, task: downloadTask, at: location)
-			}
-			if Thread.isMainThread { save() } else { DispatchQueue.main.sync(execute: save) }
-			return
-		}
 		guard let download = getDownloadTask(by: downloadTask) else { return }
-		saveDownloadedPackage(download, task: downloadTask, at: location)
-	}
-
-	private func saveDownloadedPackage(_ download: Download, task downloadTask: URLSessionDownloadTask, at location: URL) {
+		
 		var downloadDir: URL
 		if !OptionsManager.shared.options.saveAppStoreDownloadsToDownloadsFolder {
 			let tempDirectory = FileManager.default.temporaryDirectory
@@ -567,22 +418,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		
 		do {
 			try FileManager.default.createDirectoryIfNeeded(at: downloadDir)
-			var suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
-			if download.shareRetry != nil {
-				suggestedFileName = (suggestedFileName as NSString).lastPathComponent
-				if ["", "/", ".", ".."].contains(suggestedFileName) {
-					suggestedFileName = "download.ipa"
-				} else if !["ipa", "tipa"].contains((suggestedFileName as NSString).pathExtension.lowercased()) {
-					suggestedFileName += ".ipa"
-				}
-			}
+			let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
 			// 并发完成时避免互相覆盖；解压中的文件也不要被下一任务删掉
 			let destinationURL = _uniqueDownloadURL(in: downloadDir, preferredName: suggestedFileName)
 			try FileManager.default.moveItem(at: location, to: destinationURL)
-			if download.shareRetry != nil {
-				download.task = nil
-				download.unpackageProgress = 0.01
-			}
 			DispatchQueue.main.async {
 				download.fileName = destinationURL.lastPathComponent
 				download.savedFileURL = destinationURL
@@ -605,9 +444,6 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 			}
 		} catch {
-			if download.shareRetry != nil {
-				failShareDownload(download, message: error.localizedDescription)
-			}
 			print("Error handling downloaded file: \(error.localizedDescription)")
 		}
 	}
@@ -632,8 +468,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	}
     
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        guard let download = getDownloadTask(by: downloadTask) else { return }
+        
         DispatchQueue.main.async {
-			guard let download = self.getDownloadTask(by: downloadTask) else { return }
             download.progress = totalBytesExpectedToWrite > 0
 			? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
 			: 0
@@ -650,61 +487,16 @@ extension DownloadManager: URLSessionDownloadDelegate {
             }
         }
     }
-
-	func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-					newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-		guard session === _shareSession else {
-			completionHandler(request)
-			return
-		}
-		DispatchQueue.main.async {
-			guard let task = task as? URLSessionDownloadTask, let download = self.getDownloadTask(by: task) else {
-				completionHandler(nil)
-				return
-			}
-			guard let url = request.url, ShareDownloadRetry.isSecure(url) else {
-				completionHandler(nil)
-				self.failShareDownload(download, message: .localized("This download requires a secure HTTPS link."))
-				return
-			}
-			if download.shareRetry?.hasFailedHost(url) == true {
-				self.retryShareDownload(download, error: URLError(.serverCertificateUntrusted) as NSError, failedURL: url)
-				completionHandler(nil)
-				return
-			}
-			completionHandler(request)
-		}
-	}
     
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
 		guard let error = error as NSError?,
 			  let downloadTask = task as? URLSessionDownloadTask else {
 			return
 		}
-		if session === _shareSession {
-			DispatchQueue.main.async {
-				guard let download = self.getDownloadTask(by: downloadTask) else { return }
-				if ShareDownloadRetry.isCertificateFailure(error) {
-					self.retryShareDownload(download, error: error,
-											failedURL: downloadTask.currentRequest?.url ?? download.shareNodeURL ?? download.url)
-				} else if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled {
-					self.cancelDownload(download)
-				} else if let resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
-					download.resumeData = resumeData
-					download.task = nil
-					download.isPaused = true
-					self.objectWillChange.send()
-					self._updateBackgroundAudioState()
-				} else {
-					self.failShareDownload(download, message: error.localizedDescription)
-				}
-			}
-			return
-		}
 		
 		// Prefer lookup by task; after pause, task may already be cleared — fall back by id map is N/A.
 		let download = getDownloadTask(by: downloadTask)
-			?? downloads.first(where: { $0.shareRetry == nil && $0.task == nil && $0.isPaused && $0.url == downloadTask.originalRequest?.url })
+			?? downloads.first(where: { $0.task == nil && $0.isPaused && $0.url == downloadTask.originalRequest?.url })
 		
 		guard let download else { return }
 		

@@ -46,7 +46,32 @@ struct DownloadButtonView: View {
 	var body: some View {
 		ZStack {
 			if let currentDownload = activeDownload {
-				progressControl(for: currentDownload)
+				ZStack {
+					Circle()
+						.trim(from: 0, to: downloadProgress)
+						.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
+						.rotationEffect(.degrees(-90))
+						.frame(width: 27, height: 27)
+						.animation(.default, value: downloadProgress)
+
+					Image(systemName: downloadProgress >= 0.75
+						  ? "archivebox"
+						  : (currentDownload.isPaused ? "play.fill" : "pause.fill"))
+						.foregroundStyle(.tint)
+						.font(.caption2).bold()
+				}
+				.frame(width: controlWidth, height: controlHeight)
+				.contentShape(Rectangle())
+				.onTapGesture {
+					if downloadProgress <= 0.75 {
+						if currentDownload.isPaused {
+							downloadManager.resumeDownload(currentDownload)
+						} else {
+							downloadManager.pauseDownload(currentDownload)
+						}
+					}
+				}
+				.compatTransition()
 			} else if needsUnlock {
 				Text(.localized("Unlock"))
 					.lineLimit(1)
@@ -105,38 +130,6 @@ struct DownloadButtonView: View {
 		}
 	}
 
-	private func progressControl(for download: Download) -> some View {
-		ZStack {
-			Circle()
-				.trim(from: 0, to: downloadProgress)
-				.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
-				.rotationEffect(.degrees(-90))
-				.frame(width: 27, height: 27)
-				.animation(.default, value: downloadProgress)
-
-			if download.isResolvingShare {
-				ProgressView().scaleEffect(0.7)
-			} else {
-				Image(systemName: downloadProgress >= 0.75
-					  ? "archivebox"
-					  : (download.isPaused ? "play.fill" : "pause.fill"))
-					.foregroundStyle(.tint)
-					.font(.caption2).bold()
-			}
-		}
-		.frame(width: controlWidth, height: controlHeight)
-		.contentShape(Rectangle())
-		.onTapGesture {
-			guard !download.isResolvingShare, downloadProgress <= 0.75 else { return }
-			if download.isPaused {
-				downloadManager.resumeDownload(download)
-			} else {
-				downloadManager.pauseDownload(download)
-			}
-		}
-		.compatTransition()
-	}
-
 	private func _startDownload() {
 		if needsUnlock {
 			SourceUnlockPresenter.present(source: source, app: app)
@@ -153,13 +146,12 @@ struct DownloadButtonView: View {
 			return
 		}
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()
-		if ShareDownloadRetry.isShareLink(url) {
-			downloadManager.startShareDownload(from: url, id: app.currentUniqueId)
-		} else if IPADownloadManager.isBrowsableWebURL(url) {
+		// 网盘/网页地址：应用内打开，勿走 DownloadManager（避免上岛空下载）
+		if IPADownloadManager.isBrowsableWebURL(url) {
 			_browserURL = url
-		} else {
-			_ = downloadManager.startDownload(from: url, id: app.currentUniqueId)
+			return
 		}
+		_ = downloadManager.startDownload(from: url, id: app.currentUniqueId)
 	}
 
 	/// 「完成」：已导入资料库 → 资料库·已下载；仅留在下载页 → 下载 Tab。不重新下载。
