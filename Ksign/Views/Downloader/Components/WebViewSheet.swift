@@ -10,7 +10,6 @@ import WebKit
 
 struct WebViewSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var isResolvingShare = false
 
     let url: URL
 
@@ -22,16 +21,8 @@ struct WebViewSheet: View {
                     onDownloadStarted: {
                         dismiss()
                         TabRouter.select(.downloader)
-                    },
-                    onShareResolutionChanged: { isResolvingShare = $0 }
+                    }
                 )
-                .allowsHitTesting(!isResolvingShare)
-
-                if isResolvingShare {
-                    ProgressView(String.localized("Looking for another download server…"))
-                        .padding()
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                }
             }
             .navigationTitle(.localized("Web Browser"))
             .navigationBarTitleDisplayMode(.inline)

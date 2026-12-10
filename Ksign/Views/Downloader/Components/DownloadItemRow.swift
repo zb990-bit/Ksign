@@ -18,8 +18,6 @@ struct DownloadItemRow: View {
     var pauseOrResumeItem: ((DownloadItem) -> Void)?
     var isEditing: Bool = false
     @Binding var selectedIds: Set<String>
-    /// 统一列表行 id（如 file:/path）；为空则回退 UUID
-    var selectionIdOverride: String? = nil
 
     @State private var showingConfirmationDialog = false
 
@@ -31,8 +29,7 @@ struct DownloadItemRow: View {
         deleteItem: @escaping (DownloadItem) -> Void,
         pauseOrResumeItem: ((DownloadItem) -> Void)? = nil,
         isEditing: Bool = false,
-        selectedIds: Binding<Set<String>> = .constant([]),
-        selectionId: String? = nil
+        selectedIds: Binding<Set<String>> = .constant([])
     ) {
         self.item = item
         self._shareItems = shareItems
@@ -42,10 +39,9 @@ struct DownloadItemRow: View {
         self.pauseOrResumeItem = pauseOrResumeItem
         self.isEditing = isEditing
         self._selectedIds = selectedIds
-        self.selectionIdOverride = selectionId
     }
     
-    private var selectionId: String { selectionIdOverride ?? item.id.uuidString }
+    private var selectionId: String { item.id.uuidString }
     
     private var isSelected: Bool { selectedIds.contains(selectionId) }
     
@@ -183,27 +179,26 @@ struct AppStoreDownloadItemRow: View {
     @ObservedObject var download: Download
     var isEditing: Bool = false
     @Binding var selectedIds: Set<String>
-    var selectionIdOverride: String? = nil
     
     init(
         download: Download,
         isEditing: Bool = false,
-        selectedIds: Binding<Set<String>> = .constant([]),
-        selectionId: String? = nil
+        selectedIds: Binding<Set<String>> = .constant([])
     ) {
         self.download = download
         self.isEditing = isEditing
         self._selectedIds = selectedIds
-        self.selectionIdOverride = selectionId
     }
     
-    private var selectionId: String { selectionIdOverride ?? "store:\(download.id)" }
+    /// 仅下载阶段可暂停；解压中不可打断
+    private var canPause: Bool {
+        download.unpackageProgress <= 0
+    }
     
-    private var isSelected: Bool { selectedIds.contains(selectionId) }
+    private var isSelected: Bool { selectedIds.contains(download.id) }
     
     private var leadingKind: DownloadRowIconKind {
-        if download.isResolvingShare { return .resolving }
-        if download.isHandlingPackage { return .extracting }
+        if download.unpackageProgress > 0 { return .extracting }
         if download.isPaused { return .paused }
         return .downloading
     }
@@ -213,14 +208,8 @@ struct AppStoreDownloadItemRow: View {
     }
     
     var body: some View {
-        if !download.isTerminal {
-            activeContent
-        }
-    }
-
-    private var activeContent: some View {
         HStack(spacing: 10) {
-            if isEditing && !download.isHandlingPackage {
+            if isEditing {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(isSelected ? .accentColor : .secondary)
                     .font(.title3)
@@ -230,31 +219,29 @@ struct AppStoreDownloadItemRow: View {
             DownloadRowLeadingBadge(kind: leadingKind)
             
             DownloadProgressContent(
-                title: download.listDisplayTitle,
+                title: download.fileName,
                 progress: download.displayProgress,
                 sizeText: download.sizeProgressText,
                 statusText: download.statusLabel,
                 statusTint: statusTint,
-                isPaused: download.isPaused,
-                showsPlaybackIcon: !download.isHandlingPackage && !download.isResolvingShare
+                isPaused: download.isPaused
             )
         }
         .padding(.vertical, 1)
         .contentShape(Rectangle())
         .onTapGesture {
-            // 解压中不可打断；其余点击整行切换暂停/继续。
-            guard !download.isHandlingPackage else { return }
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
             if isEditing {
                 if isSelected {
-                    selectedIds.remove(selectionId)
+                    selectedIds.remove(download.id)
                 } else {
-                    selectedIds.insert(selectionId)
+                    selectedIds.insert(download.id)
                 }
                 return
             }
-            guard !download.isResolvingShare else { return }
+            // 解压中不可打断；其余点击整行切换暂停/继续
+            guard canPause else { return }
             if download.isPaused {
                 DownloadManager.shared.resumeDownload(download)
             } else {
@@ -262,7 +249,7 @@ struct AppStoreDownloadItemRow: View {
             }
         }
         .swipeActions(edge: .trailing) {
-            if !isEditing && !download.isHandlingPackage {
+            if !isEditing {
                 Button(role: .destructive) {
                     DownloadManager.shared.cancelDownload(download)
                 } label: {
@@ -286,7 +273,6 @@ private enum DownloadRowIconKind {
     case downloading
     case paused
     case extracting
-    case resolving
     case finished
     
     /// iOS 16 可用符号（勿用 arrow.down.document，iOS 17+ 才会显示）
@@ -295,7 +281,6 @@ private enum DownloadRowIconKind {
         case .downloading: return "arrow.down.circle.fill"
         case .paused: return "pause.circle.fill"
         case .extracting: return "archivebox.fill"
-        case .resolving: return "arrow.triangle.2.circlepath"
         case .finished: return "doc.fill"
         }
     }
@@ -303,7 +288,8 @@ private enum DownloadRowIconKind {
     var tint: Color {
         switch self {
         case .paused: return DownloadProgressStyle.accent
-        case .downloading, .extracting, .resolving, .finished: return .accentColor
+        case .extracting: return .accentColor
+        case .downloading, .finished: return .accentColor
         }
     }
 }
@@ -332,7 +318,6 @@ private struct DownloadProgressContent: View {
     let statusText: String
     let statusTint: Color
     let isPaused: Bool
-    var showsPlaybackIcon = true
     
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -363,10 +348,8 @@ private struct DownloadProgressContent: View {
                 
                 // 状态提示；真正暂停/继续由整行点击触发
                 HStack(spacing: 4) {
-                    if showsPlaybackIcon {
-                        Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                            .font(.system(size: 9, weight: .bold))
-                    }
+                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 9, weight: .bold))
                     Text(statusText)
                         .font(.caption2.weight(.semibold))
                 }
@@ -394,22 +377,21 @@ private extension DownloadItem {
 
 private extension Download {
     var displayProgress: Double {
-        if isResolvingShare { return 0 }
-        if isHandlingPackage { return unpackageProgress }
+        if unpackageProgress > 0 { return unpackageProgress }
         return progress
     }
     
     var sizeProgressText: String {
-        if isResolvingShare { return progressText }
-        if isHandlingPackage { return packageStatusText }
+        if unpackageProgress > 0 {
+            return "解压中"
+        }
         return "\(bytesDownloaded.formattedByteCount) / \(totalBytes.formattedByteCount)"
     }
     
     var statusLabel: String {
-        if isResolvingShare { return "" }
         if isPaused { return "已暂停" }
-        if isHandlingPackage {
-            return packagePhase == .extracting ? "\(Int(unpackageProgress * 100))%" : ""
+        if unpackageProgress > 0 {
+            return "\(Int(unpackageProgress * 100))%"
         }
         return "\(Int(progress * 100))%"
     }

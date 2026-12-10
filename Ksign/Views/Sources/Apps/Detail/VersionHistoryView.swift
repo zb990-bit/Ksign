@@ -27,12 +27,11 @@ struct VersionHistoryView: View {
                     .padding(.horizontal)
                     .background(Color(.systemBackground))
                     .contextMenu {
-                        if let downloadURL = version.downloadURL,
-                           let taskId = app.downloadTaskId(for: version) {
+                        if let downloadURL = version.downloadURL {
                             Button {
                                 _ = DownloadManager.shared.startDownload(
                                     from: downloadURL,
-                                    id: taskId
+                                    id: app.currentUniqueId
                                 )
 								dismiss()
                             } label: {

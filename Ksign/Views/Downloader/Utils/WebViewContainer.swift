@@ -12,7 +12,6 @@ struct WebViewContainer: UIViewRepresentable {
     var url: URL
     /// 已开始走 DownloadManager（下载页可显示进度）时回调，用于关闭浏览器
     var onDownloadStarted: (() -> Void)? = nil
-    var onShareResolutionChanged: ((Bool) -> Void)? = nil
 
     func makeCoordinator() -> WebViewCoordinator {
         WebViewCoordinator(self)
@@ -33,15 +32,34 @@ struct WebViewContainer: UIViewRepresentable {
         context.coordinator.parent = self
     }
 
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: WebViewCoordinator) {
-        coordinator.invalidate()
-        uiView.navigationDelegate = nil
-        uiView.uiDelegate = nil
-        uiView.stopLoading()
+    func handleITMSURL(_ url: URL) {
+        IPADownloadManager.resolveITMSIPAURL(url) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let ipaURL):
+                    self.beginLibraryDownload(from: ipaURL)
+                case .failure(let error):
+                    UIAlertController.showAlertWithOk(
+                        title: .localized("Error"),
+                        message: error.localizedDescription
+                    )
+                }
+            }
+        }
     }
 
-    /// 非 IPA 附件直接保存到 Downloads。
+    /// 兼容旧调用：IPA 直链 → 资料库下载管线
+    func downloadDirectFile(_ url: URL) {
+        downloadDetectedFile(url, suggestedFileName: nil)
+    }
+
+    /// 页内检测到的可下载文件：IPA/TIPA 进资料库管线；其它进 Downloads 目录。
     func downloadDetectedFile(_ url: URL, suggestedFileName: String?) {
+        if IPADownloadManager.isIPAFile(url) {
+            beginLibraryDownload(from: url)
+            return
+        }
+
         var filename = suggestedFileName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if filename.isEmpty {
             filename = url.lastPathComponent
@@ -64,9 +82,9 @@ struct WebViewContainer: UIViewRepresentable {
         }
     }
 
-    func beginLibraryDownload(from url: URL, shareRetry: ShareDownloadRetry?) {
+    private func beginLibraryDownload(from url: URL) {
         let id = "FeatherManualDownload_\(UUID().uuidString)"
-        _ = DownloadManager.shared.startDownload(from: url, id: id, shareRetry: shareRetry)
+        _ = DownloadManager.shared.startDownload(from: url, id: id)
         onDownloadStarted?()
     }
 }

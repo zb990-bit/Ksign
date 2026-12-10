@@ -22,30 +22,14 @@ extension Storage {
 	}
 	
 	func deleteApp(for app: AppInfoPresentable) {
-		guard let object = app as? NSManagedObject else { return }
-		deleteLibraryApps(with: [object.objectID])
-	}
-
-	func deleteLibraryApps(with ids: [NSManagedObjectID]) {
-		var removedImports = Set<String>()
-		var removedAny = false
-		for id in Set(ids) {
-			guard let object = try? context.existingObject(with: id),
-				  object.managedObjectContext === context, !object.isDeleted,
-				  let app = object as? AppInfoPresentable else { continue }
-			let directory = getUuidDirectory(for: app)
-			if !app.isSigned, let bundleId = app.identifier, !bundleId.isEmpty {
-				removedImports.insert(bundleId)
+		do {
+			if let url = getUuidDirectory(for: app) {
+				try? FileManager.default.removeItem(at: url)
 			}
-			context.delete(object)
-			removedAny = true
-			if let directory { try? FileManager.default.removeItem(at: directory) }
-		}
-		guard removedAny else { return }
-		saveContext()
-		// 签名件不参与下载完成态；删除已导入副本后仍要检查下载目录。
-		for bundleId in removedImports {
-			DownloadManager.shared.reconcileAfterDeletingImport(bundleId: bundleId)
+			if let object = app as? NSManagedObject {
+				context.delete(object)
+			}
+			saveContext()
 		}
 	}
 	

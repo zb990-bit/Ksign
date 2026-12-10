@@ -25,6 +25,8 @@ struct LibraryView: View {
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
 	@State private var _searchText = ""
 	@State private var _selectedTab: Int = 0 // 0 for Downloaded, 1 for Signed
+	/// iOS 16：并发导入后强制重建列表，否则行会复用成错误图标/名称
+	@State private var _listEpoch = UUID()
 	
 	// MARK: Edit Mode（Bool，不用系统 EditMode：与自定义 Edit 按钮更稳）
 	@State private var _isEditing = false
@@ -49,22 +51,6 @@ struct LibraryView: View {
 	private var _filteredImportedApps: [Imported] {
 		filteredAndSortedApps(from: _importedApps)
 	}
-
-	private struct LibraryRow: Identifiable {
-		let id: NSManagedObjectID
-		let app: AppInfoPresentable
-		let selectionID: String
-
-		init<App: NSManagedObject & AppInfoPresentable>(_ app: App) {
-			self.app = app
-			id = app.objectID
-			selectionID = app.uuid ?? id.uriRepresentation().absoluteString
-		}
-	}
-
-	private var _visibleRows: [LibraryRow] {
-		_selectedTab == 0 ? _filteredImportedApps.map(LibraryRow.init) : _filteredSignedApps.map(LibraryRow.init)
-	}
 	
 	// MARK: Fetch
 	@FetchRequest(
@@ -81,27 +67,50 @@ struct LibraryView: View {
 	
 	// MARK: Body
     var body: some View {
-		let rows = _visibleRows
 		NBNavigationView("", displayMode: .inline) {
 			// 用真正的 List（勿 NBListAdaptable 外壳）：下滑多选手势要挂在 UIScrollView 上
 			List {
-				ForEach(rows) { row in
-					LibraryCellView(
-						app: row.app,
-						isEditing: _isEditing,
-						selectedInfoAppPresenting: $_selectedInfoAppPresenting,
-						selectedSigningAppPresenting: $_selectedSigningAppPresenting,
-						selectedInstallAppPresenting: $_selectedInstallAppPresenting,
-						selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
-						selectedApps: $_selectedApps,
-						onDelete: { _deleteRows([row]) }
-					)
-					.listDragSelectFrame(id: row.selectionID, frames: $_rowFrames)
-					.listRowSeparator(row.id == rows.first?.id ? .hidden : .automatic, edges: .top)
-					.compatMatchedTransitionSource(id: row.selectionID, ns: _namespace)
+				if _selectedTab == 0 {
+					ForEach(Array(_filteredImportedApps.enumerated()), id: \.element.objectID) { index, app in
+						LibraryCellView(
+							app: app,
+							isEditing: _isEditing,
+							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
+							selectedApps: $_selectedApps
+						)
+						.id("imp-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
+						.listDragSelectFrame(
+							id: app.uuid ?? app.objectID.uriRepresentation().absoluteString,
+							frames: $_rowFrames
+						)
+						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
+					}
+				} else {
+					ForEach(Array(_filteredSignedApps.enumerated()), id: \.element.objectID) { index, app in
+						LibraryCellView(
+							app: app,
+							isEditing: _isEditing,
+							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
+							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
+							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
+							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
+							selectedApps: $_selectedApps
+						)
+						.id("sig-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
+						.listDragSelectFrame(
+							id: app.uuid ?? app.objectID.uriRepresentation().absoluteString,
+							frames: $_rowFrames
+						)
+						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
+					}
 				}
 			}
-			.id(_isEditing)
+			.id("\(_listEpoch.uuidString)-\(_isEditing)")
 			.listStyle(.plain)
 			.listSectionSeparator(.hidden, edges: .top)
 			.environment(\.defaultMinListRowHeight, 52)
@@ -112,6 +121,13 @@ struct LibraryView: View {
 				dragMode: $_dragSelectMode
 			)
 			.searchable(text: $_searchText, placement: .platform())
+			// 入库通知 + 签名后数量变化各刷一次（去掉与入库重复的 finish/count）
+			.onReceive(NotificationCenter.default.publisher(for: .featherDidImportApp)) { _ in
+				_listEpoch = UUID()
+			}
+			.onChange(of: _signedApps.count) { _ in
+				_listEpoch = UUID()
+			}
             .overlay {
                 if
                     _filteredSignedApps.isEmpty,
@@ -328,23 +344,20 @@ extension LibraryView {
 // MARK: - Extension: View (Edit Mode Functions)
 extension LibraryView {
 	private func _bulkDeleteSelectedApps() {
-		// Respect the active segment, including selected rows temporarily hidden by search.
-		let segmentRows = _selectedTab == 0 ? _importedApps.map(LibraryRow.init) : _signedApps.map(LibraryRow.init)
-		_deleteRows(segmentRows.filter { _selectedApps.contains($0.selectionID) })
-	}
-
-	private func _deleteRows(_ rows: [LibraryRow]) {
-		let ids = rows.map(\.id)
-		let selectionIDs = rows.map(\.selectionID)
-		guard !ids.isEmpty else { return }
-		// Wait for the swipe/menu action to return before updating the fetched rows on iOS 16.
-		DispatchQueue.main.async {
-			var transaction = Transaction(animation: nil)
-			transaction.disablesAnimations = true
-			withTransaction(transaction) {
-				Storage.shared.deleteLibraryApps(with: ids)
-				_selectedApps.subtract(selectionIDs)
+		let appsToDelete = _selectedApps
+		
+		withAnimation(.easeInOut(duration: 0.5)) {
+			for appUUID in appsToDelete {
+				if let signedApp = _signedApps.first(where: { $0.uuid == appUUID }) {
+					Storage.shared.deleteApp(for: signedApp)
+				} else if let importedApp = _importedApps.first(where: { $0.uuid == appUUID }) {
+					Storage.shared.deleteApp(for: importedApp)
+				}
 			}
+		}
+		
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+			_selectedApps.removeAll()
 		}
 	}
 }

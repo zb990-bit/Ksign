@@ -457,6 +457,9 @@ struct FilesView: View {
                 if err != nil {
                     UIAlertController.showAlertWithOk(title: .localized("Error"), message: .localized("Whoops!, something went wrong when extracting the file. \nMaybe try switching the extraction library in the settings?"))
                 }
+                if let index = DownloadManager.shared.getDownloadIndex(by: download.id) {
+                    DownloadManager.shared.downloads.remove(at: index)
+                }
             }
         }
     }

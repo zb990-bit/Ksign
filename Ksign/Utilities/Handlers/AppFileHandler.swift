@@ -21,7 +21,6 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	private var _ipa: URL
 	private let _install: Bool
 	private let _download: Download?
-	private var _lastProgressUpdate: TimeInterval = -.infinity
 	
 	init(
 		file ipa: URL,
@@ -39,19 +38,12 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 
 	/// 供串行 GCD 队列调用：全程同步，避免 iOS 16 上 Task+信号量不可靠
-	func performImportSync() throws -> String? {
+	func performImportSync() throws {
 		try copySync()
 		try extractSync()
-		if let download = _download {
-			DispatchQueue.main.async {
-				guard !download.isTerminal else { return }
-				download.packagePhase = .importing
-			}
-		}
 		try moveSync()
-		let bundleId = try addToDatabaseSync()
+		try addToDatabaseSync()
 		try? cleanSync()
-		return bundleId
 	}
 	
 	func copy() async throws {
@@ -78,21 +70,15 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		Zip.addCustomFileExtension("ipa")
 		Zip.addCustomFileExtension("tipa")
 		
-		if let download = _download {
-			DispatchQueue.main.async {
-				guard !download.isTerminal else { return }
-				download.packagePhase = .extracting
-			}
-		}
+		let download = self._download
 		let library = UserDefaults.standard.string(forKey: "Feather.extractionLibrary") ?? "Zip"
 		
 		do {
 			if library == "ZIPFoundation" {
-				try _ZIPFoundation()
+				try _ZIPFoundation(download: download)
 			} else {
-				try _Zip()
+				try _Zip(download: download)
 			}
-			_publishExtractionProgress(1, force: true)
 			uniqueWorkDirPayload = _uniqueWorkDir.appendingPathComponent("Payload")
 		} catch {
 			print("[\(_uuid)] Extraction error: \(error.localizedDescription)")
@@ -100,24 +86,27 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		}
 	}
 	
-	private func _Zip() throws {
+	private func _Zip(download: Download?) throws {
 		try Zip.unzipFile(
 			_ipa,
 			destination: _uniqueWorkDir,
 			overwrite: true,
 			password: nil,
 			progress: { progress in
-				self._publishExtractionProgress(progress)
+				Self._setUnpackageProgress(download, progress)
 			}
 		)
+		Self._setUnpackageProgress(download, 1.0)
 	}
 	
-	private func _ZIPFoundation() throws {
+	private func _ZIPFoundation(download: Download?) throws {
 		let archive = try Archive(url: _ipa, accessMode: .read)
 		let entries = Array(archive)
 		let totalEntries = max(entries.count, 1)
 		
 		for (index, entry) in entries.enumerated() {
+			let progress = Double(index + 1) / Double(totalEntries)
+			Self._setUnpackageProgress(download, progress)
 			let destinationPath = _uniqueWorkDir.appendingPathComponent(entry.path)
 			switch entry.type {
 			case .directory:
@@ -127,17 +116,13 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 				try _fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
 				try archive.extract(entry, to: destinationPath)
 			}
-			_publishExtractionProgress(Double(index + 1) / Double(totalEntries))
 		}
+		Self._setUnpackageProgress(download, 1.0)
 	}
 	
-	private func _publishExtractionProgress(_ progress: Double, force: Bool = false) {
-		guard let download = _download else { return }
-		let now = ProcessInfo.processInfo.systemUptime
-		guard force || (progress < 1 && now - _lastProgressUpdate >= 0.1) else { return }
-		_lastProgressUpdate = now
+	private static func _setUnpackageProgress(_ download: Download?, _ progress: Double) {
+		guard let download else { return }
 		DispatchQueue.main.async {
-			guard !download.isTerminal, download.packagePhase == .extracting else { return }
 			download.unpackageProgress = progress
 			DownloadManager.shared.objectWillChange.send()
 			if #available(iOS 26.0, *) {
@@ -168,10 +153,10 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	}
 	
 	func addToDatabase() async throws {
-		_ = try addToDatabaseSync()
+		try addToDatabaseSync()
 	}
 
-	func addToDatabaseSync() throws -> String? {
+	func addToDatabaseSync() throws {
 		let app = _directoryURL()
 		
 		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
@@ -208,7 +193,6 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		} else {
 			DispatchQueue.main.sync(execute: runInsert)
 		}
-		return appIdentifier
 	}
 	
 	private func _directoryURL() -> URL {
