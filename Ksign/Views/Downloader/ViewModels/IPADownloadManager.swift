@@ -142,47 +142,60 @@ class IPADownloadManager: NSObject, ObservableObject {
     }
 
     func loadDownloadedIPAs() {
-        let fileManager = FileManager.default
-        
-        let downloadDirectory = URL.documentsDirectory.appendingPathComponent("Downloads")
-        
-        
-        let activeDownloads = downloadItems.filter { !$0.isFinished }
-        downloadItems.removeAll()
-        
-        downloadItems.append(contentsOf: activeDownloads)
-        
-        do {
-            try fileManager.createDirectoryIfNeeded(at: downloadDirectory)
-            
-            let fileURLs = try fileManager.contentsOfDirectory(at: downloadDirectory, includingPropertiesForKeys: [.fileSizeKey], options: [])
-            
-            for fileURL in fileURLs {
-                // 列出 Downloads 目录下已保存的文件（含 zip 等非 IPA）
-                guard !fileURL.hasDirectoryPath else { continue }
-                if activeDownloads.contains(where: { $0.localPath == fileURL }) {
-                    continue
-                }
-                
-                let attributes = try fileManager.attributesOfItem(atPath: fileURL.path)
-                let fileSize = attributes[.size] as? Int64 ?? 0
-                
-                let item = DownloadItem(
-                    id: DownloadItem.stableId(forFileAt: fileURL),
-                    title: fileURL.lastPathComponent,
-                    url: fileURL,
-                    localPath: fileURL,
-                    isFinished: true,
-                    progress: 1.0,
-                    totalBytes: fileSize,
-                    bytesDownloaded: fileSize
-                )
-                downloadItems.append(item)
-            }
-            
-        } catch {
-            print("Failed to load downloaded files: \(error)")
-        }
+		let apply: () -> Void = { [weak self] in
+			guard let self else { return }
+			let fileManager = FileManager.default
+			let downloadDirectory = URL.documentsDirectory.appendingPathComponent("Downloads")
+			
+			let activeDownloads = self.downloadItems.filter { !$0.isFinished }
+			var nextItems = activeDownloads
+			var seenPaths = Set(
+				activeDownloads.map { $0.localPath.standardizedFileURL.path }
+			)
+			
+			do {
+				try fileManager.createDirectoryIfNeeded(at: downloadDirectory)
+				
+				let fileURLs = try fileManager.contentsOfDirectory(
+					at: downloadDirectory,
+					includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
+					options: [.skipsHiddenFiles]
+				)
+				
+				for fileURL in fileURLs {
+					let standardized = fileURL.standardizedFileURL
+					guard !standardized.hasDirectoryPath else { continue }
+					let pathKey = standardized.path
+					// 低系统偶发重复扫描/路径形式不一致时，避免同文件多行
+					guard seenPaths.insert(pathKey).inserted else { continue }
+					
+					let attributes = try fileManager.attributesOfItem(atPath: standardized.path)
+					let fileSize = attributes[.size] as? Int64 ?? 0
+					
+					let item = DownloadItem(
+						id: DownloadItem.stableId(forFileAt: standardized),
+						title: standardized.lastPathComponent,
+						url: standardized,
+						localPath: standardized,
+						isFinished: true,
+						progress: 1.0,
+						totalBytes: fileSize,
+						bytesDownloaded: fileSize
+					)
+					nextItems.append(item)
+				}
+			} catch {
+				print("Failed to load downloaded files: \(error)")
+			}
+			
+			self.downloadItems = nextItems
+		}
+		
+		if Thread.isMainThread {
+			apply()
+		} else {
+			DispatchQueue.main.async(execute: apply)
+		}
     }
     
     func startDownload(url: URL, filename: String) {

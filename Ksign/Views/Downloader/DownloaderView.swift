@@ -42,18 +42,21 @@ struct DownloaderView: View {
                 return base.isEmpty ? nil : base
             }
         )
-        guard !activeBases.isEmpty || !activePaths.isEmpty else { return downloadManager.finishedItems }
-        return downloadManager.finishedItems.filter { item in
+        var seenPaths = Set<String>()
+        var result: [DownloadItem] = []
+        for item in downloadManager.finishedItems {
             let path = item.localPath.standardizedFileURL.path
-            if activePaths.contains(path) { return false }
+            guard seenPaths.insert(path).inserted else { continue }
+            if activePaths.contains(path) { continue }
             let base = ((item.localPath.lastPathComponent as NSString).deletingPathExtension as String)
                 .lowercased()
-            if activeBases.contains(base) { return false }
+            if activeBases.contains(base) { continue }
             if let stripped = Self._stripNumericSuffix(base), activeBases.contains(stripped) {
-                return false
+                continue
             }
-            return true
+            result.append(item)
         }
+        return result
     }
     
     private static func _stripNumericSuffix(_ base: String) -> String? {
@@ -66,7 +69,8 @@ struct DownloaderView: View {
         NBNavigationView(.localized("Downloads"), displayMode: .inline) {
             List {
                 // 不分「下载中 / 已下载」：进行中的在前，已完成的在后
-                ForEach(Array(libraryManager.downloads.enumerated()), id: \.element.id) { index, download in
+                // 不用 enumerated()：低系统上 id 冲突时易出现「同名重复行」。
+                ForEach(libraryManager.downloads) { download in
                     AppStoreDownloadItemRow(
                         download: download,
                         isEditing: isEditing,
@@ -74,9 +78,12 @@ struct DownloaderView: View {
                     )
                     .id(download.id)
                     .listDragSelectFrame(id: download.id, frames: $rowFrames)
-                    .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+                    .listRowSeparator(
+                        download.id == libraryManager.downloads.first?.id ? .hidden : .automatic,
+                        edges: .top
+                    )
                 }
-                ForEach(Array(downloadManager.activeItems.enumerated()), id: \.element.id) { index, item in
+                ForEach(downloadManager.activeItems) { item in
                     DownloadItemRow(
                         item: item,
                         shareItems: $shareItems,
@@ -90,11 +97,12 @@ struct DownloaderView: View {
                     .id(item.id)
                     .listDragSelectFrame(id: item.id.uuidString, frames: $rowFrames)
                     .listRowSeparator(
-                        (libraryManager.downloads.isEmpty && index == 0) ? .hidden : .automatic,
+                        (libraryManager.downloads.isEmpty
+                         && item.id == downloadManager.activeItems.first?.id) ? .hidden : .automatic,
                         edges: .top
                     )
                 }
-                ForEach(Array(finishedItemsExcludingActive.enumerated()), id: \.element.id) { index, item in
+                ForEach(finishedItemsExcludingActive) { item in
                     DownloadItemRow(
                         item: item,
                         shareItems: $shareItems,
@@ -109,7 +117,7 @@ struct DownloaderView: View {
                     .listRowSeparator(
                         (libraryManager.downloads.isEmpty
                          && downloadManager.activeItems.isEmpty
-                         && index == 0) ? .hidden : .automatic,
+                         && item.id == finishedItemsExcludingActive.first?.id) ? .hidden : .automatic,
                         edges: .top
                     )
                 }

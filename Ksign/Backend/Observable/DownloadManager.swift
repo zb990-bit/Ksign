@@ -221,11 +221,9 @@ class DownloadManager: NSObject, ObservableObject {
 	) -> Download {
 		let begin: () -> Download = {
 			self.clearCompleted(id: id)
-			if let existingDownload = self.downloads.first(where: { $0.id == id || $0.url == url }) {
-				if existingDownload.id != id {
-					existingDownload.id = id
-				}
-				// 已在下就别再开新 task，否则进度偶发被冲掉/闪回
+			// 只按 id 复用。多个商店条目常共用同一下载链，按 URL 合并会导致
+			// 只能下一份、其它按钮转圈后闪回「获取」。
+			if let existingDownload = self.downloads.first(where: { $0.id == id }) {
 				if existingDownload.isPaused || existingDownload.task == nil {
 					self.resumeDownload(existingDownload)
 				}
@@ -256,15 +254,16 @@ class DownloadManager: NSObject, ObservableObject {
 		return result
     }
 	
-	/// 按 id，其次按下载 URL 查找（应对商店刷新后 uniqueId 漂移）
+	/// 按 id 查找；商店刷新后 uniqueId 漂移时，仅在「同 URL 且仅此一任务」时回退。
 	func getDownload(by id: String, url: URL? = nil) -> Download? {
 		if let hit = downloads.first(where: { $0.id == id }) {
 			return hit
 		}
-		if let url {
-			return downloads.first(where: { $0.url == url })
-		}
-		return nil
+		guard let url else { return nil }
+		let sameURL = downloads.filter { $0.url == url }
+		// 多个任务同 URL 时不能互抢，避免微信多开等只显示一个进度。
+		guard sameURL.count == 1, let only = sameURL.first else { return nil }
+		return only
 	}
 	
 	func startArchive(

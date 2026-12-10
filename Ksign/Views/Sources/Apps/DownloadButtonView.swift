@@ -188,8 +188,11 @@ struct DownloadButtonView: View {
 			downloadProgress = 0
 			return
 		}
-		// 刷新后 uniqueId 变了：把进行中任务的 id 对齐，保持按钮进度
-		if download.id != app.currentUniqueId {
+		// 商店刷新后 uniqueId 可能变：仅当同 URL 只有这一条任务时才对齐 id。
+		// 多个条目共用下载链时绝不能互抢 id，否则其它按钮会闪回「获取」。
+		if download.id != app.currentUniqueId,
+		   download.url == app.currentDownloadUrl,
+		   downloadManager.downloads.filter({ $0.url == download.url }).count == 1 {
 			download.id = app.currentUniqueId
 			downloadManager.objectWillChange.send()
 		}
