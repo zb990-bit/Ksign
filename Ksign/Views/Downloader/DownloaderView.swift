@@ -10,31 +10,6 @@ import UniformTypeIdentifiers
 import NimbleViews
 import UIKit
 
-/// 用统一数据源和稳定标识更新行，避免 iOS 16 上强制重建整张列表。
-private enum DownloadListRow: Identifiable {
-	case store(Download)
-	case ipaActive(DownloadItem)
-	case finished(DownloadItem)
-
-	var id: String {
-		switch self {
-		case .store(let download):
-			return "store:\(download.id)"
-		case .ipaActive(let item):
-			return "ipa:\(item.id.uuidString)"
-		case .finished(let item):
-			return "done:\(item.localPath.standardizedFileURL.path)"
-		}
-	}
-
-	var selectionId: String { id }
-
-	var isDeletable: Bool {
-		if case .store(let download) = self { return !download.isHandlingPackage }
-		return true
-	}
-}
-
 struct DownloaderView: View {
 	@ObservedObject private var downloadManager = IPADownloadManager.shared
 	/// 必须用 ObservedObject：StateObject + 单例在部分系统上订阅不稳定，列表会偶发空白
@@ -50,34 +25,13 @@ struct DownloaderView: View {
 	@State private var selectedIds: Set<String> = []
 	@State private var rowFrames: [String: CGRect] = [:]
 	@State private var dragSelectMode: Bool? = nil
-	@State private var finishedReloadWorkItem: DispatchWorkItem?
 
-	/// 进行中在前、已完成在后；每条 row id 全局唯一。
 	private var listRows: [DownloadListRow] {
-		var rows: [DownloadListRow] = []
-		var seen = Set<String>()
-		let processingPaths = Set(libraryManager.downloads.compactMap {
-			$0.savedFileURL?.standardizedFileURL.path
-		})
-
-		for download in libraryManager.downloads {
-			let row = DownloadListRow.store(download)
-			guard seen.insert(row.id).inserted else { continue }
-			rows.append(row)
-		}
-		for item in downloadManager.activeItems {
-			let row = DownloadListRow.ipaActive(item)
-			guard seen.insert(row.id).inserted else { continue }
-			rows.append(row)
-		}
-		for item in downloadManager.finishedItems {
-			// 只排除正在处理的那一个文件；同名或带编号的旧包仍可见。
-			guard !processingPaths.contains(item.localPath.standardizedFileURL.path) else { continue }
-			let row = DownloadListRow.finished(item)
-			guard seen.insert(row.id).inserted else { continue }
-			rows.append(row)
-		}
-		return rows
+		DownloadListRow.rows(
+			downloads: libraryManager.downloads,
+			activeItems: downloadManager.activeItems,
+			finishedItems: downloadManager.finishedItems
+		)
 	}
 
 	var body: some View {
@@ -181,18 +135,12 @@ struct DownloaderView: View {
 				}
 			}
 			.onAppear {
-				_scheduleFinishedReload(immediate: true)
+				downloadManager.loadDownloadedIPAs()
 				libraryManager.reconcileCompletedDownloads()
 			}
-			.onDisappear {
-				finishedReloadWorkItem?.cancel()
-			}
-			// 多任务连点时 count 连跳：防抖扫描已完成，且不再整表 .id 重建
-			.onChange(of: libraryManager.downloads.count) { _ in
-				_scheduleFinishedReload()
-			}
-			.onReceive(NotificationCenter.default.publisher(for: .featherDidFinishPackageHandling)) { _ in
-				_refreshDownloadList()
+			.onReceive(NotificationCenter.default.publisher(for: .featherDidFinishPackageHandling)) { notification in
+				// DownloadManager already published the new file snapshot for tracked tasks.
+				if notification.object == nil { downloadManager.loadDownloadedIPAs() }
 			}
 			.fullScreenCover(item: $webViewURL) { url in
 				webViewSheet(url: url)
@@ -206,7 +154,7 @@ struct DownloaderView: View {
 	@ViewBuilder
 	private func rowView(_ row: DownloadListRow) -> some View {
 		switch row {
-		case .store(let download):
+		case .store(let download, _):
 			AppStoreDownloadItemRow(
 				download: download,
 				isEditing: isEditing,
@@ -289,23 +237,6 @@ private extension DownloaderView {
 
 // MARK: - Action Handlers
 private extension DownloaderView {
-	func _scheduleFinishedReload(immediate: Bool = false) {
-		finishedReloadWorkItem?.cancel()
-		let work = DispatchWorkItem {
-			downloadManager.loadDownloadedIPAs()
-		}
-		finishedReloadWorkItem = work
-		if immediate {
-			DispatchQueue.main.async(execute: work)
-		} else {
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
-		}
-	}
-
-	func _refreshDownloadList() {
-		_scheduleFinishedReload(immediate: true)
-	}
-
 	func _addDownload() {
 		UIAlertController.showAlertWithTextBox(
 			title: .localized("Enter URL"),
@@ -328,27 +259,32 @@ Enter a page URL, ITMS link, or a direct file URL (ipa / zip / deb and other com
 	func handleURLInput(url: String) {
 		guard !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
 
-		var finalUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
-		if !finalUrl.lowercased().hasPrefix("http://") && !finalUrl.lowercased().hasPrefix("https://") {
-			finalUrl = "https://" + finalUrl
-		}
-
-		guard let validUrl = URL(string: finalUrl) else {
+		guard let inputURL = IPADownloadManager.manualDownloadURL(from: url) else {
 			UIAlertController.showAlertWithOk(title: .localized("Error"), message: .localized("Invalid URL format"))
 			return
 		}
 
-		print(validUrl)
-
-		if downloadManager.isIPAFile(validUrl) {
-			_ = libraryManager.startDownload(
-				from: validUrl,
-				id: "FeatherManualDownload_\(UUID().uuidString)"
-			)
+		if inputURL.scheme?.lowercased() == "itms-services" {
+			// 下载入口只解析清单里的 IPA 地址，不触发系统安装。
+			IPADownloadManager.resolveITMSIPAURL(inputURL) { result in
+				DispatchQueue.main.async {
+					switch result {
+					case .success(let ipaURL):
+						_startManualDownload(from: ipaURL)
+					case .failure(let error):
+						UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
+					}
+				}
+			}
+		} else if downloadManager.isIPAFile(inputURL) {
+			_startManualDownload(from: inputURL)
 		} else {
-			print("validUrl: \(validUrl)")
-			webViewURL = validUrl
+			webViewURL = inputURL
 		}
+	}
+
+	func _startManualDownload(from url: URL) {
+		_ = libraryManager.startDownload(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
 	}
 
 	func shareItem(_ item: DownloadItem) {
@@ -409,7 +345,7 @@ Enter a page URL, ITMS link, or a direct file URL (ipa / zip / deb and other com
 
 		for row in listRows where row.isDeletable && ids.contains(row.id) {
 			switch row {
-			case .store(let download):
+			case .store(let download, _):
 				libraryManager.cancelDownload(download)
 			case .ipaActive(let item), .finished(let item):
 				deleteItem(item)

@@ -16,7 +16,14 @@ struct DownloadButtonView: View {
 	@ObservedObject private var downloadManager = DownloadManager.shared
 	@State private var _showNoURLAlert = false
 	/// 非直链网页（如网盘分享页）→ 应用内 WebView，不上岛下载
-	@State private var _browserURL: URL?
+	@State private var _browserRequest: BrowserRequest?
+
+	private struct BrowserRequest: Identifiable {
+		let url: URL
+		let packageTaskID: String?
+
+		var id: URL { url }
+	}
 
 	/// Keep Get / Unlock / progress / Done the same footprint so the control stays centered.
 	private let controlWidth: CGFloat = 76
@@ -52,7 +59,7 @@ struct DownloadButtonView: View {
 		// 保持 Button 本身不变，只更新标签，避免状态刷新时丢失正在进行的点击。
 		Button {
 			if let download {
-				guard !download.isHandlingPackage else { return }
+				guard !download.isHandlingPackage, !download.isResolvingShare else { return }
 				if download.isPaused {
 					downloadManager.resumeDownload(download)
 				} else {
@@ -90,8 +97,8 @@ struct DownloadButtonView: View {
 		} message: {
 			Text(.localized("This app has no download URL in the source."))
 		}
-		.fullScreenCover(item: $_browserURL) { url in
-			SourceWebBrowserCover(url: url)
+		.fullScreenCover(item: $_browserRequest) { request in
+			SourceWebBrowserCover(url: request.url, packageTaskID: request.packageTaskID)
 		}
 	}
 
@@ -111,7 +118,7 @@ struct DownloadButtonView: View {
 					.frame(width: 27, height: 27)
 					.animation(.default, value: progress)
 
-				Image(systemName: download.isHandlingPackage
+				Image(systemName: download.isResolvingShare ? "arrow.triangle.2.circlepath" : download.isHandlingPackage
 					  ? "archivebox"
 					  : (download.isPaused ? "play.fill" : "pause.fill"))
 					.foregroundStyle(.tint)
@@ -154,8 +161,9 @@ struct DownloadButtonView: View {
 			return
 		}
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()
-		if IPADownloadManager.isBrowsableWebURL(url) {
-			_browserURL = url
+		let isSupportedShare = ShareDownloadRetry.supports(url)
+		if isSupportedShare || IPADownloadManager.isBrowsableWebURL(url) {
+			_browserRequest = BrowserRequest(url: url, packageTaskID: isSupportedShare ? taskId : nil)
 			return
 		}
 		_ = downloadManager.startDownload(from: url, id: taskId)

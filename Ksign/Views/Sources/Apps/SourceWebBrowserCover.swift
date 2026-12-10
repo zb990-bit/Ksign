@@ -11,8 +11,9 @@ import SwiftUI
 
 struct SourceWebBrowserCover: View {
 	let url: URL
+	var packageTaskID: String? = nil
 
 	var body: some View {
-		WebViewSheet(url: url)
+		WebViewSheet(url: url, packageTaskID: packageTaskID)
 	}
 }

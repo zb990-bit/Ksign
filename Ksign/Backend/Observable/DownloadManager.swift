@@ -16,11 +16,18 @@ import UserNotifications
 @_exported import class UIKit.UIImpactFeedbackGenerator
 
 class Download: Identifiable, @unchecked Sendable, ObservableObject {
+	enum PackagePhase {
+		case queued, extracting, importing
+	}
+
 	@Published var progress: Double = 0.0
 	@Published var bytesDownloaded: Int64 = 0
 	@Published var totalBytes: Int64 = 0
 	@Published var unpackageProgress: Double = 0.0
 	@Published var isPaused: Bool = false
+	@Published fileprivate(set) var isResolvingShare = false
+	@Published fileprivate(set) var isTerminal = false
+	@Published var packagePhase: PackagePhase = .queued
 	
 	var overallProgress: Double {
 		onlyArchiving
@@ -33,14 +40,14 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
 	}
 	
 	var progressText: String {
+		if isResolvingShare { return String.localized("Looking for another download server…") }
 		if isPaused {
 			let downloadedStr = bytesDownloaded.formattedByteCount
 			let totalStr = totalBytes.formattedByteCount
 			return "\(downloadedStr) / \(totalStr) (\(Int(progress * 100))%) · \(String.localized("Paused"))"
 		}
-		if unpackageProgress > 0 {
-			// 下载已完成，正在串行解压入库（多任务时会排队）
-			return "\(String.localized("Extracting")) \(Int(unpackageProgress * 100))%"
+		if isHandlingPackage {
+			return packagePhase == .extracting ? "\(packageStatusText) \(Int(unpackageProgress * 100))%" : packageStatusText
 		}
 		let downloadedStr = bytesDownloaded.formattedByteCount
 		let totalStr = totalBytes.formattedByteCount
@@ -50,15 +57,24 @@ class Download: Identifiable, @unchecked Sendable, ObservableObject {
     var resumeData: Data?
 	
 	let id: String
-	let url: URL
+	fileprivate(set) var url: URL
 	/// 展示/去重用文件名；落盘后会更新为 suggestedFilename
 	var fileName: String
 	/// 实际保存路径（Downloads 或临时目录），用于与已完成列表去重
 	var savedFileURL: URL?
 	let onlyArchiving: Bool
 	fileprivate var isPausing = false
+	fileprivate var shareRetry: ShareDownloadRetry?
 
-	var isHandlingPackage: Bool { onlyArchiving || savedFileURL != nil }
+	var isHandlingPackage: Bool { !isTerminal && (onlyArchiving || savedFileURL != nil) }
+
+	var packageStatusText: String {
+		switch packagePhase {
+		case .queued: return .localized("Waiting to extract")
+		case .extracting: return .localized("Extracting")
+		case .importing: return .localized("Importing into Library…")
+		}
+	}
 
 	/// 下载页标题：优先落盘名；URL 无扩展名时用商店条目名，避免多任务都显示成同一个旧文件名。
 	var listDisplayTitle: String {
@@ -290,7 +306,8 @@ class DownloadManager: NSObject, ObservableObject {
     
     func startDownload(
 		from url: URL,
-		id: String = UUID().uuidString
+		id: String = UUID().uuidString,
+		shareRetry: ShareDownloadRetry? = nil
 	) -> Download {
 		let begin: () -> Download = {
 			// 只按 id 复用。多个商店条目常共用同一下载链，按 URL 合并会导致
@@ -302,8 +319,8 @@ class DownloadManager: NSObject, ObservableObject {
 				return existingDownload
 			}
 			self._clearCompletedSync(id: id)
-			print(id)
 			let download = Download(id: id, url: url)
+			download.shareRetry = shareRetry
 			
 			let task = self._session.downloadTask(with: url)
 			download.task = task
@@ -350,7 +367,7 @@ class DownloadManager: NSObject, ObservableObject {
 	/// Pause and keep resume data so the next start continues from the same offset.
 	func pauseDownload(_ download: Download) {
 		guard _contains(download), !download.isHandlingPackage, !download.isPaused,
-			  !download.isPausing, let task = download.task else { return }
+			  !download.isResolvingShare, !download.isPausing, let task = download.task else { return }
 		// 先断开旧 task；它的结束回调不能再触碰这一行或相同 URL 的其它行。
 		download.task = nil
 		download.isPausing = true
@@ -409,10 +426,15 @@ class DownloadManager: NSObject, ObservableObject {
 
 	private func _finishDownload(_ download: Download, success: Bool) {
 		guard _contains(download) else { return }
+		download.shareRetry?.cancel()
+		download.shareRetry = nil
 		download.task = nil
 		download.resumeData = nil
 		download.isPausing = false
-		downloads.removeAll { $0 === download }
+		download.isResolvingShare = false
+		download.isTerminal = true
+		// Publish a fresh value so iOS 16's List drops the old progress row.
+		downloads = downloads.filter { $0 !== download }
 		_updateBackgroundAudioState()
 		if #available(iOS 26.0, *) {
 			BackgroundTaskManager.shared.stopTask(for: download.id, success: success)
@@ -428,6 +450,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		completion: @escaping (Error?) -> Void
 	) {
 		FR.handlePackageFileWithImportedBundleId(url, download: dl) { result in
+			// Publish the saved file first; the list keeps one row for this path while the task is active.
+			IPADownloadManager.shared.loadDownloadedIPAs()
 			let err: Error?
 			switch result {
 			case .success(let importedBundleId):
@@ -466,7 +490,6 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			if let dl {
 				self._finishDownload(dl, success: err == nil)
 			}
-			IPADownloadManager.shared.loadDownloadedIPAs()
 			completion(err)
 		}
 	}
@@ -495,19 +518,26 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				Self._showTransferFailure("\(reason) (HTTP \(response.statusCode))")
 				return
 			}
+			if download.shareRetry != nil, let mime = downloadTask.response?.mimeType?.lowercased(),
+			   mime.hasPrefix("text/") || mime == "application/xhtml+xml" || mime == "application/json" {
+				self._finishDownload(download, success: false)
+				Self._showTransferFailure(.localized("The download server did not return an IPA file."))
+				return
+			}
 			let downloadDir = OptionsManager.shared.options.saveAppStoreDownloadsToDownloadsFolder
 				? URL.documentsDirectory.appendingPathComponent("Downloads")
 				: FileManager.default.temporaryDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
 			do {
 				try FileManager.default.createDirectoryIfNeeded(at: downloadDir)
-				let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
-				let destinationURL = Self.uniqueDownloadURL(in: downloadDir, preferredName: suggestedFileName)
+				let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.url.lastPathComponent
+				let preferredName = download.shareRetry == nil ? suggestedFileName
+					: Self.sharePackageFileName(suggestedFileName)
+				let destinationURL = Self.uniqueDownloadURL(in: downloadDir, preferredName: preferredName)
 				try FileManager.default.moveItem(at: location, to: destinationURL)
 				download.task = nil
 				download.fileName = destinationURL.lastPathComponent
 				download.savedFileURL = destinationURL
 				download.progress = 1.0
-				download.unpackageProgress = 0.01
 				self.objectWillChange.send()
 				self.handlePachageFile(url: destinationURL, dl: download) { _ in }
 			} catch {
@@ -526,6 +556,22 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	private static func _showTransferFailure(_ message: String) {
 		UINotificationFeedbackGenerator().notificationOccurred(.error)
 		UIAlertController.showAlertWithOk(title: .localized("Unable to Download"), message: message)
+	}
+
+	static func showShareRetryFailure() {
+		_showTransferFailure(.localized("No other download server passed certificate validation. Please try again later."))
+	}
+
+	static func showInsecureShareDownload() {
+		_showTransferFailure(.localized("This download requires a secure HTTPS link."))
+	}
+
+	static func sharePackageFileName(_ suggested: String) -> String {
+		let fileName = (suggested as NSString).lastPathComponent
+		if ["", "/", ".", ".."].contains(fileName) { return "download.ipa" }
+		if ["ipa", "tipa"].contains((fileName as NSString).pathExtension.lowercased()) { return fileName }
+		// Some signed endpoints identify the package by MIME and omit the extension.
+		return "\(fileName).ipa"
 	}
 	
 	/// 在目录中生成不冲突的目标路径（保留原始文件名优先）。
@@ -567,6 +613,29 @@ extension DownloadManager: URLSessionDownloadDelegate {
         }
     }
     
+	func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+					newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+		DispatchQueue.main.async {
+			guard let downloadTask = task as? URLSessionDownloadTask,
+				  let download = self._download(for: downloadTask) else {
+				completionHandler(nil)
+				return
+			}
+			if download.shareRetry != nil, request.url.map(ShareDownloadRetry.isSecure) != true {
+				self._finishDownload(download, success: false)
+				completionHandler(nil)
+				Self.showInsecureShareDownload()
+			} else if let retry = download.shareRetry, let url = request.url, retry.hasFailedHost(url) {
+				// The freshly resolved URL may redirect back to a node already rejected by TLS.
+				let error = URLError(.serverCertificateUntrusted) as NSError
+				self._retryShareDownload(download, retry: retry, error: error, failedURL: url)
+				completionHandler(nil)
+			} else {
+				completionHandler(request)
+			}
+		}
+	}
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
 		guard let error = error as NSError?,
 			  let downloadTask = task as? URLSessionDownloadTask else {
@@ -574,6 +643,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		}
 		DispatchQueue.main.async {
 			guard let download = self._download(for: downloadTask) else { return }
+			if let retry = download.shareRetry, ShareDownloadRetry.isCertificateFailure(error) {
+				self._retryShareDownload(download, retry: retry, error: error, failedURL: downloadTask.currentRequest?.url ?? download.url)
+				return
+			}
 			if let resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
 				download.resumeData = resumeData
 				download.task = nil
@@ -588,8 +661,41 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			}
 		}
     }
-    
-    
+
+	private func _retryShareDownload(_ download: Download, retry: ShareDownloadRetry, error: NSError, failedURL: URL) {
+		let started = retry.retry(error: error, failedURL: failedURL, previousURL: download.url) { [weak self, weak download] candidate in
+			guard let self, let download, self._contains(download), download.isResolvingShare else { return }
+			guard let candidate else {
+				self._finishDownload(download, success: false)
+				Self.showShareRetryFailure()
+				return
+			}
+			// Only the network task changes; the app's row, ID, and completion tracking stay intact.
+			download.url = candidate
+			let replacement = self._session.downloadTask(with: candidate)
+			download.task = replacement
+			download.isResolvingShare = false
+			self.objectWillChange.send()
+			replacement.resume()
+		}
+		if started {
+			download.task = nil
+			download.resumeData = nil
+			download.progress = 0
+			download.bytesDownloaded = 0
+			download.totalBytes = 0
+			download.isResolvingShare = true
+			self.objectWillChange.send()
+		} else {
+			self._finishDownload(download, success: false)
+			if retry.hasRetried {
+				Self.showShareRetryFailure()
+			} else {
+				Self._showTransferFailure(error.localizedDescription)
+			}
+		}
+	}
+
     private func _notifyDownloadCompleted(fileName: String) {
         guard OptionsManager.shared.options.notifications else { return }
         let content = UNMutableNotificationContent()

@@ -21,6 +21,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	private var _ipa: URL
 	private let _install: Bool
 	private let _download: Download?
+	private var _lastProgressUpdate: TimeInterval = -.infinity
 	
 	init(
 		file ipa: URL,
@@ -41,6 +42,12 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	func performImportSync() throws -> String? {
 		try copySync()
 		try extractSync()
+		if let download = _download {
+			DispatchQueue.main.async {
+				guard !download.isTerminal else { return }
+				download.packagePhase = .importing
+			}
+		}
 		try moveSync()
 		let bundleId = try addToDatabaseSync()
 		try? cleanSync()
@@ -71,15 +78,21 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		Zip.addCustomFileExtension("ipa")
 		Zip.addCustomFileExtension("tipa")
 		
-		let download = self._download
+		if let download = _download {
+			DispatchQueue.main.async {
+				guard !download.isTerminal else { return }
+				download.packagePhase = .extracting
+			}
+		}
 		let library = UserDefaults.standard.string(forKey: "Feather.extractionLibrary") ?? "Zip"
 		
 		do {
 			if library == "ZIPFoundation" {
-				try _ZIPFoundation(download: download)
+				try _ZIPFoundation()
 			} else {
-				try _Zip(download: download)
+				try _Zip()
 			}
+			_publishExtractionProgress(1, force: true)
 			uniqueWorkDirPayload = _uniqueWorkDir.appendingPathComponent("Payload")
 		} catch {
 			print("[\(_uuid)] Extraction error: \(error.localizedDescription)")
@@ -87,27 +100,24 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		}
 	}
 	
-	private func _Zip(download: Download?) throws {
+	private func _Zip() throws {
 		try Zip.unzipFile(
 			_ipa,
 			destination: _uniqueWorkDir,
 			overwrite: true,
 			password: nil,
 			progress: { progress in
-				Self._setUnpackageProgress(download, progress)
+				self._publishExtractionProgress(progress)
 			}
 		)
-		Self._setUnpackageProgress(download, 1.0)
 	}
 	
-	private func _ZIPFoundation(download: Download?) throws {
+	private func _ZIPFoundation() throws {
 		let archive = try Archive(url: _ipa, accessMode: .read)
 		let entries = Array(archive)
 		let totalEntries = max(entries.count, 1)
 		
 		for (index, entry) in entries.enumerated() {
-			let progress = Double(index + 1) / Double(totalEntries)
-			Self._setUnpackageProgress(download, progress)
 			let destinationPath = _uniqueWorkDir.appendingPathComponent(entry.path)
 			switch entry.type {
 			case .directory:
@@ -117,13 +127,17 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 				try _fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
 				try archive.extract(entry, to: destinationPath)
 			}
+			_publishExtractionProgress(Double(index + 1) / Double(totalEntries))
 		}
-		Self._setUnpackageProgress(download, 1.0)
 	}
 	
-	private static func _setUnpackageProgress(_ download: Download?, _ progress: Double) {
-		guard let download else { return }
+	private func _publishExtractionProgress(_ progress: Double, force: Bool = false) {
+		guard let download = _download else { return }
+		let now = ProcessInfo.processInfo.systemUptime
+		guard force || (progress < 1 && now - _lastProgressUpdate >= 0.1) else { return }
+		_lastProgressUpdate = now
 		DispatchQueue.main.async {
+			guard !download.isTerminal, download.packagePhase == .extracting else { return }
 			download.unpackageProgress = progress
 			DownloadManager.shared.objectWillChange.send()
 			if #available(iOS 26.0, *) {

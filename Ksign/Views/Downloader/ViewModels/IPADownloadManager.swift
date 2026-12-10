@@ -53,6 +53,16 @@ class IPADownloadManager: NSObject, ObservableObject {
         return ext == "ipa" || ext == "tipa"
     }
 
+    static func manualDownloadURL(from input: String) -> URL? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lowercased = trimmed.lowercased()
+        if ["http://", "https://", "itms-services:"].contains(where: { lowercased.hasPrefix($0) }) {
+            return URL(string: trimmed)
+        }
+        return URL(string: "https://" + trimmed)
+    }
+
     /// 浏览器 / URL 输入里应直接下载、不要当网页打开的常见二进制扩展名。
     static let downloadableExtensions: Set<String> = [
         "ipa", "tipa",

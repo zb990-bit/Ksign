@@ -18,7 +18,7 @@ struct DownloadItemRow: View {
     var pauseOrResumeItem: ((DownloadItem) -> Void)?
     var isEditing: Bool = false
     @Binding var selectedIds: Set<String>
-    /// 统一列表行 id（如 done:/path）；为空则回退 UUID
+    /// 统一列表行 id（如 file:/path）；为空则回退 UUID
     var selectionIdOverride: String? = nil
 
     @State private var showingConfirmationDialog = false
@@ -202,6 +202,7 @@ struct AppStoreDownloadItemRow: View {
     private var isSelected: Bool { selectedIds.contains(selectionId) }
     
     private var leadingKind: DownloadRowIconKind {
+        if download.isResolvingShare { return .resolving }
         if download.isHandlingPackage { return .extracting }
         if download.isPaused { return .paused }
         return .downloading
@@ -212,6 +213,12 @@ struct AppStoreDownloadItemRow: View {
     }
     
     var body: some View {
+        if !download.isTerminal {
+            activeContent
+        }
+    }
+
+    private var activeContent: some View {
         HStack(spacing: 10) {
             if isEditing && !download.isHandlingPackage {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -228,7 +235,8 @@ struct AppStoreDownloadItemRow: View {
                 sizeText: download.sizeProgressText,
                 statusText: download.statusLabel,
                 statusTint: statusTint,
-                isPaused: download.isPaused
+                isPaused: download.isPaused,
+                showsPlaybackIcon: !download.isHandlingPackage && !download.isResolvingShare
             )
         }
         .padding(.vertical, 1)
@@ -246,6 +254,7 @@ struct AppStoreDownloadItemRow: View {
                 }
                 return
             }
+            guard !download.isResolvingShare else { return }
             if download.isPaused {
                 DownloadManager.shared.resumeDownload(download)
             } else {
@@ -277,6 +286,7 @@ private enum DownloadRowIconKind {
     case downloading
     case paused
     case extracting
+    case resolving
     case finished
     
     /// iOS 16 可用符号（勿用 arrow.down.document，iOS 17+ 才会显示）
@@ -285,6 +295,7 @@ private enum DownloadRowIconKind {
         case .downloading: return "arrow.down.circle.fill"
         case .paused: return "pause.circle.fill"
         case .extracting: return "archivebox.fill"
+        case .resolving: return "arrow.triangle.2.circlepath"
         case .finished: return "doc.fill"
         }
     }
@@ -292,8 +303,7 @@ private enum DownloadRowIconKind {
     var tint: Color {
         switch self {
         case .paused: return DownloadProgressStyle.accent
-        case .extracting: return .accentColor
-        case .downloading, .finished: return .accentColor
+        case .downloading, .extracting, .resolving, .finished: return .accentColor
         }
     }
 }
@@ -322,6 +332,7 @@ private struct DownloadProgressContent: View {
     let statusText: String
     let statusTint: Color
     let isPaused: Bool
+    var showsPlaybackIcon = true
     
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -352,8 +363,10 @@ private struct DownloadProgressContent: View {
                 
                 // 状态提示；真正暂停/继续由整行点击触发
                 HStack(spacing: 4) {
-                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 9, weight: .bold))
+                    if showsPlaybackIcon {
+                        Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 9, weight: .bold))
+                    }
                     Text(statusText)
                         .font(.caption2.weight(.semibold))
                 }
@@ -381,21 +394,22 @@ private extension DownloadItem {
 
 private extension Download {
     var displayProgress: Double {
-        if unpackageProgress > 0 { return unpackageProgress }
+        if isResolvingShare { return 0 }
+        if isHandlingPackage { return unpackageProgress }
         return progress
     }
     
     var sizeProgressText: String {
-        if unpackageProgress > 0 {
-            return "解压中"
-        }
+        if isResolvingShare { return progressText }
+        if isHandlingPackage { return packageStatusText }
         return "\(bytesDownloaded.formattedByteCount) / \(totalBytes.formattedByteCount)"
     }
     
     var statusLabel: String {
+        if isResolvingShare { return "" }
         if isPaused { return "已暂停" }
-        if unpackageProgress > 0 {
-            return "\(Int(unpackageProgress * 100))%"
+        if isHandlingPackage {
+            return packagePhase == .extracting ? "\(Int(unpackageProgress * 100))%" : ""
         }
         return "\(Int(progress * 100))%"
     }

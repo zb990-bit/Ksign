@@ -656,6 +656,22 @@ extension ASRepository {
             return base
         }
 
+        /// Reuse the store task only for the exact version the Get button downloads.
+        public func downloadTaskId(for selected: Version) -> String? {
+            guard let url = selected.downloadURL else { return nil }
+            if let current = versions?.first(where: { $0.downloadURL != nil }),
+               selected.version == current.version,
+               selected.build == current.build,
+               url == current.downloadURL {
+                return currentUniqueId
+            }
+
+            let appKey = id ?? name ?? ""
+            let parts = [appKey, selected.version, selected.build ?? "", url.absoluteString]
+            // Length prefixes avoid collisions when two fields contain the same delimiters.
+            return "history:" + parts.map { "\($0.utf8.count):\($0)" }.joined()
+        }
+
         public struct Version: Decodable, Hashable, Identifiable, Comparable, Sendable {
             public var id: String { version + (build ?? "") }
             public var version: String

@@ -38,16 +38,6 @@ enum FR {
 		download: Download?,
 		completion: @escaping (Result<String?, Error>) -> Void
 	) {
-		// 进入排队即显示解压态
-		if let download {
-			DispatchQueue.main.async {
-				if download.unpackageProgress <= 0 {
-					download.unpackageProgress = 0.01
-					DownloadManager.shared.objectWillChange.send()
-				}
-			}
-		}
-
 		_packageQueue.async {
 			let handler = AppFileHandler(file: ipa, download: download)
 			let result: Result<String?, Error>
@@ -62,7 +52,7 @@ enum FR {
 				completion(result)
 				NotificationCenter.default.post(
 					name: .featherDidFinishPackageHandling,
-					object: nil,
+					object: download,
 					userInfo: ["fileName": ipa.lastPathComponent]
 				)
 			}
