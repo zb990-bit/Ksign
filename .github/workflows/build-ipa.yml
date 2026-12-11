@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -27,31 +27,12 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 选择 Xcode（避开会 SPM 崩溃的最新 26.6）
+      - name: 检查 Apple Silicon 并选择 Xcode 26.3
         run: |
-          ls -d /Applications/Xcode*.app || true
-          CANDIDATES=(
-            /Applications/Xcode_16.4.app
-            /Applications/Xcode_16.3.app
-            /Applications/Xcode_16.2.app
-            /Applications/Xcode_26.3.app
-            /Applications/Xcode_26.3.0.app
-            /Applications/Xcode_26.4.app
-            /Applications/Xcode_26.5.app
-            /Applications/Xcode.app
-          )
-          SELECTED=""
-          for c in "${CANDIDATES[@]}"; do
-            if [ -d "$c" ]; then SELECTED="$c"; break; fi
-          done
-          if [ -z "$SELECTED" ]; then
-            SELECTED=$(ls -d /Applications/Xcode*.app | grep -viE 'beta|rc|26\.6' | sort -V | tail -1 || true)
-          fi
-          if [ -z "$SELECTED" ]; then SELECTED=/Applications/Xcode.app; fi
-          echo "使用：$SELECTED"
-          sudo xcode-select -s "$SELECTED"
+          test "$(uname -m)" = arm64
+          sudo xcode-select -s /Applications/Xcode_26.3.app
           xcodebuild -version
-          swift --version || true
+          swift --version
 
       - name: 构建 IPA
         run: |
