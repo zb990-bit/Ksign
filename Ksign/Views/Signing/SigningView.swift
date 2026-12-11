@@ -299,10 +299,8 @@ extension SigningView {
 
 			// 仅当「签名选项」里已配置默认 Key-Value 时显示入口
 			if !(_optionsManager.options.infoPlistChanges ?? [:]).isEmpty {
-				SigningInfoPlistChangesView(
-					changes: $_temporaryOptions.infoPlistChangesDict,
-					showsLeadingIcon: false
-				)
+				SigningInfoPlistChangesView(changes: $_temporaryOptions.infoPlistChangesDict)
+					.labelStyle(SigningAdvancedRowLabelStyle())
 			}
 
 			// Share the native section so iOS 16 and later do not add a section gap.
@@ -321,16 +319,8 @@ extension SigningView {
 	}
 
 	private func _advancedRowLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
-		Label {
-			Text(title)
-		} icon: {
-			Image(systemName: systemImage)
-				.font(.body.weight(.medium))
-				.foregroundStyle(Color.accentColor)
-				.frame(width: 22)
-				.accessibilityHidden(true)
-		}
-		.labelStyle(.titleAndIcon)
+		Label(title, systemImage: systemImage)
+			.labelStyle(SigningAdvancedRowLabelStyle())
 	}
 	
 	@ViewBuilder
@@ -355,6 +345,21 @@ extension SigningView {
 		}
 		// 避免键盘弹出时整页被顶到最上；仅保证当前输入行可见
 		.id(field)
+	}
+}
+
+private struct SigningAdvancedRowLabelStyle: LabelStyle {
+	func makeBody(configuration: Configuration) -> some View {
+		Label {
+			configuration.title
+		} icon: {
+			configuration.icon
+				.font(.body.weight(.medium))
+				.foregroundStyle(Color.accentColor)
+				.frame(width: 22)
+				.accessibilityHidden(true)
+		}
+		.labelStyle(.titleAndIcon)
 	}
 }
 

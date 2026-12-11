@@ -13,8 +13,6 @@ import NimbleViews
 // MARK: - Entry (single row)
 struct SigningInfoPlistChangesView: View {
 	@Binding var changes: [String: String]
-	/// 签名页不显示左侧图标；签名选项等页面保持显示。
-	var showsLeadingIcon: Bool = true
 
 	private var _count: Int { changes.count }
 
@@ -23,16 +21,10 @@ struct SigningInfoPlistChangesView: View {
 			SigningInfoPlistChangesEditorView(changes: $changes)
 				.navigationTitle(.localized("Key - Value"))
 		} label: {
-			Group {
-				if showsLeadingIcon {
-					Label {
-						_titleRow
-					} icon: {
-						Image(systemName: "list.bullet.rectangle")
-					}
-				} else {
-					_titleRow
-				}
+			Label {
+				_titleRow
+			} icon: {
+				Image(systemName: "list.bullet.rectangle")
 			}
 		}
 	}
