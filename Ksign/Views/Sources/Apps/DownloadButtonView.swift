@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import Combine
 import CoreData
 import AltSourceKit
 import NimbleViews
@@ -18,8 +17,6 @@ struct DownloadButtonView: View {
 	@ObservedObject private var downloadManager = DownloadManager.shared
 	@ObservedObject private var sourcesViewModel = SourcesViewModel.shared
 
-	@State private var downloadProgress: Double = 0
-	@State private var cancellable: AnyCancellable?
 	@State private var _showNoURLAlert = false
 	/// 非直链网页（如网盘分享页）→ 应用内 WebView，不上岛下载
 	@State private var _browserURL: URL?
@@ -46,77 +43,35 @@ struct DownloadButtonView: View {
 	var body: some View {
 		ZStack {
 			if let currentDownload = activeDownload {
-				ZStack {
-					Circle()
-						.trim(from: 0, to: downloadProgress)
-						.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
-						.rotationEffect(.degrees(-90))
-						.frame(width: 27, height: 27)
-						.animation(.default, value: downloadProgress)
-
-					Image(systemName: downloadProgress >= 0.75
-						  ? "archivebox"
-						  : (currentDownload.isPaused ? "play.fill" : "pause.fill"))
-						.foregroundStyle(.tint)
-						.font(.caption2).bold()
-				}
-				.frame(width: controlWidth, height: controlHeight)
-				.contentShape(Rectangle())
-				.onTapGesture {
-					if downloadProgress <= 0.75 {
-						if currentDownload.isPaused {
-							downloadManager.resumeDownload(currentDownload)
-						} else {
-							downloadManager.pauseDownload(currentDownload)
-						}
-					}
-				}
-				.compatTransition()
+				StoreDownloadActivity(download: currentDownload, manager: downloadManager)
+					.transition(.opacity)
 			} else if needsUnlock {
-				Text(.localized("Unlock"))
-					.lineLimit(1)
-					.font(.headline.bold())
-					.foregroundStyle(Color.accentColor)
-					.frame(width: controlWidth, height: controlHeight)
-					.background(Color(uiColor: .quaternarySystemFill))
-					.clipShape(Capsule())
-					.contentShape(Capsule())
+				capsuleLabel("Unlock")
 					.onTapGesture {
 						UIImpactFeedbackGenerator(style: .light).impactOccurred()
 						SourceUnlockPresenter.present(source: source, app: app)
 					}
-					.compatTransition()
+					.transition(.opacity)
 			} else if downloadManager.isCompleted(id: app.currentUniqueId) {
-				Text(.localized("Done"))
-					.lineLimit(1)
-					.font(.headline.bold())
-					.foregroundStyle(Color.accentColor)
-					.frame(width: controlWidth, height: controlHeight)
-					.background(Color(uiColor: .quaternarySystemFill))
-					.clipShape(Capsule())
-					.contentShape(Capsule())
+				capsuleLabel("Done")
 					.onTapGesture(perform: _openCompletedDestination)
-					.compatTransition()
+					.transition(.opacity)
 			} else {
-				Text(.localized("Get"))
-					.lineLimit(1)
-					.font(.headline.bold())
-					.foregroundStyle(Color.accentColor)
-					.frame(width: controlWidth, height: controlHeight)
-					.background(Color(uiColor: .quaternarySystemFill))
-					.clipShape(Capsule())
-					.contentShape(Capsule())
+				capsuleLabel("Get")
 					.onTapGesture(perform: _startDownload)
-					.compatTransition()
+					.transition(.opacity)
 			}
 		}
 		.frame(width: controlWidth, height: controlHeight)
-		.onAppear(perform: setupObserver)
-		.onDisappear { cancellable?.cancel() }
-		.onChange(of: downloadManager.downloads.map(\.id)) { _ in
-			setupObserver()
+		.background(Color(uiColor: .quaternarySystemFill))
+		.clipShape(Capsule())
+		.onAppear(perform: syncActiveDownloadID)
+		.onChange(of: activeDownload.map { ObjectIdentifier($0) }) { _ in
+			syncActiveDownloadID()
 		}
-		.onChange(of: downloadManager.completedIds) { _ in }
+		.onChange(of: app.currentUniqueId) { _ in
+			syncActiveDownloadID()
+		}
 		.onChange(of: sourcesViewModel.sources.count) { _ in }
 		.animation(.easeInOut(duration: 0.3), value: activeDownload != nil)
 		.animation(.easeInOut(duration: 0.3), value: downloadManager.completedIds)
@@ -128,6 +83,15 @@ struct DownloadButtonView: View {
 		.fullScreenCover(item: $_browserURL) { url in
 			SourceWebBrowserCover(url: url)
 		}
+	}
+
+	private func capsuleLabel(_ localizationKey: String) -> some View {
+		Text(.localized(localizationKey))
+			.lineLimit(1)
+			.font(.headline.bold())
+			.foregroundStyle(Color.accentColor)
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			.contentShape(Capsule())
 	}
 
 	private func _startDownload() {
@@ -182,26 +146,87 @@ struct DownloadButtonView: View {
 		return false
 	}
 
-	private func setupObserver() {
-		cancellable?.cancel()
-		guard let download = activeDownload else {
-			downloadProgress = 0
-			return
-		}
+	private func syncActiveDownloadID() {
 		// 刷新后 uniqueId 变了：把进行中任务的 id 对齐，保持按钮进度
-		if download.id != app.currentUniqueId {
-			download.id = app.currentUniqueId
-			downloadManager.objectWillChange.send()
-		}
-		downloadProgress = download.overallProgress
+		guard let download = activeDownload, download.id != app.currentUniqueId else { return }
+		download.id = app.currentUniqueId
+		downloadManager.objectWillChange.send()
+	}
+}
 
-		let publisher = Publishers.CombineLatest(
-			download.$progress,
-			download.$unpackageProgress
-		)
+private struct StoreDownloadActivity: View {
+	@ObservedObject var download: Download
+	let manager: DownloadManager
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-		cancellable = publisher.receive(on: DispatchQueue.main).sink { _, _ in
-			downloadProgress = download.overallProgress
+	private var progress: StoreDownloadProgress {
+		StoreDownloadProgress(overall: download.overallProgress, isPaused: download.isPaused)
+	}
+
+	var body: some View {
+		Button(action: togglePause) {
+			ZStack {
+				GeometryReader { geometry in
+					Rectangle()
+						.fill(Color.accentColor.opacity(0.20))
+						.frame(width: geometry.size.width * CGFloat(progress.fraction))
+						.animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: progress.fraction)
+				}
+				Image(systemName: progress.phase.symbol)
+					.foregroundStyle(Color.accentColor)
+					.font(.caption2.bold())
+			}
+			.contentShape(Capsule())
 		}
+		.buttonStyle(.plain)
+		.disabled(progress.phase == .processing)
+		.accessibilityLabel(Text(.localized(progress.phase.accessibilityKey)))
+		.accessibilityValue(Text(progress.fraction, format: .percent.precision(.fractionLength(0))))
+	}
+
+	private func togglePause() {
+		// Read the live phase in case a progress update arrived just before the tap.
+		guard manager.getDownload(by: download.id) === download else { return }
+		switch progress.phase {
+		case .downloading:
+			// A second tap can arrive before URLSession has produced the resume data.
+			guard download.task?.state != .canceling else { return }
+			manager.pauseDownload(download)
+		case .paused:
+			manager.resumeDownload(download)
+		case .processing:
+			break
+		}
+	}
+}
+
+private struct StoreDownloadProgress {
+	enum Phase {
+		case downloading, paused, processing
+
+		var symbol: String {
+			switch self {
+			case .downloading: return "pause.fill"
+			case .paused: return "play.fill"
+			case .processing: return "archivebox"
+			}
+		}
+
+		var accessibilityKey: String {
+			switch self {
+			case .downloading: return "Pause Download"
+			case .paused: return "Resume Download"
+			case .processing: return "Processing Download"
+			}
+		}
+	}
+
+	let fraction: Double
+	let phase: Phase
+
+	init(overall: Double, isPaused: Bool) {
+		fraction = overall.isFinite ? min(max(overall, 0), 1) : 0
+		// Keep the existing tap boundary; the icon follows the same condition.
+		phase = fraction > 0.75 ? .processing : (isPaused ? .paused : .downloading)
 	}
 }

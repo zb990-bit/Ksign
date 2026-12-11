@@ -47,7 +47,7 @@ struct SourceAppsCellView: View {
                         .transaction { $0.animation = nil }
                     }
                 }
-                // 固定尾部宽度，保证「获取 / 进度圈 / 完成」左右居中对齐
+                // 获取、下载进度和完成状态共用同一个尾部胶囊。
                 DownloadButtonView(source: source, app: app)
             }
             
