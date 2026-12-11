@@ -73,7 +73,7 @@ class DownloadManager: NSObject, ObservableObject {
 	static let shared = DownloadManager()
 	
 	@Published var downloads: [Download] = []
-	/// Source app ids that finished download+import (show 「完成」)
+	/// Source app ids with a successful import and an IPA kept in Downloads (show 「完成」)
 	@Published private(set) var completedIds: Set<String> = []
 	/// completedId → IPA file name under Documents/Downloads (used to clear 「完成」 when package is deleted)
 	private var completedFileNames: [String: String] = [:]
@@ -82,6 +82,9 @@ class DownloadManager: NSObject, ObservableObject {
 	private let _completedIdsKey = "Feather.completedSourceDownloadIds"
 	private let _completedFilesKey = "Feather.completedSourceDownloadFiles"
 	private let _completedImportedKey = "Feather.completedSourceDownloadImported"
+	private var _downloadsDirectory: URL {
+		URL.documentsDirectory.appendingPathComponent("Downloads", isDirectory: true)
+	}
 	/// 进度回调很密；节流 manager 级刷新，行内进度仍靠 Download.@Published。
 	private var _lastProgressPublish: CFAbsoluteTime = 0
 	private let _progressPublishInterval: CFAbsoluteTime = 0.25
@@ -130,11 +133,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 	func hasDownloadsIPA(forCompletedId id: String) -> Bool {
 		guard let fileName = completedFileNames[id], !fileName.isEmpty else { return false }
-		let path = URL.documentsDirectory
-			.appendingPathComponent("Downloads")
-			.appendingPathComponent(fileName)
-			.path
-		return FileManager.default.fileExists(atPath: path)
+		return _isRetainedIPA(_downloadsDirectory.appendingPathComponent(fileName))
 	}
 
 	/// `handlePackageFile` 成功写入资料库时为 true。旧数据无记录时默认 true（完成即曾导入）。
@@ -143,25 +142,28 @@ class DownloadManager: NSObject, ObservableObject {
 		return completedImportedFlags[id] ?? true
 	}
 
-	func markCompleted(id: String, fileName: String? = nil, importedToLibrary: Bool = true) {
-		DispatchQueue.main.async {
-			self.completedIds.insert(id)
-			self.completedImportedFlags[id] = importedToLibrary
-			if let fileName, !fileName.isEmpty {
-				self.completedFileNames[id] = fileName
-			}
-			self._persistCompleted()
-			self.objectWillChange.send()
+	private func _isRetainedIPA(_ url: URL) -> Bool {
+		var isDirectory: ObjCBool = false
+		return url.deletingLastPathComponent().standardizedFileURL.path == _downloadsDirectory.standardizedFileURL.path
+			&& FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+			&& !isDirectory.boolValue
+	}
+
+	/// Runs on the main queue before the in-progress download is removed.
+	private func _recordSuccessfulImport(id: String, ipaURL: URL) {
+		guard _isRetainedIPA(ipaURL) else {
+			_removeCompleted(ids: [id])
+			return
 		}
+		completedFileNames[id] = ipaURL.lastPathComponent
+		completedImportedFlags[id] = true
+		completedIds.insert(id)
+		_persistCompleted()
 	}
 
 	func clearCompleted(id: String) {
 		DispatchQueue.main.async {
-			self.completedIds.remove(id)
-			self.completedFileNames.removeValue(forKey: id)
-			self.completedImportedFlags.removeValue(forKey: id)
-			self._persistCompleted()
-			self.objectWillChange.send()
+			self._removeCompleted(ids: [id])
 		}
 	}
 
@@ -174,39 +176,34 @@ class DownloadManager: NSObject, ObservableObject {
 			for id in self.completedIds where id.hasSuffix(fileName) || id.contains("/\(fileName)") {
 				toRemove.insert(id)
 			}
-			guard !toRemove.isEmpty else { return }
-			for id in toRemove {
-				self.completedIds.remove(id)
-				self.completedFileNames.removeValue(forKey: id)
-				self.completedImportedFlags.removeValue(forKey: id)
-			}
-			self._persistCompleted()
-			self.objectWillChange.send()
+			self._removeCompleted(ids: toRemove)
 		}
 	}
 
-	/// Drop completed entries whose Downloads-folder IPA no longer exists.
+	/// Drop missing files and legacy completion records for imports that never kept an IPA.
 	func reconcileCompletedDownloads() {
 		let apply: () -> Void = {
-			let downloadsDir = URL.documentsDirectory.appendingPathComponent("Downloads")
-			let staleIds = self.completedFileNames.compactMap { id, fileName -> String? in
-				let path = downloadsDir.appendingPathComponent(fileName).path
-				return FileManager.default.fileExists(atPath: path) ? nil : id
-			}
-			guard !staleIds.isEmpty else { return }
-			for id in staleIds {
-				self.completedIds.remove(id)
-				self.completedFileNames.removeValue(forKey: id)
-				self.completedImportedFlags.removeValue(forKey: id)
-			}
-			self._persistCompleted()
-			self.objectWillChange.send()
+			let knownIds = self.completedIds.union(self.completedFileNames.keys).union(self.completedImportedFlags.keys)
+			let staleIds = knownIds.filter { !self.completedIds.contains($0) || !self.hasDownloadsIPA(forCompletedId: $0) }
+			self._removeCompleted(ids: staleIds)
 		}
 		if Thread.isMainThread {
 			apply()
 		} else {
 			DispatchQueue.main.async(execute: apply)
 		}
+	}
+
+	private func _removeCompleted(ids: Set<String>) {
+		guard ids.contains(where: {
+			completedIds.contains($0) || completedFileNames[$0] != nil || completedImportedFlags[$0] != nil
+		}) else { return }
+		for id in ids {
+			completedFileNames.removeValue(forKey: id)
+			completedImportedFlags.removeValue(forKey: id)
+		}
+		completedIds.subtract(ids)
+		_persistCompleted()
 	}
 
 	private func _persistCompleted() {
@@ -370,6 +367,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				}
 			}
 			DispatchQueue.main.async {
+				if err == nil, let dl {
+					self._recordSuccessfulImport(id: dl.id, ipaURL: url)
+				}
 				// iOS 16：整表替换比 remove(at:) 更能触发 SwiftUI List 刷新，避免「Extracting 100%」残影
 				if let dl = dl {
 					self.downloads = self.downloads.filter { $0.id != dl.id }
@@ -377,14 +377,6 @@ extension DownloadManager: URLSessionDownloadDelegate {
 				self._updateBackgroundAudioState()
 				self.objectWillChange.send()
 				if err == nil {
-					if let dl = dl {
-						let downloadsDir = URL.documentsDirectory.appendingPathComponent("Downloads")
-						let savedInDownloads = url.standardizedFileURL.path.hasPrefix(downloadsDir.standardizedFileURL.path)
-						self.markCompleted(
-							id: dl.id,
-							fileName: savedInDownloads ? url.lastPathComponent : nil
-						)
-					}
 					self._notifyDownloadCompleted(fileName: url.lastPathComponent)
 				}
 				IPADownloadManager.shared.loadDownloadedIPAs()
@@ -413,7 +405,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			let tempDirectory = FileManager.default.temporaryDirectory
 			downloadDir = tempDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
 		} else {
-			downloadDir = URL.documentsDirectory.appendingPathComponent("Downloads")
+			downloadDir = _downloadsDirectory
 		}
 		
 		do {
