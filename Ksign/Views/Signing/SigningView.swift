@@ -275,17 +275,17 @@ extension SigningView {
 	private func _customizationProperties(for app: AppInfoPresentable) -> some View {
 		NBSection(.localized("Advanced")) {
 			Toggle(isOn: $_temporaryOptions.removeProvisioning) {
-				Text(.localized("Remove Provisioning"))
+				_advancedRowLabel(.localized("Remove Provisioning"), systemImage: "doc.badge.gearshape")
 			}
 
 			Toggle(isOn: $_temporaryOptions.fileSharing) {
-				Text(.localized("File Sharing"))
+				_advancedRowLabel(.localized("File Sharing"), systemImage: "folder.badge.person.crop")
 			}
 
 			NavigationLink {
 				SigningTweaksView(options: $_temporaryOptions)
 			} label: {
-				Text(.localized("Inject Plugins"))
+				_advancedRowLabel(.localized("Inject Plugins"), systemImage: "plus.square")
 			}
 
 			NavigationLink {
@@ -294,7 +294,7 @@ extension SigningView {
 					options: $_temporaryOptions.optional()
 				)
 			} label: {
-				Text(.localized("Existing Dylibs"))
+				_advancedRowLabel(.localized("Existing Dylibs"), systemImage: "minus.square")
 			}
 
 			// 仅当「签名选项」里已配置默认 Key-Value 时显示入口
@@ -304,10 +304,8 @@ extension SigningView {
 					showsLeadingIcon: false
 				)
 			}
-		}
 
-		// 独立分区，不挂在「高级」下
-		Section {
+			// Share the native section so iOS 16 and later do not add a section gap.
 			NavigationLink {
 				Form { SigningOptionsView(
 					options: $_temporaryOptions,
@@ -316,10 +314,23 @@ extension SigningView {
 				)}
 				.navigationTitle(.localized("More Settings"))
 			} label: {
-				Text(.localized("More Settings"))
+				_advancedRowLabel(.localized("More Settings"), systemImage: "slider.horizontal.3")
 			}
 			.listRowBackground(Color.accentColor.opacity(0.18))
 		}
+	}
+
+	private func _advancedRowLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+		Label {
+			Text(title)
+		} icon: {
+			Image(systemName: systemImage)
+				.font(.body.weight(.medium))
+				.foregroundStyle(Color.accentColor)
+				.frame(width: 22)
+				.accessibilityHidden(true)
+		}
+		.labelStyle(.titleAndIcon)
 	}
 	
 	@ViewBuilder

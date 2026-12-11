@@ -25,6 +25,9 @@ struct SourceAppsDetailView: View {
 	
 	var source: ASRepository
 	var app: ASRepository.App
+
+	private let contentBackground = Color(uiColor: .systemBackground)
+	private let contentCornerRadius: CGFloat = 10
 	
     var body: some View {
 		ScrollView {
@@ -198,6 +201,7 @@ struct SourceAppsDetailView: View {
 		}
 		.flexibleHeaderScrollView()
 		.shouldSetInset()
+		.background { contentBackground.ignoresSafeArea() }
 		.toolbar {
 			NBToolbarButton(
 				systemImage: "square.and.arrow.up",
@@ -281,6 +285,14 @@ extension SourceAppsDetailView {
 					)
 				)
 		}
+		.overlay(alignment: .bottom) {
+			// Join the content background to the banner without moving the detail rows.
+			StoreDetailTopCorners(radius: contentCornerRadius)
+				.fill(contentBackground)
+				.frame(height: contentCornerRadius)
+				.allowsHitTesting(false)
+				.accessibilityHidden(true)
+		}
 	}
 	
 	@ViewBuilder
@@ -353,5 +365,29 @@ extension SourceAppsDetailView {
 		}
 		.compatScrollTargetBehavior()
 		.padding(.horizontal, -16)
+	}
+}
+
+private struct StoreDetailTopCorners: Shape {
+	let radius: CGFloat
+
+	func path(in rect: CGRect) -> Path {
+		let radius = min(radius, min(rect.width / 2, rect.height))
+		guard radius > 0 else { return Path(rect) }
+		var path = Path()
+		path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+		path.addArc(
+			tangent1End: CGPoint(x: rect.minX, y: rect.minY),
+			tangent2End: CGPoint(x: rect.maxX, y: rect.minY),
+			radius: radius
+		)
+		path.addArc(
+			tangent1End: CGPoint(x: rect.maxX, y: rect.minY),
+			tangent2End: CGPoint(x: rect.maxX, y: rect.maxY),
+			radius: radius
+		)
+		path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+		path.closeSubpath()
+		return path
 	}
 }
