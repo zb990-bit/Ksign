@@ -64,7 +64,6 @@ struct FeatherApp: App {
 						onLater: { appUpdate.dismissLater() }
 					)
 					.id(update.version + "+" + (update.build ?? ""))
-					.transition(.opacity)
 					.zIndex(40)
 				}
 				}
