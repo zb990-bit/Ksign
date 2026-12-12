@@ -290,7 +290,12 @@ final class AppUpdateService: ObservableObject {
 			attempt = saved
 			throw SelfUpdateAPIError(code: "cannot_open")
 		}
-		selfUpdateMessage = "已交给 iOS 安装。请按系统提示操作，完成后重新打开可玩签。"
+		// 系统安装框没有回调；稍等弹窗出现后退出，便于覆盖正在运行的包。
+		selfUpdateMessage = "已交给 iOS 安装。请在弹窗中点「安装」；可玩签将自动退出以便覆盖，完成后请重新打开。"
+		Task { @MainActor in
+			try? await Task.sleep(nanoseconds: 2_000_000_000)
+			exit(0)
+		}
 	}
 
 	/// 关于应用页的手动下载入口：优先用 i 站地址，失败回落官网。
