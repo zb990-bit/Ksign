@@ -148,23 +148,30 @@ final class AppUpdateService: ObservableObject {
 
 	/// 证书与描述文件尚未上传（资格检查阶段）时为 false；一旦开始上传或恢复任务即为 true。
 	private var selfUpdateSigningStarted = false
+	/// 已交给系统安装并即将 exit；保持弹窗锁定直到进程退出。
+	private var stayLockedForExit = false
 
 	func beginSelfUpdate() {
 		guard !isSelfUpdating, pending?.selfUpdate == true else { return }
 		isSelfUpdating = true
 		selfUpdateSigningStarted = false
+		stayLockedForExit = false
 		selfUpdateMessage = "正在检查更新资格…"
 		Task {
-			defer { isSelfUpdating = false }
+			defer {
+				if !stayLockedForExit {
+					isSelfUpdating = false
+				}
+			}
 			do {
 				try await performSelfUpdate()
 			} catch {
-				// 设备无资格、KYQ 暂不可用等：尚未上传任何证书时，直接走后台设置的原更新地址。
+				// 失败后不再自动打开外链，避免一次点击误入未校验地址；用户可主动点「访问官网」。
 				let code = (error as? SelfUpdateAPIError)?.code
 				let keepsMessage = ["local_save", "busy", "rate_limited", "pending"].contains(code ?? "")
 				if !selfUpdateSigningStarted, !keepsMessage, pending?.url != nil {
-					isSelfUpdating = false
-					openUpdate()
+					selfUpdateMessage = (error as? LocalizedError)?.errorDescription
+						?? "KYQ 自更新暂不可用。可点「访问官网」使用原更新地址。"
 					return
 				}
 				selfUpdateMessage = (error as? LocalizedError)?.errorDescription
@@ -291,6 +298,7 @@ final class AppUpdateService: ObservableObject {
 			throw SelfUpdateAPIError(code: "cannot_open")
 		}
 		// 系统安装框没有回调；稍等弹窗出现后退出，便于覆盖正在运行的包。
+		stayLockedForExit = true
 		selfUpdateMessage = "已交给 iOS 安装。请在弹窗中点「安装」；可玩签将自动退出以便覆盖，完成后请重新打开。"
 		Task { @MainActor in
 			try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -314,25 +322,31 @@ final class AppUpdateService: ObservableObject {
 	}
 
 	private static func openURL(_ url: URL, versionHint: String?) {
-		let scheme = (url.scheme ?? "").lowercased()
-		if scheme == "itms-services" {
-			UIApplication.shared.open(url, options: [:], completionHandler: nil)
-			return
-		}
-
-		// IPA 直链：应用内下载；其余 http/https 网页地址用系统浏览器打开
-		let path = url.path.lowercased()
+		guard let safe = allowedUpdateURL(url) else { return }
+		let scheme = (safe.scheme ?? "").lowercased()
+		// IPA 直链：应用内下载；其余 https 网页用系统浏览器打开
+		let path = safe.path.lowercased()
 		let isIPAFile = path.hasSuffix(".ipa") || path.hasSuffix(".tipa")
-		if isIPAFile, scheme == "http" || scheme == "https" {
+		if isIPAFile, scheme == "https" {
 			let suffix = versionHint ?? "site"
 			_ = DownloadManager.shared.startDownload(
-				from: url,
+				from: safe,
 				id: "AppUpdate_\(suffix)_\(UUID().uuidString)"
 			)
 			return
 		}
+		UIApplication.shared.open(safe, options: [:], completionHandler: nil)
+	}
 
-		UIApplication.shared.open(url, options: [:], completionHandler: nil)
+	/// 与 i 站白名单一致：仅 https，主机属于可玩签相关域名。
+	private static func allowedUpdateURL(_ url: URL?) -> URL? {
+		guard let url,
+		      let scheme = url.scheme?.lowercased(), scheme == "https",
+		      let host = url.host?.lowercased(), !host.isEmpty,
+		      url.user == nil, url.password == nil else { return nil }
+		let suffixes = ["kyzsalist.cn", "kyzsapp.com", "kyzsapp.cn", "kyzspage.cn"]
+		guard suffixes.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return nil }
+		return url
 	}
 
 	private func fetchRemote() async throws -> AppUpdateInfo? {
@@ -348,7 +362,7 @@ final class AppUpdateService: ObservableObject {
 		guard let raw = obj["url"] as? String else { return nil }
 		let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmed.isEmpty else { return nil }
-		return URL(string: trimmed)
+		return Self.allowedUpdateURL(URL(string: trimmed))
 	}
 
 	private func fetchRawObject() async throws -> [String: Any] {
@@ -392,7 +406,7 @@ final class AppUpdateService: ObservableObject {
 		if let raw = obj["url"] as? String {
 			let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
 			if !trimmed.isEmpty {
-				url = URL(string: trimmed)
+				url = Self.allowedUpdateURL(URL(string: trimmed))
 			}
 		}
 		return AppUpdateInfo(
