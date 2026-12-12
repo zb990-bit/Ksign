@@ -12,35 +12,38 @@ import OSLog
 final class Storage: ObservableObject {
 	static let shared = Storage()
 	let container: NSPersistentContainer
+	let isStoreAvailable: Bool
 	
-	private let _name: String = "Feather"
 	private let _logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Ksign", category: "Storage")
 	
 	init(inMemory: Bool = false) {
-		container = NSPersistentContainer(name: _name)
-		
+		let persistent = NSPersistentContainer(name: "Feather")
 		if inMemory {
-			if let description = container.persistentStoreDescriptions.first {
-				description.url = URL(fileURLWithPath: "/dev/null")
+			persistent.persistentStoreDescriptions.first?.type = NSInMemoryStoreType
+		} else {
+			for description in persistent.persistentStoreDescriptions {
+				description.shouldMigrateStoreAutomatically = true
+				description.shouldInferMappingModelAutomatically = true
 			}
 		}
-		
-		if let error = _loadStoresSync() {
+		if let error = Self._loadStoresSync(persistent) {
+			// A temporary view context keeps recovery UI alive. Never destroy the
+			// existing user store (including its WAL) on a migration/load error.
+			let recovery = NSPersistentContainer(name: "Feather")
+			recovery.persistentStoreDescriptions.first?.type = NSInMemoryStoreType
+			_ = Self._loadStoresSync(recovery)
+			container = recovery
+			isStoreAvailable = false
 			_logger.error("Core Data load failed: \(error.localizedDescription, privacy: .public)")
-			if !inMemory {
-				_recoverPersistentStore()
-				if let retryError = _loadStoresSync() {
-					_logger.error("Core Data retry failed: \(retryError.localizedDescription, privacy: .public). Falling back to in-memory.")
-					_fallbackToInMemoryStore()
-					_ = _loadStoresSync()
-				}
-			}
+		} else {
+			container = persistent
+			isStoreAvailable = true
 		}
 		
 		container.viewContext.automaticallyMergesChangesFromParent = true
 	}
 	
-	private func _loadStoresSync() -> NSError? {
+	private static func _loadStoresSync(_ container: NSPersistentContainer) -> NSError? {
 		var loadError: NSError?
 		let group = DispatchGroup()
 		group.enter()
@@ -52,39 +55,22 @@ final class Storage: ObservableObject {
 		return loadError
 	}
 	
-	private func _recoverPersistentStore() {
-		for description in container.persistentStoreDescriptions {
-			guard let url = description.url else { continue }
-			do {
-				try container.persistentStoreCoordinator.destroyPersistentStore(at: url, type: .sqlite)
-				_logger.notice("Destroyed persistent store at \(url.path, privacy: .public)")
-			} catch {
-				_logger.error("Failed to destroy store: \(error.localizedDescription, privacy: .public)")
-				try? FileManager.default.removeItem(at: url)
-				let wal = URL(fileURLWithPath: url.path + "-wal")
-				let shm = URL(fileURLWithPath: url.path + "-shm")
-				try? FileManager.default.removeItem(at: wal)
-				try? FileManager.default.removeItem(at: shm)
-			}
-		}
-	}
-	
-	private func _fallbackToInMemoryStore() {
-		if let description = container.persistentStoreDescriptions.first {
-			description.url = URL(fileURLWithPath: "/dev/null")
-		}
-	}
-	
 	var context: NSManagedObjectContext {
 		container.viewContext
 	}
 	
 	func saveContext() {
         DispatchQueue.main.async {
-            if self.context.hasChanges {
+            if self.isStoreAvailable && self.context.hasChanges {
                 try? self.context.save()
             }
         }
+	}
+
+	@MainActor
+	func flushBeforeSelfUpdate() throws {
+		guard isStoreAvailable else { throw NSError(domain: NSCocoaErrorDomain, code: NSPersistentStoreOpenError) }
+		if context.hasChanges { try context.save() }
 	}
 	
 	func clearContext<T: NSManagedObject>(request: NSFetchRequest<T>) {

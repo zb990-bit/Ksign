@@ -2,15 +2,21 @@
 //  AppUpdatePromptView.swift
 //  Ksign
 //
-//  更新提示弹窗：立即更新 / 稍后再说（无手动下载 IPA）。
+//  版本提示与自更新确认；保留原下载入口。
 //
 
 import SwiftUI
 
 struct AppUpdatePromptView: View {
 	let info: AppUpdateInfo
+	let hasCredential: Bool
+	let isWorking: Bool
+	let status: String?
 	var onUpdate: () -> Void
+	var onSelfUpdate: (String) -> Void
 	var onLater: () -> Void
+	@State private var showConsent = false
+	@State private var credential = ""
 
 	var body: some View {
 		ZStack {
@@ -72,8 +78,40 @@ struct AppUpdatePromptView: View {
 				.padding(.horizontal, 20)
 
 				VStack(spacing: 12) {
-					Button(action: onUpdate) {
-						Text("立即更新")
+					if showConsent {
+						Text("继续后，可玩签会验证签名并将匹配的 P12、描述文件和密码发送给 kyq.kyzsapp.com，仅用于签署本次更新。")
+							.font(.caption)
+							.foregroundStyle(.secondary)
+							.fixedSize(horizontal: false, vertical: true)
+						SecureField(hasCredential ? "更换设备更新凭证（选填）" : "请输入 KYQ 设备更新凭证", text: $credential)
+							.textInputAutocapitalization(.never)
+							.autocorrectionDisabled()
+							.textFieldStyle(.roundedBorder)
+							.disabled(isWorking)
+					}
+					if let status {
+						HStack(spacing: 8) {
+							if isWorking { ProgressView() }
+							Text(status)
+								.font(.footnote)
+								.foregroundStyle(.secondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+						.accessibilityElement(children: .combine)
+					}
+					Button {
+						if info.selfUpdate {
+							if showConsent {
+								onSelfUpdate(credential)
+								credential = ""
+							} else {
+								showConsent = true
+							}
+						} else {
+							onUpdate()
+						}
+					} label: {
+						Text(showConsent ? (status == nil ? "同意并检查更新" : "继续更新 / 查询") : "立即更新")
 							.font(.subheadline.weight(.semibold))
 							.frame(maxWidth: .infinity)
 							.padding(.vertical, 10)
@@ -84,8 +122,14 @@ struct AppUpdatePromptView: View {
 							)
 					}
 					.buttonStyle(.plain)
-					.disabled(info.url == nil)
-					.opacity(info.url == nil ? 0.45 : 1)
+					.disabled(isWorking || (!info.selfUpdate && info.url == nil))
+					.opacity(isWorking || (!info.selfUpdate && info.url == nil) ? 0.45 : 1)
+
+					if info.selfUpdate && info.url != nil {
+						Button("使用原下载入口", action: onUpdate)
+							.font(.subheadline)
+							.disabled(isWorking)
+					}
 
 					Button(action: onLater) {
 						Text("稍后再说")
@@ -95,6 +139,7 @@ struct AppUpdatePromptView: View {
 							.padding(.vertical, 6)
 					}
 					.buttonStyle(.plain)
+					.disabled(isWorking)
 				}
 				.padding(.horizontal, 20)
 				.padding(.top, 16)

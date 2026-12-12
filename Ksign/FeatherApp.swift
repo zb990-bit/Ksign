@@ -25,6 +25,15 @@ struct FeatherApp: App {
 	var body: some Scene {
 		WindowGroup {
 			ZStack {
+				if !storage.isStoreAvailable {
+					VStack(spacing: 12) {
+						Text("无法读取本地资料库").font(.headline)
+						Text("原有数据库和文件已保留。请勿卸载可玩签；关闭后重试，或联系支持恢复。")
+							.multilineTextAlignment(.center)
+							.foregroundStyle(.secondary)
+					}
+					.padding(28)
+				} else {
 				VStack {
 					ExtractHeaderView(extractManager: extractManager)
 						.transition(.move(edge: .top).combined(with: .opacity))
@@ -48,19 +57,34 @@ struct FeatherApp: App {
 				if deviceGate.blockResult == nil, let update = appUpdate.pending {
 					AppUpdatePromptView(
 						info: update,
+						hasCredential: appUpdate.hasSelfUpdateCredential,
+						isWorking: appUpdate.isSelfUpdating,
+						status: appUpdate.selfUpdateMessage,
 						onUpdate: { appUpdate.openUpdate() },
+						onSelfUpdate: { appUpdate.beginSelfUpdate(credential: $0) },
 						onLater: { appUpdate.dismissLater() }
 					)
+					.id(update.version + "+" + (update.build ?? ""))
 					.transition(.opacity)
 					.zIndex(40)
+				}
 				}
 			}
 			.animation(.easeOut(duration: 0.25), value: _showLaunchSplash)
 			.animation(.easeOut(duration: 0.2), value: appUpdate.pending)
+			.alert("可玩签已更新", isPresented: Binding(
+				get: { appUpdate.completedSelfUpdate != nil },
+				set: { if !$0 { appUpdate.dismissCompletedSelfUpdate() } }
+			)) {
+				Button("好") { appUpdate.dismissCompletedSelfUpdate() }
+			} message: {
+				Text("已启动版本 \(appUpdate.completedSelfUpdate ?? "")，本地资料库已成功打开。")
+			}
 			.onReceive(accentColorManager.objectWillChange) { _ in
 				accentColorManager.updateGlobalTintColor()
 			}
 			.onAppear {
+				guard storage.isStoreAvailable else { return }
 				accentColorManager.updateGlobalTintColor()
 				if logsManager.isCapturing { logsManager.startCapture() }
 				deviceGate.checkOnLaunch()
@@ -78,6 +102,7 @@ struct FeatherApp: App {
 				}
 			}
 			.onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+				guard storage.isStoreAvailable else { return }
 				_ = SharedInboxImporter.importPending(showAlert: true)
 			}
 			.onChange(of: deviceGate.blockResult) { block in
@@ -226,6 +251,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		AppRuntimeGuard.start()
         
 		_createPipeline()
+		guard Storage.shared.isStoreAvailable else { return true }
         _createSourcesDirectory()
 		// 分享收件箱由 onAppear / 回前台 / import-shared 统一导入（带弹窗），避免此处静默抢先导致双导入
         
@@ -248,17 +274,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// 默认安装：国内服务器 + 仅 localhost（一次性迁移，之后用户可自行改）
+    /// 注册默认值，不改写旧版本中用户已保存的选择。
     private func _applyInstallDefaultsIfNeeded() {
-        let migrationKey = "install.defaults.domestic_server_20261106"
         UserDefaults.standard.register(defaults: [
             "Feather.serverMethod": 2,
             "Feather.ipFix": true,
         ])
-        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
-        UserDefaults.standard.set(2, forKey: "Feather.serverMethod")
-        UserDefaults.standard.set(true, forKey: "Feather.ipFix")
-        UserDefaults.standard.set(true, forKey: migrationKey)
     }
 
     /// 把签包装入的绑定 UDID 同步到 UserDefaults，供设置页展示
@@ -358,8 +379,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             }
             
             let destinationURL = serverDirectory.appendingPathComponent(fileName)
-            
-            try? fileManager.removeItem(at: destinationURL)
+            guard !fileManager.fileExists(atPath: destinationURL.path) else { continue }
             
             do {
                 try fileManager.copyItem(at: bundleURL, to: destinationURL)
@@ -421,7 +441,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                         p12URL: p12Url,
                         provisionURL: provisionUrl,
                         p12Password: password,
-                        certificateName: certName,
+                        certificateName: certName
                     ) { _ in
                         
                     }
@@ -438,6 +458,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
 #if SERVER
     private func _downloadSSLCertificates() {
+        let directory = URL.documentsDirectory.appendingPathComponent("App/Server")
+        let names = ["server.crt", "server.pem", "commonName.txt"]
+        guard !names.contains(where: {
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }) else { return }
         let serverURL = "https://backloop.dev/pack.json"
         
         FR.downloadSSLCertificates(from: serverURL) { success in

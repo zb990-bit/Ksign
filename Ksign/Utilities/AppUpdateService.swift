@@ -11,20 +11,72 @@ import Combine
 
 struct AppUpdateInfo: Equatable {
 	let version: String
+	let build: String?
 	let title: String
 	let subtitle: String
 	let changelog: String
 	let url: URL?
+	let selfUpdate: Bool
 }
 
 @MainActor
 final class AppUpdateService: ObservableObject {
 	static let shared = AppUpdateService()
 
+	enum CheckStatus: Equatable {
+		case idle, checking, checked, failed
+	}
+
+	@Published private(set) var latestRelease: AppUpdateInfo?
+	@Published private(set) var checkStatus: CheckStatus = .idle
 	@Published private(set) var pending: AppUpdateInfo?
+	@Published private(set) var isSelfUpdating = false
+	@Published private(set) var selfUpdateMessage: String?
+	@Published private(set) var completedSelfUpdate: String?
 
 	private static let skippedVersionKey = "kyq.appUpdate.skippedVersion"
+	private static let attemptKey = "kyq.appUpdate.attempt.v1"
 	private var didStart = false
+	private var checkTask: Task<Void, Never>?
+	private var skippedKey: String {
+		pending.map(Self.skipKey) ?? ""
+	}
+
+	private struct Attempt: Codable {
+		let id: String
+		let version: String
+		let build: String
+		let startedAt: Date
+		var handedOff = false
+	}
+
+	private var attempt: Attempt? {
+		get {
+			guard let data = UserDefaults.standard.data(forKey: Self.attemptKey) else { return nil }
+			return try? JSONDecoder().decode(Attempt.self, from: data)
+		}
+		set {
+			if let newValue, let data = try? JSONEncoder().encode(newValue) {
+				UserDefaults.standard.set(data, forKey: Self.attemptKey)
+			} else {
+				UserDefaults.standard.removeObject(forKey: Self.attemptKey)
+			}
+		}
+	}
+
+	static var installedBuild: String {
+		Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+	}
+
+	// Browsing Settings must still show an update after dismissing its popup.
+	var availableUpdate: AppUpdateInfo? {
+		guard let info = latestRelease else { return nil }
+		let local = Bundle.main.version
+		let isNewer = info.build.map {
+			SelfUpdateRelease.newer(version: info.version, build: $0, thanVersion: local, thanBuild: Self.installedBuild)
+		} ?? Self.isVersion(info.version, newerThan: local)
+		return isNewer ? info : nil
+	}
 
 	private let endpoints: [URL] = [
 		URL(string: "https://i.kyzsalist.cn/api/app-update.php")!,
@@ -34,50 +86,209 @@ final class AppUpdateService: ObservableObject {
 	func checkOnLaunch() {
 		guard !didStart else { return }
 		didStart = true
-		Task { await refresh() }
+		if let saved = attempt, Storage.shared.isStoreAvailable,
+		   SelfUpdateRelease.reached(version: Bundle.main.version, build: Self.installedBuild,
+									 targetVersion: saved.version, targetBuild: saved.build) {
+			attempt = nil
+			if saved.handedOff { completedSelfUpdate = Bundle.main.version }
+		}
+		Task {
+			await refresh()
+			guard checkStatus == .checked, let info = availableUpdate,
+			      UserDefaults.standard.string(forKey: Self.skippedVersionKey) != Self.skipKey(info)
+			else { return }
+			showAvailableUpdate()
+		}
 	}
 
 	func refresh() async {
-		do {
-			guard let info = try await fetchRemote() else {
-				pending = nil
-				return
-			}
-			let local = Bundle.main.version
-			guard Self.isVersion(info.version, newerThan: local) else {
-				pending = nil
-				return
-			}
-			let skipped = UserDefaults.standard.string(forKey: Self.skippedVersionKey) ?? ""
-			if skipped == info.version {
-				pending = nil
-				return
-			}
-			pending = info
-		} catch {
-			// 网络失败不打扰
-			pending = nil
+		if let checkTask {
+			await checkTask.value
+			return
 		}
+		checkStatus = .checking
+		let task = Task {
+			defer { checkTask = nil }
+			do {
+				latestRelease = try await fetchRemote()
+				checkStatus = .checked
+			} catch {
+				// Keep the last known release if the network is unavailable.
+				checkStatus = .failed
+			}
+		}
+		checkTask = task
+		await task.value
+	}
+
+	func showAvailableUpdate() {
+		guard pending == nil, !isSelfUpdating, let info = availableUpdate else { return }
+		pending = info
 	}
 
 	func dismissLater() {
-		if let v = pending?.version {
-			UserDefaults.standard.set(v, forKey: Self.skippedVersionKey)
+		guard !isSelfUpdating else { return }
+		if pending != nil {
+			UserDefaults.standard.set(skippedKey, forKey: Self.skippedVersionKey)
 		}
 		pending = nil
+		selfUpdateMessage = nil
 	}
 
 	func openUpdate() {
+		guard !isSelfUpdating else { return }
 		guard let info = pending else { return }
 		guard let url = info.url else { return }
 		Self.openURL(url, versionHint: info.version)
 		pending = nil
+		selfUpdateMessage = nil
 	}
 
-	/// 设置页版本卡：优先用 i 站 app-update 下发的默认更新/下载地址，失败回落官网。
+	var hasSelfUpdateCredential: Bool { SelfUpdateCredential.read() != nil }
+
+	func dismissCompletedSelfUpdate() { completedSelfUpdate = nil }
+
+	func beginSelfUpdate(credential enteredCredential: String) {
+		guard !isSelfUpdating, pending?.selfUpdate == true else { return }
+		isSelfUpdating = true
+		selfUpdateMessage = "正在检查更新资格…"
+		Task {
+			defer { isSelfUpdating = false }
+			do {
+				try await performSelfUpdate(enteredCredential: enteredCredential)
+			} catch {
+				selfUpdateMessage = (error as? LocalizedError)?.errorDescription
+					?? "暂时无法连接 KYQ。当前可玩签和本地数据未改动。"
+			}
+		}
+	}
+
+	private func performSelfUpdate(enteredCredential: String) async throws {
+		let typed = enteredCredential.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let credential = typed.isEmpty ? SelfUpdateCredential.read() : typed,
+		      SelfUpdateCredential.isValid(credential) else { throw SelfUpdateAPIError(code: "credential_required") }
+		let api = SelfUpdateKYQ()
+
+		if let saved = attempt {
+			do {
+				let reply = try await waitForJob(api, id: saved.id, credential: credential)
+				try await handOff(reply, for: saved)
+			} catch let error as SelfUpdateAPIError {
+				if Self.shouldClearAttempt(error, saved: saved) { attempt = nil }
+				throw error
+			}
+			return
+		}
+
+		guard let udid = BoundDeviceUDID.current else {
+			throw SelfUpdateAPIError(code: "device_denied")
+		}
+		let material = try SelfUpdateSigningIdentity.resolve(udid: udid)
+		let release = try await api.preflight(
+			udid: udid, version: Bundle.main.version, build: Self.installedBuild,
+			identity: material.identity, credential: credential
+		)
+		guard let token = release.uploadToken, let version = release.version, let build = release.build,
+		      SelfUpdateRelease.newer(version: version, build: build, thanVersion: Bundle.main.version,
+									 thanBuild: Self.installedBuild) else {
+			throw SelfUpdateAPIError(code: "no_update")
+		}
+		if let advertised = pending,
+		   !SelfUpdateRelease.reached(version: version, build: build,
+									 targetVersion: advertised.version, targetBuild: advertised.build ?? "0") {
+			throw SelfUpdateAPIError(code: "release_unavailable")
+		}
+		if !typed.isEmpty { try SelfUpdateCredential.store(credential) }
+		// Check the local store before acquiring a short-lived install artifact.
+		do { try Storage.shared.flushBeforeSelfUpdate() }
+		catch { throw SelfUpdateAPIError(code: "local_save") }
+		let saved = Attempt(id: UUID().uuidString.lowercased(), version: version, build: build, startedAt: Date())
+		attempt = saved
+		selfUpdateMessage = "KYQ 正在准备签名更新包…"
+
+		do {
+			let reply: SelfUpdateKYQ.Response
+			do {
+				reply = try await api.sign(material, uploadToken: token, id: saved.id, credential: credential)
+			} catch let error as SelfUpdateAPIError where error.code == "busy" {
+				// KYQ reports busy before accepting an upload. A new user action
+				// can take a new ticket without waiting for a nonexistent job.
+				attempt = nil
+				throw error
+			} catch let error as SelfUpdateAPIError where !["pending", "rate_limited"].contains(error.code) {
+				if Self.shouldClearAttempt(error, saved: saved) { attempt = nil }
+				throw error
+			} catch {
+				// An interrupted HTTP response is not proof the upload failed.
+				let recovered = try await waitForJob(api, id: saved.id, credential: credential)
+				try await handOff(recovered, for: saved)
+				return
+			}
+			let ready = reply.status == "pending"
+				? try await waitForJob(api, id: saved.id, credential: credential) : reply
+			try await handOff(ready, for: saved)
+		} catch let error as SelfUpdateAPIError {
+			if Self.shouldClearAttempt(error, saved: saved) { attempt = nil }
+			throw error
+		}
+	}
+
+	private func waitForJob(_ api: SelfUpdateKYQ, id: String, credential: String) async throws -> SelfUpdateKYQ.Response {
+		var last = SelfUpdateAPIError(code: "pending")
+		for i in 0..<4 {
+			if i > 0 { try await Task.sleep(nanoseconds: UInt64(i) * 2_000_000_000) }
+			do {
+				let response = try await api.status(id: id, credential: credential)
+				if response.status == "ready" { return response }
+				guard response.status == "pending" else {
+					throw SelfUpdateAPIError(code: response.code ?? "sign_failed")
+				}
+				last = SelfUpdateAPIError(code: "pending")
+			} catch let error as SelfUpdateAPIError where error.code == "not_found" {
+				last = SelfUpdateAPIError(code: "unknown_upload_result")
+			} catch is URLError {
+				last = SelfUpdateAPIError(code: "unknown_upload_result")
+			}
+		}
+		throw last
+	}
+
+	private static func shouldClearAttempt(_ error: SelfUpdateAPIError, saved: Attempt) -> Bool {
+		switch error.code {
+		case "pending", "busy", "rate_limited", "cannot_open", "local_save",
+		     "unauthorized", "invalid_token", "forbidden":
+			return false
+		case "not_found", "unknown_upload_result":
+			// A user can retry from the beginning after an unconfirmed request has
+			// had ample time to appear. Never resend during the same user action.
+			return Date().timeIntervalSince(saved.startedAt) > 180
+		default:
+			return true
+		}
+	}
+
+	private func handOff(_ response: SelfUpdateKYQ.Response, for saved: Attempt) async throws {
+		guard response.status == "ready", response.version == saved.version,
+		      response.build == saved.build, let manifest = response.manifestURL else {
+			throw SelfUpdateAPIError(code: "invalid_manifest")
+		}
+		let link = try SelfUpdateKYQ.installURL(for: manifest)
+		do { try Storage.shared.flushBeforeSelfUpdate() }
+		catch { throw SelfUpdateAPIError(code: "local_save") }
+		var submitted = saved
+		submitted.handedOff = true
+		attempt = submitted
+		guard await UIApplication.shared.open(link) else {
+			attempt = saved
+			throw SelfUpdateAPIError(code: "cannot_open")
+		}
+		selfUpdateMessage = "已交给 iOS 安装。请按系统提示操作，完成后重新打开可玩签。"
+	}
+
+	/// 关于应用页的手动下载入口：优先用 i 站地址，失败回落官网。
 	func openConfiguredSite() async {
-		if let pendingURL = pending?.url {
-			Self.openURL(pendingURL, versionHint: pending?.version)
+		if let release = pending ?? latestRelease, let url = release.url {
+			Self.openURL(url, versionHint: release.version)
 			return
 		}
 		if let remoteURL = try? await fetchConfiguredURL() {
@@ -173,11 +384,18 @@ final class AppUpdateService: ObservableObject {
 		}
 		return AppUpdateInfo(
 			version: version,
+			build: obj["build"] as? String,
 			title: title.isEmpty ? "发现新版本" : title,
 			subtitle: subtitle.isEmpty ? "有更新可用" : subtitle,
 			changelog: changelog,
-			url: url
+			url: url,
+			selfUpdate: (obj["self_update"] as? Bool) == true
 		)
+	}
+
+	private static func skipKey(_ info: AppUpdateInfo) -> String {
+		guard let build = info.build else { return info.version }
+		return "\(info.version)+\(build)"
 	}
 
 	/// 简易 semver / 点分数字比较：remote > local

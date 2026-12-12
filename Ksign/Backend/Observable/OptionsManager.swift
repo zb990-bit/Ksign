@@ -16,14 +16,14 @@ class OptionsManager: ObservableObject {
 	private let _key = "signing_options"
 	
 	init() {
-		if let data = UserDefaults.standard.data(forKey: _key),
-		   let savedOptions = try? JSONDecoder().decode(Options.self, from: data) {
-			self.options = savedOptions
+		if let data = UserDefaults.standard.data(forKey: _key) {
+			// Loading a new version must not rewrite earlier settings on decode
+			// failure or force a new default on an existing user.
+			self.options = (try? JSONDecoder().decode(Options.self, from: data)) ?? .defaultOptions
 		} else {
 			self.options = Options.defaultOptions
-			self.saveOptions()
+			_applyDefaultSigningTogglesIfNeeded()
 		}
-		_applyDefaultSigningTogglesIfNeeded()
 	}
 
 	/// One-time alignment for requested default toggles (does not wipe other options).

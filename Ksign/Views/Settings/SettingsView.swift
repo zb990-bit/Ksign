@@ -92,7 +92,9 @@ struct SettingsView: View {
 				// 模块二：通用（原杂项 + 外观修改 + 重置）
 				_generalSection()
 
-				_appVersionCard()
+				Section {
+					AboutAppSettingsLink(update: .shared)
+				}
 
             }
 			.nbCompactGroupedList()
@@ -213,44 +215,5 @@ extension SettingsView {
 				Label("重置管理", systemImage: "trash")
 			}
 		}
-	}
-
-	/// 底部版本卡：点击打开 i 站配置的默认更新/下载地址（失败则回落官网）
-	@ViewBuilder
-	private func _appVersionCard() -> some View {
-		Section {
-			Button {
-				Task { @MainActor in
-					await AppUpdateService.shared.openConfiguredSite()
-				}
-			} label: {
-				HStack(spacing: 12) {
-					Image(uiImage: Self._currentAppIcon())
-						.appIconStyle(size: 36)
-
-					Text(Bundle.main.name)
-						.font(.body.weight(.semibold))
-						.foregroundStyle(.primary)
-						.lineLimit(1)
-
-					Spacer(minLength: 8)
-
-					Text(Bundle.main.version)
-						.font(.subheadline.monospacedDigit())
-						.foregroundStyle(.secondary)
-				}
-				.padding(.vertical, 4)
-				.frame(minHeight: 36)
-				.contentShape(Rectangle())
-			}
-			.buttonStyle(.plain)
-			.accessibilityElement(children: .combine)
-			.accessibilityLabel("\(Bundle.main.name) \(Bundle.main.version)")
-			.accessibilityHint("打开可玩签官网 / 更新页")
-		}
-	}
-
-	private static func _currentAppIcon() -> UIImage {
-		AppIconImage.current()
 	}
 }
