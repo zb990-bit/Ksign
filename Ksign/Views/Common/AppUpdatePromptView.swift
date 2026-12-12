@@ -16,7 +16,6 @@ struct AppUpdatePromptView: View {
 	var onLater: () -> Void
 
 	@ObservedObject private var accent = AccentColorManager.shared
-	@State private var showConsent = false
 	@State private var appeared = false
 	@State private var sheetHeight: CGFloat = 420
 
@@ -147,12 +146,6 @@ struct AppUpdatePromptView: View {
 
 	private var actions: some View {
 		VStack(spacing: 8) {
-			if showConsent {
-				Text("继续后，可玩签会验证签名并将匹配的 P12、描述文件和密码发送给 kyq.kyzsapp.com，仅用于签署本次更新。")
-					.font(.caption)
-					.foregroundStyle(.secondary)
-					.fixedSize(horizontal: false, vertical: true)
-			}
 			if let status {
 				HStack(spacing: 8) {
 					if isWorking { ProgressView().tint(theme) }
@@ -166,16 +159,12 @@ struct AppUpdatePromptView: View {
 
 			Button {
 				if info.selfUpdate {
-					if showConsent {
-						onSelfUpdate()
-					} else {
-						showConsent = true
-					}
+					onSelfUpdate()
 				} else {
 					onUpdate()
 				}
 			} label: {
-				Text(showConsent ? (status == nil ? "同意并检查更新" : "继续更新 / 查询") : "立即更新")
+				Text(status == nil ? "立即更新" : "继续更新 / 查询")
 					.font(.subheadline.weight(.semibold))
 					.frame(maxWidth: .infinity)
 					.padding(.vertical, 11)
