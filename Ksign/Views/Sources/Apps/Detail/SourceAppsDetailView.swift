@@ -27,7 +27,7 @@ struct SourceAppsDetailView: View {
 	var app: ASRepository.App
 
 	private let contentBackground = Color(uiColor: .systemBackground)
-	private let contentCornerRadius: CGFloat = 10
+	private let contentCornerRadius: CGFloat = 26
 	
     var body: some View {
 		ScrollView {

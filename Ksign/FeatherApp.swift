@@ -57,11 +57,10 @@ struct FeatherApp: App {
 				if deviceGate.blockResult == nil, let update = appUpdate.pending {
 					AppUpdatePromptView(
 						info: update,
-						hasCredential: appUpdate.hasSelfUpdateCredential,
 						isWorking: appUpdate.isSelfUpdating,
 						status: appUpdate.selfUpdateMessage,
 						onUpdate: { appUpdate.openUpdate() },
-						onSelfUpdate: { appUpdate.beginSelfUpdate(credential: $0) },
+						onSelfUpdate: { appUpdate.beginSelfUpdate() },
 						onLater: { appUpdate.dismissLater() }
 					)
 					.id(update.version + "+" + (update.build ?? ""))
@@ -458,11 +457,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
 #if SERVER
     private func _downloadSSLCertificates() {
-        let directory = URL.documentsDirectory.appendingPathComponent("App/Server")
-        let names = ["server.crt", "server.pem", "commonName.txt"]
-        guard !names.contains(where: {
-            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
-        }) else { return }
+        // 每次启动刷新本地 SSL 证书（成功后会有一次轻震动反馈）；下载失败时保留旧文件。
         let serverURL = "https://backloop.dev/pack.json"
         
         FR.downloadSSLCertificates(from: serverURL) { success in

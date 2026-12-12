@@ -144,34 +144,45 @@ final class AppUpdateService: ObservableObject {
 		selfUpdateMessage = nil
 	}
 
-	var hasSelfUpdateCredential: Bool { SelfUpdateCredential.read() != nil }
-
 	func dismissCompletedSelfUpdate() { completedSelfUpdate = nil }
 
-	func beginSelfUpdate(credential enteredCredential: String) {
+	/// 证书与描述文件尚未上传（资格检查阶段）时为 false；一旦开始上传或恢复任务即为 true。
+	private var selfUpdateSigningStarted = false
+
+	func beginSelfUpdate() {
 		guard !isSelfUpdating, pending?.selfUpdate == true else { return }
 		isSelfUpdating = true
+		selfUpdateSigningStarted = false
 		selfUpdateMessage = "正在检查更新资格…"
 		Task {
 			defer { isSelfUpdating = false }
 			do {
-				try await performSelfUpdate(enteredCredential: enteredCredential)
+				try await performSelfUpdate()
 			} catch {
+				// 设备无资格、KYQ 暂不可用等：尚未上传任何证书时，直接走后台设置的原更新地址。
+				let code = (error as? SelfUpdateAPIError)?.code
+				let keepsMessage = ["local_save", "busy", "rate_limited", "pending"].contains(code ?? "")
+				if !selfUpdateSigningStarted, !keepsMessage, pending?.url != nil {
+					isSelfUpdating = false
+					openUpdate()
+					return
+				}
 				selfUpdateMessage = (error as? LocalizedError)?.errorDescription
 					?? "暂时无法连接 KYQ。当前可玩签和本地数据未改动。"
 			}
 		}
 	}
 
-	private func performSelfUpdate(enteredCredential: String) async throws {
-		let typed = enteredCredential.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard let credential = typed.isEmpty ? SelfUpdateCredential.read() : typed,
-		      SelfUpdateCredential.isValid(credential) else { throw SelfUpdateAPIError(code: "credential_required") }
+	private func performSelfUpdate() async throws {
+		guard let udid = BoundDeviceUDID.current else {
+			throw SelfUpdateAPIError(code: "device_denied")
+		}
 		let api = SelfUpdateKYQ()
 
 		if let saved = attempt {
+			selfUpdateSigningStarted = true
 			do {
-				let reply = try await waitForJob(api, id: saved.id, credential: credential)
+				let reply = try await waitForJob(api, id: saved.id, udid: udid)
 				try await handOff(reply, for: saved)
 			} catch let error as SelfUpdateAPIError {
 				if Self.shouldClearAttempt(error, saved: saved) { attempt = nil }
@@ -180,13 +191,10 @@ final class AppUpdateService: ObservableObject {
 			return
 		}
 
-		guard let udid = BoundDeviceUDID.current else {
-			throw SelfUpdateAPIError(code: "device_denied")
-		}
 		let material = try SelfUpdateSigningIdentity.resolve(udid: udid)
 		let release = try await api.preflight(
 			udid: udid, version: Bundle.main.version, build: Self.installedBuild,
-			identity: material.identity, credential: credential
+			identity: material.identity
 		)
 		guard let token = release.uploadToken, let version = release.version, let build = release.build,
 		      SelfUpdateRelease.newer(version: version, build: build, thanVersion: Bundle.main.version,
@@ -198,18 +206,18 @@ final class AppUpdateService: ObservableObject {
 									 targetVersion: advertised.version, targetBuild: advertised.build ?? "0") {
 			throw SelfUpdateAPIError(code: "release_unavailable")
 		}
-		if !typed.isEmpty { try SelfUpdateCredential.store(credential) }
 		// Check the local store before acquiring a short-lived install artifact.
 		do { try Storage.shared.flushBeforeSelfUpdate() }
 		catch { throw SelfUpdateAPIError(code: "local_save") }
 		let saved = Attempt(id: UUID().uuidString.lowercased(), version: version, build: build, startedAt: Date())
 		attempt = saved
+		selfUpdateSigningStarted = true
 		selfUpdateMessage = "KYQ 正在准备签名更新包…"
 
 		do {
 			let reply: SelfUpdateKYQ.Response
 			do {
-				reply = try await api.sign(material, uploadToken: token, id: saved.id, credential: credential)
+				reply = try await api.sign(material, uploadToken: token, id: saved.id, udid: udid)
 			} catch let error as SelfUpdateAPIError where error.code == "busy" {
 				// KYQ reports busy before accepting an upload. A new user action
 				// can take a new ticket without waiting for a nonexistent job.
@@ -220,12 +228,12 @@ final class AppUpdateService: ObservableObject {
 				throw error
 			} catch {
 				// An interrupted HTTP response is not proof the upload failed.
-				let recovered = try await waitForJob(api, id: saved.id, credential: credential)
+				let recovered = try await waitForJob(api, id: saved.id, udid: udid)
 				try await handOff(recovered, for: saved)
 				return
 			}
 			let ready = reply.status == "pending"
-				? try await waitForJob(api, id: saved.id, credential: credential) : reply
+				? try await waitForJob(api, id: saved.id, udid: udid) : reply
 			try await handOff(ready, for: saved)
 		} catch let error as SelfUpdateAPIError {
 			if Self.shouldClearAttempt(error, saved: saved) { attempt = nil }
@@ -233,12 +241,12 @@ final class AppUpdateService: ObservableObject {
 		}
 	}
 
-	private func waitForJob(_ api: SelfUpdateKYQ, id: String, credential: String) async throws -> SelfUpdateKYQ.Response {
+	private func waitForJob(_ api: SelfUpdateKYQ, id: String, udid: String) async throws -> SelfUpdateKYQ.Response {
 		var last = SelfUpdateAPIError(code: "pending")
 		for i in 0..<4 {
 			if i > 0 { try await Task.sleep(nanoseconds: UInt64(i) * 2_000_000_000) }
 			do {
-				let response = try await api.status(id: id, credential: credential)
+				let response = try await api.status(id: id, udid: udid)
 				if response.status == "ready" { return response }
 				guard response.status == "pending" else {
 					throw SelfUpdateAPIError(code: response.code ?? "sign_failed")

@@ -9,14 +9,12 @@ import SwiftUI
 
 struct AppUpdatePromptView: View {
 	let info: AppUpdateInfo
-	let hasCredential: Bool
 	let isWorking: Bool
 	let status: String?
 	var onUpdate: () -> Void
-	var onSelfUpdate: (String) -> Void
+	var onSelfUpdate: () -> Void
 	var onLater: () -> Void
 	@State private var showConsent = false
-	@State private var credential = ""
 
 	var body: some View {
 		ZStack {
@@ -83,11 +81,6 @@ struct AppUpdatePromptView: View {
 							.font(.caption)
 							.foregroundStyle(.secondary)
 							.fixedSize(horizontal: false, vertical: true)
-						SecureField(hasCredential ? "更换设备更新凭证（选填）" : "请输入 KYQ 设备更新凭证", text: $credential)
-							.textInputAutocapitalization(.never)
-							.autocorrectionDisabled()
-							.textFieldStyle(.roundedBorder)
-							.disabled(isWorking)
 					}
 					if let status {
 						HStack(spacing: 8) {
@@ -102,8 +95,7 @@ struct AppUpdatePromptView: View {
 					Button {
 						if info.selfUpdate {
 							if showConsent {
-								onSelfUpdate(credential)
-								credential = ""
+								onSelfUpdate()
 							} else {
 								showConsent = true
 							}

@@ -33,7 +33,6 @@ struct AboutAppSettingsLink: View {
 struct AboutAppView: View {
 	@ObservedObject var update: AppUpdateService
 	@State private var signingCertificateRecognized: Bool?
-	@State private var openingDownload = false
 
 	var body: some View {
 		List {
@@ -81,15 +80,6 @@ struct AboutAppView: View {
 				if let release = update.availableUpdate, release.selfUpdate || release.url != nil {
 					Button("立即更新") { update.showAvailableUpdate() }
 				}
-
-				Button("打开下载页") {
-					openingDownload = true
-					Task {
-						defer { openingDownload = false }
-						await update.openConfiguredSite()
-					}
-				}
-				.disabled(openingDownload)
 			}
 		}
 		.listStyle(.insetGrouped)
@@ -143,8 +133,7 @@ struct AboutAppView: View {
 		case .failed:
 			return "暂时无法检查更新，请稍后重试。"
 		case .checked:
-			if update.latestRelease == nil { return "暂未发布更新信息。" }
-			return update.availableUpdate == nil ? "没有可用更新。" : nil
+			return update.latestRelease == nil ? "暂未发布更新信息。" : nil
 		}
 	}
 }

@@ -6,8 +6,8 @@ struct SelfUpdateAPIError: LocalizedError {
 
 	var errorDescription: String? {
 		switch code.lowercased() {
-		case "credential_required", "unauthorized", "invalid_token", "forbidden":
-			return "无法验证设备更新凭证，请确认或重新输入 KYQ 发放的凭证。"
+		case "unauthorized", "invalid_token", "forbidden":
+			return "无法验证本设备，请确认设备已在 KYQ 登记。"
 		case "disabled", "unavailable", "release_unavailable", "not_found":
 			return "KYQ 自更新暂不可用，可使用原下载入口。"
 		case "no_update":
@@ -18,7 +18,9 @@ struct SelfUpdateAPIError: LocalizedError {
 		     "profile_mismatch", "profile_trust_failed", "extension_profile_required", "identity_mismatch",
 		     "unsupported_identity", "unsupported_profile", "output_invalid":
 			return "证书、描述文件或扩展权限与当前安装不兼容，未开始覆盖安装。"
-		case "pending", "busy", "rate_limited":
+		case "rate_limited":
+			return "操作过于频繁，请稍后再试。"
+		case "pending", "busy":
 			return "更新任务尚未完成，请稍后点击继续查询。"
 		case "unknown_upload_result":
 			return "暂未确认签名任务结果。可继续查询，不会自动重复上传证书。"
@@ -64,45 +66,6 @@ enum SelfUpdateRelease {
 			if l != r { return l > r ? 1 : -1 }
 		}
 		return 0
-	}
-}
-
-enum SelfUpdateCredential {
-	private static var query: [String: Any] {
-		[kSecClass as String: kSecClassGenericPassword,
-		 kSecAttrService as String: "com.kyq.playablesign.self-update",
-		 kSecAttrAccount as String: "device"]
-	}
-
-	static func read() -> String? {
-		var lookup = query
-		lookup[kSecReturnData as String] = true
-		lookup[kSecMatchLimit as String] = kSecMatchLimitOne
-		var result: CFTypeRef?
-		guard SecItemCopyMatching(lookup as CFDictionary, &result) == errSecSuccess,
-		      let data = result as? Data else { return nil }
-		return String(data: data, encoding: .utf8)
-	}
-
-	static func store(_ credential: String) throws {
-		let data = Data(credential.utf8)
-		let update = [kSecValueData as String: data]
-		let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
-		if status == errSecSuccess { return }
-		guard status == errSecItemNotFound else { throw SelfUpdateAPIError(code: "local_save") }
-		var item = query
-		item[kSecValueData as String] = data
-		item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-		guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
-			throw SelfUpdateAPIError(code: "local_save")
-		}
-	}
-
-	static func isValid(_ credential: String) -> Bool {
-		(32...256).contains(credential.utf8.count) && credential.utf8.allSatisfy {
-			(48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
-				|| $0 == 45 || $0 == 95 || $0 == 46
-		}
 	}
 }
 
@@ -157,15 +120,15 @@ final class SelfUpdateKYQ {
 
 	deinit { session.finishTasksAndInvalidate() }
 
-	func preflight(udid: String, version: String, build: String, identity: SelfUpdateIdentity, credential: String) async throws -> Response {
-		var request = try request("preflight", method: "POST", credential: credential)
+	func preflight(udid: String, version: String, build: String, identity: SelfUpdateIdentity) async throws -> Response {
+		var request = try request("preflight", method: "POST", udid: udid)
 		request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 		request.httpBody = try JSONEncoder().encode(Preflight(udid: udid, version: version, build: build, identity: identity))
 		return try await fetch(request)
 	}
 
-	func sign(_ material: SelfUpdateSigningMaterial, uploadToken: String, id: String, credential: String) async throws -> Response {
-		var request = try request("sign", method: "POST", credential: credential, timeout: 125)
+	func sign(_ material: SelfUpdateSigningMaterial, uploadToken: String, id: String, udid: String) async throws -> Response {
+		var request = try request("sign", method: "POST", udid: udid, timeout: 125)
 		let boundary = "KYQ-" + UUID().uuidString
 		request.setValue(id, forHTTPHeaderField: "Idempotency-Key")
 		request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -194,17 +157,14 @@ final class SelfUpdateKYQ {
 		add("upload_token", value: Data(uploadToken.utf8))
 		add("p12", value: try data(material.p12URL, max: 512 * 1024), filename: "identity.p12")
 		add("profile", value: try data(material.profileURL, max: 2 * 1024 * 1024), filename: "profile.mobileprovision")
-		if let url = material.extensionProfileURL {
-			add("extension_profile", value: try data(url, max: 2 * 1024 * 1024), filename: "extension.mobileprovision")
-		}
 		add("password", value: Data(material.password.utf8))
 		body.append(Data("--\(boundary)--\r\n".utf8))
 		request.httpBody = body
 		return try await fetch(request)
 	}
 
-	func status(id: String, credential: String) async throws -> Response {
-		try await fetch(request("status", method: "GET", credential: credential, query: [.init(name: "request_id", value: id)]))
+	func status(id: String, udid: String) async throws -> Response {
+		try await fetch(request("status", method: "GET", udid: udid, query: [.init(name: "request_id", value: id)]))
 	}
 
 	static func installURL(for manifest: URL) throws -> URL {
@@ -221,18 +181,19 @@ final class SelfUpdateKYQ {
 		return result
 	}
 
-	private func request(_ action: String, method: String, credential: String, timeout: TimeInterval = 15, query: [URLQueryItem] = []) throws -> URLRequest {
+	private func request(_ action: String, method: String, udid: String, timeout: TimeInterval = 15, query: [URLQueryItem] = []) throws -> URLRequest {
 		var parts = URLComponents()
 		parts.scheme = "https"
 		parts.host = Self.host
 		parts.path = Self.path
 		parts.queryItems = [.init(name: "action", value: action)] + query
-		guard let url = parts.url, SelfUpdateCredential.isValid(credential) else {
-			throw SelfUpdateAPIError(code: "credential_required")
+		guard let url = parts.url, !udid.isEmpty, udid.utf8.count <= 64,
+		      udid.utf8.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 70) || ($0 >= 97 && $0 <= 102) || $0 == 45 }) else {
+			throw SelfUpdateAPIError(code: "device_denied")
 		}
 		var result = URLRequest(url: url, timeoutInterval: timeout)
 		result.httpMethod = method
-		result.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
+		result.setValue(udid, forHTTPHeaderField: "X-KYQ-UDID")
 		result.setValue("application/json", forHTTPHeaderField: "Accept")
 		return result
 	}
