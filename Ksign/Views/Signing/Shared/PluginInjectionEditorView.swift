@@ -113,8 +113,6 @@ struct PluginInjectionEditorView: View {
 			FileImporterRepresentableView(
 				allowedContentTypes: _pluginImportTypes,
 				allowsMultipleSelection: true,
-				// 保留原路径，点进 .framework 后仍能沿路径找回整个包
-				asCopy: false,
 				onDocumentsPicked: { urls in
 					_importTweaks(urls: urls)
 				}
@@ -202,10 +200,12 @@ struct PluginInjectionEditorView: View {
 		.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
 	}
 
-	/// 不用 public.item，也不用系统的 com.apple.framework。
-	/// 那是可浏览的 bundle，iOS 17+ 一点就会进入目录。这里只用声明为 package 的类型。
+	/// 不用 public.item，也不用系统的 com.apple.framework，避免 iOS 17+ 点进目录。
+	/// .dylib 实际是 unix 可执行文件，符合 public.data；.framework 按 package 整包选中。
 	private var _pluginImportTypes: [UTType] {
 		let types: [UTType] = [
+			.data,
+			.package,
 			.tweakFramework,
 			.tweakBundle,
 			.dylib,

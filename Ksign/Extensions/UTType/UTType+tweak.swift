@@ -8,28 +8,27 @@
 import UniformTypeIdentifiers
 
 extension UTType {
+	/// 按后缀匹配。Mach-O 会被识别成 public.unix-executable，不能只用 Info.plist 里的自定义标识。
 	static var dylib: UTType {
-		UTType("nya.asami.dylib")
+		UTType(filenameExtension: "dylib", conformingTo: .data)
 			?? UTType(filenameExtension: "dylib")!
 	}
 
 	static var deb: UTType {
-		UTType("nya.asami.deb")
+		UTType(filenameExtension: "deb", conformingTo: .data)
 			?? UTType(filenameExtension: "deb")!
 	}
 
-	/// 目录型插件。必须符合 com.apple.package，否则 iOS 17+ 的文件选择器会进入目录而不是选中它。
+	/// 按后缀匹配，并符合 package，这样选择器会选中整个 .framework，而不是进入目录。
 	static var tweakFramework: UTType {
-		UTType("nya.asami.framework")
+		UTType(filenameExtension: "framework", conformingTo: .package)
 			?? UTType(tag: "framework", tagClass: .filenameExtension, conformingTo: .package)
-			?? UTType(filenameExtension: "framework", conformingTo: .package)
-			?? UTType(filenameExtension: "framework")!
+			?? .package
 	}
 
 	static var tweakBundle: UTType {
-		UTType("nya.asami.plugin-bundle")
+		UTType(filenameExtension: "bundle", conformingTo: .package)
 			?? UTType(tag: "bundle", tagClass: .filenameExtension, conformingTo: .package)
-			?? UTType(filenameExtension: "bundle", conformingTo: .package)
-			?? UTType(filenameExtension: "bundle")!
+			?? .package
 	}
 }
