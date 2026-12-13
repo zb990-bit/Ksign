@@ -112,7 +112,7 @@ struct PluginInjectionEditorView: View {
 		.sheet(isPresented: $_isAddingPresenting) {
 			FileImporterRepresentableView(
 				allowedContentTypes: _pluginImportTypes,
-				allowsMultipleSelection: true,
+				allowsMultipleSelection: _allowsMultiplePluginSelection,
 				onDocumentsPicked: { urls in
 					_importTweaks(urls: urls)
 				}
@@ -198,6 +198,15 @@ struct PluginInjectionEditorView: View {
 			return ext == "dylib" || ext == "deb" || ext == "framework" || ext == "bundle"
 		}
 		.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+	}
+
+	/// iOS 17 及以上多选时，系统会把 package（.framework / .bundle）置灰。
+	/// 改成一次选一个，整包可以点中；要加多个就再点一次加号。iOS 16 仍可多选。
+	private var _allowsMultiplePluginSelection: Bool {
+		if #available(iOS 17, *) {
+			return false
+		}
+		return true
 	}
 
 	/// 不用 public.item，也不用系统的 com.apple.framework，避免 iOS 17+ 点进目录。
