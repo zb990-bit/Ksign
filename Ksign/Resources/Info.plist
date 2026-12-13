@@ -116,6 +116,31 @@
 				<string>nya.asami.dylib</string>
 			</array>
 		</dict>
+		<!-- iOS 17+ 文件选择器会进入未声明为 package 的 .framework/.bundle。声明为包后可整包选中。 -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Framework Plugin</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>nya.asami.framework</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Bundle Plugin</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>nya.asami.plugin-bundle</string>
+			</array>
+		</dict>
 		<dict>
 			<key>CFBundleTypeIconFile</key>
 			<string>ksign_extension</string>
@@ -321,6 +346,40 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/octet-stream</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.package</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Framework Plugin</string>
+			<key>UTTypeIdentifier</key>
+			<string>nya.asami.framework</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>framework</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.package</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Bundle Plugin</string>
+			<key>UTTypeIdentifier</key>
+			<string>nya.asami.plugin-bundle</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>bundle</string>
 				</array>
 			</dict>
 		</dict>

@@ -7,6 +7,7 @@
 
 import SwiftUI
 import NimbleViews
+import Zip
 
 /// Edits inject parameters and a list of plugin basenames under the Tweaks directory.
 struct PluginInjectionEditorView: View {
@@ -109,8 +110,10 @@ struct PluginInjectionEditorView: View {
 		}
 		.sheet(isPresented: $_isAddingPresenting) {
 			FileImporterRepresentableView(
-				allowedContentTypes: [.item],
+				allowedContentTypes: _pluginImportTypes,
 				allowsMultipleSelection: true,
+				// 保留原路径，点进 .framework 后仍能沿路径找回整个包
+				asCopy: false,
 				onDocumentsPicked: { urls in
 					_importTweaks(urls: urls)
 				}
@@ -198,6 +201,20 @@ struct PluginInjectionEditorView: View {
 		.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
 	}
 
+	/// 不用 public.item，也不用系统的 com.apple.framework。
+	/// 那是可浏览的 bundle，iOS 17+ 一点就会进入目录。这里只用声明为 package 的类型。
+	private var _pluginImportTypes: [UTType] {
+		let types: [UTType] = [
+			.tweakFramework,
+			.tweakBundle,
+			.dylib,
+			.deb,
+			.zip,
+		]
+		var seen = Set<String>()
+		return types.filter { seen.insert($0.identifier).inserted }
+	}
+
 	private func _importTweaks(urls: [URL]) {
 		guard !urls.isEmpty else { return }
 		let tweaksDir = FileManager.default.tweaks
@@ -208,24 +225,157 @@ struct PluginInjectionEditorView: View {
 			return
 		}
 
-		let allowedExtensions = Set(["dylib", "deb", "framework", "bundle"])
+		var seen = Set<String>()
 		for url in urls {
-			let ext = url.pathExtension.lowercased()
-			guard allowedExtensions.contains(ext) else { continue }
-			let destinationURL = tweaksDir.appendingPathComponent(url.lastPathComponent)
-			do {
-				if FileManager.default.fileExists(atPath: destinationURL.path) {
-					try FileManager.default.removeItem(at: destinationURL)
-				}
-				try FileManager.default.copyItem(at: url, to: destinationURL)
-				let name = destinationURL.lastPathComponent
-				if !selectedFileNames.contains(name) {
-					selectedFileNames.append(name)
-				}
-			} catch {
-				print("Error copying tweak file: \(error)")
+			let started = url.startAccessingSecurityScopedResource()
+			_importOne(url, into: tweaksDir, seen: &seen)
+			if started {
+				url.stopAccessingSecurityScopedResource()
 			}
 		}
 		_loadTweaks()
+	}
+
+	private func _importOne(_ url: URL, into tweaksDir: URL, seen: inout Set<String>) {
+		if let bundle = _enclosingPluginBundle(of: url) {
+			let bundleAccess = bundle.startAccessingSecurityScopedResource()
+			let key = bundle.lastPathComponent.lowercased()
+			_copyPlugin(from: bundle, to: tweaksDir, seen: &seen)
+			if bundleAccess {
+				bundle.stopAccessingSecurityScopedResource()
+			}
+			let pickedBundle = bundle.standardizedFileURL.resolvingSymlinksInPath().path
+				== url.standardizedFileURL.resolvingSymlinksInPath().path
+			if seen.contains(key) || pickedBundle {
+				return
+			}
+		}
+
+		let ext = url.pathExtension.lowercased()
+		// 远程插件是压缩包；手动选到 .framework/.zip 文件时同样先解出整个包。
+		if ext == "zip" || ((ext == "framework" || ext == "bundle") && !_isDirectory(url)) {
+			let extracted = _unzipPluginPayloads(at: url)
+			defer { _removeTweakZipRoot(of: extracted.first) }
+			for item in extracted {
+				if let bundle = _enclosingPluginBundle(of: item) {
+					_copyPlugin(from: bundle, to: tweaksDir, seen: &seen)
+				} else {
+					_copyPlugin(from: item, to: tweaksDir, seen: &seen)
+				}
+			}
+			return
+		}
+
+		guard ext == "dylib" || ext == "deb" else { return }
+		_copyPlugin(from: url, to: tweaksDir, seen: &seen)
+	}
+
+	/// 选中包本身，或点进包内的可执行文件 / Info.plist 时，都回到 .framework / .bundle 根目录。
+	private func _enclosingPluginBundle(of url: URL) -> URL? {
+		var current = url.standardizedFileURL.resolvingSymlinksInPath()
+		for _ in 0..<8 {
+			let ext = current.pathExtension.lowercased()
+			if ext == "framework" || ext == "bundle", _isDirectory(current) {
+				return current
+			}
+			let parent = current.deletingLastPathComponent()
+			if parent.path == current.path { break }
+			current = parent
+		}
+		return nil
+	}
+
+	private func _isDirectory(_ url: URL) -> Bool {
+		var isDir: ObjCBool = false
+		return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+	}
+
+	private func _copyPlugin(from source: URL, to tweaksDir: URL, seen: inout Set<String>) {
+		let name = source.lastPathComponent
+		let key = name.lowercased()
+		guard seen.insert(key).inserted else { return }
+		let destinationURL = tweaksDir.appendingPathComponent(name)
+		do {
+			try _coordinatedCopy(from: source, to: destinationURL)
+			if !selectedFileNames.contains(name) {
+				selectedFileNames.append(name)
+			}
+		} catch {
+			seen.remove(key)
+			print("Error copying tweak file: \(error)")
+		}
+	}
+
+	private func _coordinatedCopy(from source: URL, to destination: URL) throws {
+		var coordError: NSError?
+		var copyError: Error?
+		NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &coordError) { readURL in
+			do {
+				if FileManager.default.fileExists(atPath: destination.path) {
+					try FileManager.default.removeItem(at: destination)
+				}
+				try FileManager.default.copyItem(at: readURL, to: destination)
+			} catch {
+				copyError = error
+			}
+		}
+		if let coordError { throw coordError }
+		if let copyError { throw copyError }
+	}
+
+	private func _unzipPluginPayloads(at zipURL: URL) -> [URL] {
+		let out = FileManager.default.temporaryDirectory
+			.appendingPathComponent("TweakZip_\(UUID().uuidString)", isDirectory: true)
+		do {
+			try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+			try Zip.unzipFile(zipURL, destination: out, overwrite: true, password: nil, progress: nil)
+		} catch {
+			print("Error unzipping tweak: \(error)")
+			try? FileManager.default.removeItem(at: out)
+			return []
+		}
+		let found = _collectInjectables(in: out)
+		if found.isEmpty {
+			try? FileManager.default.removeItem(at: out)
+		}
+		return found
+	}
+
+	private func _removeTweakZipRoot(of url: URL?) {
+		guard var current = url else { return }
+		while !current.lastPathComponent.hasPrefix("TweakZip_") {
+			let parent = current.deletingLastPathComponent()
+			if parent.path == current.path { return }
+			current = parent
+		}
+		try? FileManager.default.removeItem(at: current)
+	}
+
+	/// 与远程插件一致：优先整个 .framework / .bundle 目录，不再拆进包内文件。
+	private func _collectInjectables(in root: URL) -> [URL] {
+		guard let enumerator = FileManager.default.enumerator(
+			at: root,
+			includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+			options: [.skipsHiddenFiles]
+		) else { return [] }
+
+		var bundles: [URL] = []
+		var files: [URL] = []
+		for case let url as URL in enumerator {
+			let name = url.lastPathComponent
+			if name.hasPrefix(".") || name == "__MACOSX" || url.pathComponents.contains("__MACOSX") {
+				continue
+			}
+			let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+			if values?.isSymbolicLink == true { continue }
+			let ext = url.pathExtension.lowercased()
+			if (ext == "framework" || ext == "bundle"), values?.isDirectory == true {
+				bundles.append(url)
+				enumerator.skipDescendants()
+			} else if (ext == "dylib" || ext == "deb"), values?.isDirectory != true {
+				files.append(url)
+			}
+		}
+		return bundles.isEmpty ? files : bundles
 	}
 }
