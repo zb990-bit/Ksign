@@ -127,10 +127,10 @@ struct SourcesView: View {
 			}
 			.refreshable {
 				await viewModel.fetchSources(_sources, refresh: true)
-				await _recommended.refresh()
+				await DefaultSourceBootstrap.reconcile()
 			}
 			.task {
-				await _recommended.refresh()
+				await DefaultSourceBootstrap.reconcile()
 			}
 		}
 		.task(id: _sources.map(\.objectID)) {
@@ -196,6 +196,7 @@ struct SourcesView: View {
 				}
 				await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
 					Storage.shared.addSource(url, repository: data, id: id) { _ in
+						ServerSourceLedger.rememberRecommendedAdd(item.url)
 						SourcesViewModel.shared.applyPreloaded(data, for: url, payload: payload)
 						cont.resume()
 					}

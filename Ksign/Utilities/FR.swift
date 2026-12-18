@@ -221,6 +221,7 @@ enum FR {
 	static func handleSource(
 		_ urlString: String,
 		silent: Bool = false,
+		origin: SourceAddOrigin = .user,
 		competion: @escaping () -> Void
 	) {
 		guard let url = URL(string: urlString) else {
@@ -250,6 +251,12 @@ enum FR {
 				await MainActor.run {
 					if !Storage.shared.sourceExists(id) {
 						Storage.shared.addSource(url, repository: data, id: id) { _ in
+							switch origin {
+							case .user:
+								ServerSourceLedger.markUserOwned(urlString)
+							case .managedDefault:
+								ServerSourceLedger.markManagedDefault(urlString)
+							}
 							// 立即灌入 ViewModel，避免返回应用商店仍空白直到杀进程
 							SourcesViewModel.shared.applyPreloaded(data, for: url, payload: payload)
 							Task {

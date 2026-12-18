@@ -122,6 +122,7 @@ struct SourcesAddView: View {
 				guard !repositories.isEmpty else { return }
 				Storage.shared.addSources(repos: repositories) { _ in
 					for (url, repo) in repositories {
+						ServerSourceLedger.markUserOwned(url.absoluteString)
 						SourcesViewModel.shared.applyPreloaded(repo, for: url)
 					}
 					Task {

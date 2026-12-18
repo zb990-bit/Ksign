@@ -29,10 +29,17 @@ struct AppstoreView: View {
 		}
 	}
 	
-	/// 首次安装：等默认源 bootstrap 完成再拉列表，避免一直转圈到杀进程才好。
+	/// 已有源时立刻拉软件列表，默认源和推荐源对齐在旁边做。
+	/// 本地还没有源时，只等默认源加上，不等推荐源。
 	private func _bootstrapAndFetch() async {
-		_ = await DefaultSourceBootstrap.ensureDefaultSource()
-		
+		let needsDefaultSource = Storage.shared.getSources().isEmpty
+		if needsDefaultSource {
+			await DefaultSourceBootstrap.syncDefaultSource()
+			Task { await RecommendedSourcesService.shared.refresh() }
+		} else {
+			Task { await DefaultSourceBootstrap.reconcile() }
+		}
+
 		// FetchRequest 偶发晚于 Core Data 写入；短暂重试 Storage
 		var list = Array(_sources)
 		if list.isEmpty {
@@ -43,9 +50,11 @@ struct AppstoreView: View {
 			}
 		}
 		guard !list.isEmpty else { return }
-		
-		// 等一拍，确保签包装入的 UDID 已同步到 UserDefaults
-		try? await Task.sleep(nanoseconds: 150_000_000)
+
+		// 首次加上默认源时等一拍，确保签包装入的 UDID 已同步到 UserDefaults
+		if needsDefaultSource {
+			try? await Task.sleep(nanoseconds: 150_000_000)
+		}
 		await _viewModel.fetchSources(list, refresh: true)
 	}
 }

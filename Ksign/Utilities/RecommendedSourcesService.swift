@@ -28,13 +28,30 @@ final class RecommendedSourcesService: ObservableObject {
 		URL(string: "https://i.kyzsalist.cn/api/recommended-sources")!,
 	]
 
+	private var refreshTask: Task<Void, Never>?
+
 	func refresh() async {
+		if let refreshTask {
+			await refreshTask.value
+			return
+		}
+		let task = Task { @MainActor in
+			await self._refreshBody()
+		}
+		refreshTask = task
+		await task.value
+		refreshTask = nil
+	}
+
+	private func _refreshBody() async {
 		isLoading = true
 		defer { isLoading = false }
 		do {
-			items = try await fetchRemote()
+			let fetched = try await fetchRemote()
+			items = fetched
+			// 接口成功才对齐。失败时保留已添加的源和上次推荐列表。
+			ServerSourceLedger.applyRecommendedList(fetched.map(\.url))
 		} catch {
-			// 失败保持旧列表或清空均可；网络失败不打扰
 			if items.isEmpty {
 				items = []
 			}
@@ -59,7 +76,7 @@ final class RecommendedSourcesService: ObservableObject {
 			}
 		}
 		if let lastError { throw lastError }
-		return []
+		throw URLError(.badServerResponse)
 	}
 
 	private static func parse(_ data: Data) throws -> [RecommendedSourceItem] {
