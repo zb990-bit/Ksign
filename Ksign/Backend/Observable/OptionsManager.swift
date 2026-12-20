@@ -120,6 +120,10 @@ struct Options: Codable, Equatable {
 	var removeFiles: [String]
 	/// If app should have filesharing forcefully enabled
 	var fileSharing: Bool
+	/// Rewrite broken icon references that make the home-screen icon blank. nil = off.
+	var fixWhiteIcon: Bool?
+	/// Disable AppIcon Dark / Tintable renditions in Assets.car. nil = on.
+	var fixDarkIcon: Bool?
 	/// If app should have iTunes filesharing forcefully enabled
 	var itunesFileSharing: Bool
 	/// If app should have Pro Motion enabled (may not be needed)
@@ -191,6 +195,8 @@ struct Options: Codable, Equatable {
 		disInjectionFiles: [],
 		removeFiles: [],
 		fileSharing: true,
+		fixWhiteIcon: false,
+		fixDarkIcon: true,
 		itunesFileSharing: false,
 		proMotion: false,
 		gameMode: false,
@@ -222,6 +228,18 @@ struct Options: Codable, Equatable {
 		selectedPluginGroupId: nil
 	)
 	
+	/// White-icon repair. Missing saved values stay off.
+	var isFixWhiteIconOn: Bool {
+		get { fixWhiteIcon ?? false }
+		set { fixWhiteIcon = newValue }
+	}
+
+	/// Dark-icon repair. Missing saved values stay on.
+	var isFixDarkIconOn: Bool {
+		get { fixDarkIcon ?? true }
+		set { fixDarkIcon = newValue }
+	}
+
 	/// Effective ordered tags for IPA filename generation.
 	var effectiveIPAFilenameTags: [IPAFilenameTag] {
 		get { ipaFilenameTags ?? IPAFilenameTag.defaultSelection }

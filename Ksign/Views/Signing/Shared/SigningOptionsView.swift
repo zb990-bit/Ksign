@@ -119,6 +119,18 @@ struct SigningOptionsView: View {
                     isOn: $options.fileSharing,
                     temporaryValue: temporaryOptions?.fileSharing
             )
+
+            _toggle(.localized("Fix White Icon"),
+                    systemImage: "app",
+                    isOn: $options.isFixWhiteIconOn,
+                    temporaryValue: temporaryOptions?.isFixWhiteIconOn
+            )
+
+            _toggle(.localized("Fix Dark Icon"),
+                    systemImage: "moon",
+                    isOn: $options.isFixDarkIconOn,
+                    temporaryValue: temporaryOptions?.isFixDarkIconOn
+            )
             
             _toggle(.localized("iTunes File Sharing"),
                     systemImage: "music.note.list",

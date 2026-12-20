@@ -78,6 +78,16 @@ struct SigningProjectConfigView: View {
 							systemImage: "applewatch.slash",
 							isOn: $options.removeWatchPlaceholder
 						)
+						_chip(
+							title: .localized("Fix White Icon"),
+							systemImage: "app",
+							isOn: $options.isFixWhiteIconOn
+						)
+						_chip(
+							title: .localized("Fix Dark Icon"),
+							systemImage: "moon",
+							isOn: $options.isFixDarkIconOn
+						)
 					}
 
 					VStack(spacing: 0) {

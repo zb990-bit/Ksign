@@ -268,13 +268,21 @@ extension SigningView {
 					Button(.localized("Choose from Files")) { _isFilePickerPresenting = true }
 					Button(.localized("Choose from Photos")) { _isImagePickerPresenting = true }
 				} label: {
-					Group {
-						if let icon = appIcon {
-							Image(uiImage: icon)
-								.appIconStyle(size: 56)
-						} else {
-							FRAppIconView(app: app, size: 56)
+					ZStack(alignment: .bottomTrailing) {
+						Group {
+							if let icon = appIcon {
+								Image(uiImage: icon)
+									.appIconStyle(size: 56)
+							} else {
+								FRAppIconView(app: app, size: 56)
+							}
 						}
+						Image(systemName: "pencil")
+							.font(.system(size: 9, weight: .bold))
+							.foregroundStyle(.white)
+							.frame(width: 18, height: 18)
+							.background(Color.accentColor, in: Circle())
+							.offset(x: 3, y: 3)
 					}
 				}
 
@@ -297,6 +305,10 @@ extension SigningView {
 						.font(.body.weight(.semibold))
 						.foregroundStyle(Color.accentColor)
 						.frame(width: 32, height: 32)
+						.overlay(
+							Circle()
+								.strokeBorder(Color.accentColor, lineWidth: 1.5)
+						)
 				}
 				.buttonStyle(.plain)
 				.accessibilityLabel("编辑名称、标识符和版本")
@@ -306,9 +318,16 @@ extension SigningView {
 				Button {
 					_isEditingApp = true
 				} label: {
-					_chip(text: "v\(_displayVersion)", emphasized: true, showsPencil: true)
+					HStack(spacing: 3) {
+						Text("v\(_displayVersion)")
+							.font(.caption.weight(.semibold))
+						Image(systemName: "pencil")
+							.font(.caption2.weight(.semibold))
+					}
+					.foregroundStyle(Color.accentColor)
 				}
 				.buttonStyle(.plain)
+				.accessibilityLabel("编辑版本")
 
 				_chip(text: "插件 \(_temporaryOptions.injectionFiles.count)", emphasized: false, showsPencil: false)
 				_chip(text: _minimumRequirementText, emphasized: false, showsPencil: false)

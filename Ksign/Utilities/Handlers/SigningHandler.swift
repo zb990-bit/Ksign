@@ -99,6 +99,13 @@ final class SigningHandler: NSObject {
 		if let icon = appIcon {
 			try await _modifyDict(using: infoDictionary, for: icon, to: movedAppPath)
 		}
+
+		if _options.isFixWhiteIconOn {
+			AppIconRepair.fixWhiteIcon(in: movedAppPath)
+		}
+		if _options.isFixDarkIconOn {
+			AppIconRepair.fixDarkIcon(in: movedAppPath)
+		}
 		
 		if let name = _options.appName {
 			try await _modifyLocalesForName(name, for: movedAppPath)

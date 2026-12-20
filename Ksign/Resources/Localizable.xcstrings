@@ -15259,6 +15259,40 @@
         }
       }
     },
+    "Fix Dark Icon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix Dark Icon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修复深色图标"
+          }
+        }
+      }
+    },
+    "Fix White Icon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix White Icon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修复白色图标"
+          }
+        }
+      }
+    },
     "GameMode": {
       "extractionState": "manual",
       "localizations": {
