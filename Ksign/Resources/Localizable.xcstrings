@@ -10617,7 +10617,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除 URL 协议"
+            "value": "移除应用跳转"
           }
         }
       }

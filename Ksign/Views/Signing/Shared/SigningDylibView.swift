@@ -88,12 +88,15 @@ private extension SigningDylibView {
 					Text(_displayName(for: path))
 						.font(.body.weight(.semibold))
 						.foregroundStyle(removed ? .secondary : .primary)
-						.lineLimit(2)
+						.lineLimit(1)
+						.truncationMode(.tail)
 
 					Text(isFramework ? "框架 · 主程序加载" : "动态库 · 主程序加载")
 						.font(.caption)
 						.foregroundStyle(.secondary)
+						.lineLimit(1)
 				}
+				.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
 				Spacer(minLength: 8)
 
