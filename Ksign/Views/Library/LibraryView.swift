@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import CoreData
 import NimbleViews
 
@@ -113,7 +114,7 @@ struct LibraryView: View {
 			.id("\(_listEpoch.uuidString)-\(_isEditing)")
 			.listStyle(.plain)
 			.listSectionSeparator(.hidden, edges: .top)
-			.environment(\.defaultMinListRowHeight, 52)
+			.environment(\.defaultMinListRowHeight, UIScreen.main.bounds.height >= 880 ? 64 : 52)
 			.listDragSelect(
 				isEnabled: _isEditing,
 				frames: $_rowFrames,

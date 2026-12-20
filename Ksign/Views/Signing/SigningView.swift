@@ -303,28 +303,13 @@ extension SigningView {
 					Button(.localized("Choose from Files")) { _isFilePickerPresenting = true }
 					Button(.localized("Choose from Photos")) { _isImagePickerPresenting = true }
 				} label: {
-					ZStack(alignment: .bottomTrailing) {
-						Group {
-							if let icon = appIcon {
-								Image(uiImage: icon)
-									.appIconStyle(size: _layout.iconSize)
-							} else {
-								FRAppIconView(app: app, size: _layout.iconSize)
-							}
+					Group {
+						if let icon = appIcon {
+							Image(uiImage: icon)
+								.appIconStyle(size: _layout.iconSize)
+						} else {
+							FRAppIconView(app: app, size: _layout.iconSize)
 						}
-						Image(systemName: "pencil")
-							.font(.system(size: 9, weight: .bold))
-							.foregroundStyle(.white)
-							.frame(width: 18, height: 18)
-							.background(
-								Color.accentColor,
-								in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-							)
-							.overlay(
-								RoundedRectangle(cornerRadius: 6, style: .continuous)
-									.strokeBorder(Color(.secondarySystemGroupedBackground), lineWidth: 2)
-							)
-							.offset(x: 3, y: 3)
 					}
 				}
 
@@ -343,13 +328,14 @@ extension SigningView {
 				Button {
 					_isEditingApp = true
 				} label: {
-					Image(systemName: "pencil")
-						.font(.system(size: 15, weight: .semibold))
+					Text(.localized("Edit"))
+						.font(.subheadline.weight(.semibold))
 						.foregroundStyle(Color.accentColor)
-						.frame(width: 34, height: 34)
+						.padding(.horizontal, 12)
+						.frame(height: 32)
 						.background(
 							Color.accentColor.opacity(0.14),
-							in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+							in: Capsule()
 						)
 				}
 				.buttonStyle(.plain)
@@ -360,19 +346,9 @@ extension SigningView {
 				Button {
 					_isEditingApp = true
 				} label: {
-					HStack(spacing: 4) {
-						Text("v\(_displayVersion)")
-							.font(.caption.weight(.semibold))
-						Image(systemName: "pencil")
-							.font(.caption2.weight(.semibold))
-					}
-					.foregroundStyle(Color.accentColor)
-					.padding(.horizontal, 8)
-					.padding(.vertical, 4)
-					.background(
-						Color.accentColor.opacity(0.14),
-						in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-					)
+					Text("v\(_displayVersion)")
+						.font(.caption.weight(.medium))
+						.foregroundStyle(.secondary)
 				}
 				.buttonStyle(.plain)
 				.accessibilityLabel("编辑版本")

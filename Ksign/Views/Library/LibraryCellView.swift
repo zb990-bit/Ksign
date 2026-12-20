@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import NimbleExtensions
 import NimbleViews
 
@@ -29,9 +30,25 @@ struct LibraryCellView: View {
 	private var _isSelected: Bool {
 		selectedApps.contains(app.uuid ?? "")
 	}
+
+	private var _isLargeScreen: Bool {
+		UIScreen.main.bounds.height >= 880
+	}
+
+	private var _iconSize: CGFloat {
+		_isLargeScreen ? 54 : 46
+	}
+
+	private var _rowSpacing: CGFloat {
+		_isLargeScreen ? 10 : 8
+	}
+
+	private var _rowVerticalPadding: CGFloat {
+		_isLargeScreen ? 4 : 1
+	}
 	// MARK: Body
 	var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: _rowSpacing) {
 			if isEditing {
 				// 纯图标（勿包 Button）：否则会抢走下滑连选手势
 				Image(systemName: _isSelected ? "checkmark.circle.fill" : "circle")
@@ -40,7 +57,7 @@ struct LibraryCellView: View {
 					.frame(width: 28, alignment: .center)
 			}
 			
-			FRAppIconView(app: app, size: 46)
+			FRAppIconView(app: app, size: _iconSize)
 			
 			NBTitleWithSubtitleView(
 				title: app.name ?? .localized("Unknown"),
@@ -72,7 +89,7 @@ struct LibraryCellView: View {
 					.font(.caption)
 			}
 		}
-		.padding(.vertical, 1)
+		.padding(.vertical, _rowVerticalPadding)
 		.scaleEffect(_isSelected ? 0.98 : 1.0)
 		.contentShape(Rectangle())
 		.onTapGesture {
