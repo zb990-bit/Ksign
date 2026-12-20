@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import PhotosUI
 import NimbleViews
 import Zsign
@@ -27,10 +28,36 @@ struct SigningView: View {
 	@State private var _selectedPhoto: PhotosPickerItem? = nil
 	@State var appIcon: UIImage?
 	@State private var _removableDylibCount = 0
+	@State private var _pageHeight: CGFloat = UIScreen.main.bounds.height
 	@FocusState private var _focusedField: SigningEditField?
+
+	private var _layout: SigningPageLayout {
+		SigningPageLayout(availableHeight: _pageHeight)
+	}
 
 	private enum SigningEditField: Hashable {
 		case name, identifier, version
+	}
+
+	private struct SigningPageLayout {
+		let sectionSpacing: CGFloat
+		let cardPadding: CGFloat
+		let rowVerticalPadding: CGFloat
+		let iconSize: CGFloat
+		let appCardSpacing: CGFloat
+		let sectionLabelTop: CGFloat
+		let pageTopPadding: CGFloat
+
+		init(availableHeight: CGFloat) {
+			let large = availableHeight >= 880
+			sectionSpacing = large ? 14 : 8
+			cardPadding = large ? 18 : 14
+			rowVerticalPadding = large ? 17 : 14
+			iconSize = large ? 62 : 56
+			appCardSpacing = large ? 14 : 12
+			sectionLabelTop = large ? 12 : 8
+			pageTopPadding = large ? 12 : 8
+		}
 	}
 	
 	var signAndInstall: Bool = false
@@ -92,7 +119,7 @@ struct SigningView: View {
     var body: some View {
 		NBNavigationView("签名详情", displayMode: .inline) {
 			ScrollView {
-				VStack(alignment: .leading, spacing: 8) {
+				VStack(alignment: .leading, spacing: _layout.sectionSpacing) {
 					_appCard
 					_sectionLabel("签名证书")
 					_certCard
@@ -102,10 +129,18 @@ struct SigningView: View {
 					_configCard
 				}
 				.padding(.horizontal, 16)
-				.padding(.top, 8)
+				.padding(.top, _layout.pageTopPadding)
 				.padding(.bottom, 12)
 			}
-			.background(Color(.systemGroupedBackground))
+			.background {
+				GeometryReader { proxy in
+					Color(.systemGroupedBackground)
+						.onAppear { _pageHeight = UIScreen.main.bounds.height }
+						.onChange(of: proxy.size.height) { _ in
+							_pageHeight = UIScreen.main.bounds.height
+						}
+				}
+			}
 			.disabled(_isSigning)
 			.safeAreaInset(edge: .bottom) {
 				HStack(spacing: 10) {
@@ -261,7 +296,7 @@ struct SigningView: View {
 // MARK: - Extension: View
 extension SigningView {
 	private var _appCard: some View {
-		VStack(alignment: .leading, spacing: 12) {
+		VStack(alignment: .leading, spacing: _layout.appCardSpacing) {
 			HStack(spacing: 12) {
 				Menu {
 					Button(.localized("Select Alternative Icon")) { _isAltPickerPresenting = true }
@@ -272,16 +307,23 @@ extension SigningView {
 						Group {
 							if let icon = appIcon {
 								Image(uiImage: icon)
-									.appIconStyle(size: 56)
+									.appIconStyle(size: _layout.iconSize)
 							} else {
-								FRAppIconView(app: app, size: 56)
+								FRAppIconView(app: app, size: _layout.iconSize)
 							}
 						}
 						Image(systemName: "pencil")
 							.font(.system(size: 9, weight: .bold))
 							.foregroundStyle(.white)
 							.frame(width: 18, height: 18)
-							.background(Color.accentColor, in: Circle())
+							.background(
+								Color.accentColor,
+								in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+							)
+							.overlay(
+								RoundedRectangle(cornerRadius: 6, style: .continuous)
+									.strokeBorder(Color(.secondarySystemGroupedBackground), lineWidth: 2)
+							)
 							.offset(x: 3, y: 3)
 					}
 				}
@@ -302,12 +344,12 @@ extension SigningView {
 					_isEditingApp = true
 				} label: {
 					Image(systemName: "pencil")
-						.font(.body.weight(.semibold))
+						.font(.system(size: 15, weight: .semibold))
 						.foregroundStyle(Color.accentColor)
-						.frame(width: 32, height: 32)
-						.overlay(
-							Circle()
-								.strokeBorder(Color.accentColor, lineWidth: 1.5)
+						.frame(width: 34, height: 34)
+						.background(
+							Color.accentColor.opacity(0.14),
+							in: RoundedRectangle(cornerRadius: 10, style: .continuous)
 						)
 				}
 				.buttonStyle(.plain)
@@ -318,13 +360,19 @@ extension SigningView {
 				Button {
 					_isEditingApp = true
 				} label: {
-					HStack(spacing: 3) {
+					HStack(spacing: 4) {
 						Text("v\(_displayVersion)")
 							.font(.caption.weight(.semibold))
 						Image(systemName: "pencil")
 							.font(.caption2.weight(.semibold))
 					}
 					.foregroundStyle(Color.accentColor)
+					.padding(.horizontal, 8)
+					.padding(.vertical, 4)
+					.background(
+						Color.accentColor.opacity(0.14),
+						in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+					)
 				}
 				.buttonStyle(.plain)
 				.accessibilityLabel("编辑版本")
@@ -333,7 +381,7 @@ extension SigningView {
 				_chip(text: _minimumRequirementText, emphasized: false, showsPencil: false)
 			}
 		}
-		.padding(14)
+		.padding(_layout.cardPadding)
 		.background(
 			Color(.secondarySystemGroupedBackground),
 			in: RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -356,7 +404,7 @@ extension SigningView {
 					.font(.caption.weight(.semibold))
 					.foregroundStyle(.tertiary)
 			}
-			.padding(14)
+			.padding(_layout.cardPadding)
 			.background(
 				Color(.secondarySystemGroupedBackground),
 				in: RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -507,7 +555,7 @@ extension SigningView {
 			.font(.footnote)
 			.foregroundStyle(.secondary)
 			.padding(.horizontal, 4)
-			.padding(.top, 8)
+			.padding(.top, _layout.sectionLabelTop)
 	}
 
 	private func _chip(text: String, emphasized: Bool, showsPencil: Bool) -> some View {
@@ -553,8 +601,8 @@ extension SigningView {
 					.foregroundStyle(.tertiary)
 			}
 		}
-		.padding(.horizontal, 14)
-		.padding(.vertical, 14)
+		.padding(.horizontal, _layout.cardPadding)
+		.padding(.vertical, _layout.rowVerticalPadding)
 		.contentShape(Rectangle())
 	}
 
