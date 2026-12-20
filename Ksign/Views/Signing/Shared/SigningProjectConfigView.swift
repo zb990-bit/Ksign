@@ -18,9 +18,22 @@ struct SigningProjectConfigView: View {
 
 	@State private var _contentHeight: CGFloat = 420
 	@State private var _expanded = false
+	@State private var _showMoreSettings = false
+	@State private var _selectedDetent: PresentationDetent = .height(492)
 
 	private var _sheetHeight: CGFloat {
 		min(max(_contentHeight + 72, 320), 640)
+	}
+
+	private var _collapsedDetent: PresentationDetent {
+		.height(_sheetHeight)
+	}
+
+	private func _setExpanded(_ expanded: Bool) {
+		withAnimation(.spring(response: 0.42, dampingFraction: 0.9)) {
+			_expanded = expanded
+			_selectedDetent = expanded ? .large : _collapsedDetent
+		}
 	}
 
 	var body: some View {
@@ -71,7 +84,7 @@ struct SigningProjectConfigView: View {
 						if showsKeyValue {
 							SigningInfoPlistChangesView(
 								changes: $options.infoPlistChangesDict,
-								onEditorVisibility: { _expanded = $0 }
+								onEditorVisibility: { _setExpanded($0) }
 							)
 								.padding(.horizontal, 14)
 								.padding(.vertical, 12)
@@ -80,17 +93,9 @@ struct SigningProjectConfigView: View {
 								.padding(.leading, 14)
 						}
 
-						NavigationLink {
-							Form {
-								SigningOptionsView(
-									options: $options,
-									temporaryOptions: defaultOptions,
-									app: app
-								)
-							}
-							.navigationTitle(.localized("More Settings"))
-							.onAppear { _expanded = true }
-							.onDisappear { _expanded = false }
+						Button {
+							_setExpanded(true)
+							_showMoreSettings = true
 						} label: {
 							HStack(spacing: 10) {
 								Image(systemName: "slider.horizontal.3")
@@ -126,6 +131,24 @@ struct SigningProjectConfigView: View {
 			.onPreferenceChange(SigningConfigHeightKey.self) { height in
 				guard height > 0 else { return }
 				_contentHeight = height
+				if !_expanded {
+					_selectedDetent = _collapsedDetent
+				}
+			}
+			.navigationDestination(isPresented: $_showMoreSettings) {
+				Form {
+					SigningOptionsView(
+						options: $options,
+						temporaryOptions: defaultOptions,
+						app: app
+					)
+				}
+				.navigationTitle(.localized("More Settings"))
+			}
+			.onChange(of: _showMoreSettings) { showing in
+				if !showing {
+					_setExpanded(false)
+				}
 			}
 			.background(Color(.systemGroupedBackground))
 			.navigationTitle("应用配置")
@@ -138,7 +161,7 @@ struct SigningProjectConfigView: View {
 				}
 			}
 		}
-		.presentationDetents(_expanded ? [.large] : [.height(_sheetHeight)])
+		.presentationDetents([_collapsedDetent, .large], selection: $_selectedDetent)
 		.presentationDragIndicator(.visible)
 	}
 
