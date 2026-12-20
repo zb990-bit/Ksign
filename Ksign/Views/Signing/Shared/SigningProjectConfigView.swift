@@ -6,7 +6,7 @@
 import SwiftUI
 import NimbleViews
 
-/// 签名页「项目配置」：快捷开关仍写入同一份临时 Options。
+/// 签名页「应用配置」：快捷开关仍写入同一份临时 Options。
 struct SigningProjectConfigView: View {
 	@Environment(\.dismiss) private var dismiss
 
@@ -15,6 +15,13 @@ struct SigningProjectConfigView: View {
 	var defaultOptions: Options
 	/// 仅当签名选项里已配置默认 Key-Value 时显示入口。
 	var showsKeyValue: Bool
+
+	@State private var _contentHeight: CGFloat = 420
+	@State private var _expanded = false
+
+	private var _sheetHeight: CGFloat {
+		min(max(_contentHeight + 72, 320), 640)
+	}
 
 	var body: some View {
 		NavigationStack {
@@ -62,7 +69,10 @@ struct SigningProjectConfigView: View {
 
 					VStack(spacing: 0) {
 						if showsKeyValue {
-							SigningInfoPlistChangesView(changes: $options.infoPlistChangesDict)
+							SigningInfoPlistChangesView(
+								changes: $options.infoPlistChangesDict,
+								onEditorVisibility: { _expanded = $0 }
+							)
 								.padding(.horizontal, 14)
 								.padding(.vertical, 12)
 
@@ -79,6 +89,8 @@ struct SigningProjectConfigView: View {
 								)
 							}
 							.navigationTitle(.localized("More Settings"))
+							.onAppear { _expanded = true }
+							.onDisappear { _expanded = false }
 						} label: {
 							HStack(spacing: 10) {
 								Image(systemName: "slider.horizontal.3")
@@ -105,9 +117,18 @@ struct SigningProjectConfigView: View {
 				}
 				.padding(.horizontal, 16)
 				.padding(.vertical, 12)
+				.background(
+					GeometryReader { proxy in
+						Color.clear.preference(key: SigningConfigHeightKey.self, value: proxy.size.height)
+					}
+				)
+			}
+			.onPreferenceChange(SigningConfigHeightKey.self) { height in
+				guard height > 0 else { return }
+				_contentHeight = height
 			}
 			.background(Color(.systemGroupedBackground))
-			.navigationTitle("项目配置")
+			.navigationTitle("应用配置")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {
@@ -117,7 +138,7 @@ struct SigningProjectConfigView: View {
 				}
 			}
 		}
-		.presentationDetents([.medium, .large])
+		.presentationDetents(_expanded ? [.large] : [.height(_sheetHeight)])
 		.presentationDragIndicator(.visible)
 	}
 
@@ -154,5 +175,12 @@ struct SigningProjectConfigView: View {
 		.buttonStyle(.plain)
 		.accessibilityLabel(title)
 		.accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+	}
+}
+
+private struct SigningConfigHeightKey: PreferenceKey {
+	static var defaultValue: CGFloat = 0
+	static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+		value = max(value, nextValue())
 	}
 }

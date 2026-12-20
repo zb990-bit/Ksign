@@ -13,6 +13,7 @@ import NimbleViews
 // MARK: - Entry (single row)
 struct SigningInfoPlistChangesView: View {
 	@Binding var changes: [String: String]
+	var onEditorVisibility: ((Bool) -> Void)? = nil
 
 	private var _count: Int { changes.count }
 
@@ -20,6 +21,8 @@ struct SigningInfoPlistChangesView: View {
 		NavigationLink {
 			SigningInfoPlistChangesEditorView(changes: $changes)
 				.navigationTitle(.localized("Key - Value"))
+				.onAppear { onEditorVisibility?(true) }
+				.onDisappear { onEditorVisibility?(false) }
 		} label: {
 			Label {
 				_titleRow

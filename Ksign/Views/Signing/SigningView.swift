@@ -113,7 +113,7 @@ struct SigningView: View {
 						_focusedField = nil
 						_isProjectConfigPresenting = true
 					} label: {
-						Label("项目配置", systemImage: "slider.horizontal.3")
+						Label("应用配置", systemImage: "slider.horizontal.3")
 							.font(.body.weight(.semibold))
 							.frame(maxWidth: .infinity)
 							.frame(height: 50)
@@ -131,7 +131,7 @@ struct SigningView: View {
 					} label: {
 						Label(
 							.localized(_isSigning ? "Signing..." : "Start Signing"),
-							systemImage: "pencil"
+							systemImage: "hammer"
 						)
 						.font(.body.weight(.semibold))
 						.frame(maxWidth: .infinity)
@@ -399,23 +399,33 @@ extension SigningView {
 
 			Divider().padding(.leading, 48)
 
-			NavigationLink {
-				Form {
-					SigningOptionsView(
-						options: $_temporaryOptions,
-						temporaryOptions: _optionsManager.options,
-						app: app
-					)
-				}
-				.navigationTitle(.localized("More Settings"))
+			Button {
+				_temporaryOptions.removeProvisioning.toggle()
 			} label: {
 				_navRow(
-					title: .localized("More Settings"),
-					systemImage: "slider.horizontal.3",
-					trailing: nil
+					title: .localized("Remove Provisioning"),
+					systemImage: "doc.badge.gearshape",
+					trailing: _temporaryOptions.removeProvisioning ? "已开启" : "已关闭",
+					showsChevron: false
 				)
 			}
 			.buttonStyle(.plain)
+
+			if _showsDefaultKeyValue {
+				Divider().padding(.leading, 48)
+
+				NavigationLink {
+					SigningInfoPlistChangesEditorView(changes: $_temporaryOptions.infoPlistChangesDict)
+						.navigationTitle(.localized("Key - Value"))
+				} label: {
+					_navRow(
+						title: .localized("Key - Value"),
+						systemImage: "list.bullet.rectangle",
+						trailing: "\((_temporaryOptions.infoPlistChanges ?? [:]).count)"
+					)
+				}
+				.buttonStyle(.plain)
+			}
 		}
 		.background(
 			Color(.secondarySystemGroupedBackground),
