@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ImageRow: View {
     let file: FileItem
+    var size: CGFloat = 28
     
     @State private var loadedImage: UIImage?
     @State private var isLoading = true
@@ -29,7 +30,7 @@ struct ImageRow: View {
                     .font(.title2)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: size, height: size)
         .background(Color(.systemGray6))
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .onAppear {

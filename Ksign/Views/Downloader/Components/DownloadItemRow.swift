@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import AltSourceKit
 
 // Download Item Row
@@ -50,9 +51,21 @@ struct DownloadItemRow: View {
         if item.isPaused { return .paused }
         return .downloading
     }
+
+    private var _isLargeScreen: Bool {
+        UIScreen.main.bounds.height >= 880
+    }
+
+    private var _rowSpacing: CGFloat {
+        _isLargeScreen ? 12 : 10
+    }
+
+    private var _rowVerticalPadding: CGFloat {
+        _isLargeScreen ? 4 : 1
+    }
     
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: _rowSpacing) {
             if isEditing {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(isSelected ? .accentColor : .secondary)
@@ -83,7 +96,7 @@ struct DownloadItemRow: View {
                 )
             }
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, _rowVerticalPadding)
         .contentShape(Rectangle())
         .onTapGesture {
             let generator = UIImpactFeedbackGenerator(style: .light)
@@ -206,9 +219,21 @@ struct AppStoreDownloadItemRow: View {
     private var statusTint: Color {
         download.isPaused ? DownloadProgressStyle.accent : .secondary
     }
+
+    private var _isLargeScreen: Bool {
+        UIScreen.main.bounds.height >= 880
+    }
+
+    private var _rowSpacing: CGFloat {
+        _isLargeScreen ? 12 : 10
+    }
+
+    private var _rowVerticalPadding: CGFloat {
+        _isLargeScreen ? 4 : 1
+    }
     
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: _rowSpacing) {
             if isEditing {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(isSelected ? .accentColor : .secondary)
@@ -227,7 +252,7 @@ struct AppStoreDownloadItemRow: View {
                 isPaused: download.isPaused
             )
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, _rowVerticalPadding)
         .contentShape(Rectangle())
         .onTapGesture {
             let generator = UIImpactFeedbackGenerator(style: .light)
@@ -266,7 +291,15 @@ private enum DownloadProgressStyle {
     static let accent = Color(red: 1.0, green: 0.584, blue: 0.0)
     static let track = Color(red: 0.90, green: 0.88, blue: 0.85)
     static let barHeight: CGFloat = 3
-    static let badgeSize: CGFloat = 36
+    static var badgeSize: CGFloat {
+        UIScreen.main.bounds.height >= 880 ? 42 : 36
+    }
+    static var badgeIconSize: CGFloat {
+        UIScreen.main.bounds.height >= 880 ? 19 : 17
+    }
+    static var badgeCorner: CGFloat {
+        UIScreen.main.bounds.height >= 880 ? 10 : 8
+    }
 }
 
 private enum DownloadRowIconKind {
@@ -299,10 +332,10 @@ private struct DownloadRowLeadingBadge: View {
     
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: DownloadProgressStyle.badgeCorner, style: .continuous)
                 .fill(kind.tint.opacity(0.14))
             Image(systemName: kind.systemName)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: DownloadProgressStyle.badgeIconSize, weight: .semibold))
                 .foregroundColor(kind.tint)
                 .symbolRenderingMode(.hierarchical)
         }

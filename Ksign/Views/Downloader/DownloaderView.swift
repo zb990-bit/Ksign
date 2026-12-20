@@ -117,7 +117,7 @@ struct DownloaderView: View {
             .id("\(listEpoch.uuidString)-\(isEditing)")
             .listStyle(.plain)
             .listSectionSeparator(.hidden, edges: .top)
-            .environment(\.defaultMinListRowHeight, 40)
+            .environment(\.defaultMinListRowHeight, UIScreen.main.bounds.height >= 880 ? 52 : 40)
             .listDragSelect(
                 isEnabled: isEditing,
                 frames: $rowFrames,

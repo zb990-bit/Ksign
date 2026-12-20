@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct FileRow: View {
     let file: FileItem
@@ -54,9 +55,25 @@ struct FileRow: View {
     }
     
     @State private var showingConfirmationDialog = false
+
+    private var _isLargeScreen: Bool {
+        UIScreen.main.bounds.height >= 880
+    }
+
+    private var _iconSize: CGFloat {
+        _isLargeScreen ? 34 : 28
+    }
+
+    private var _rowSpacing: CGFloat {
+        _isLargeScreen ? 12 : 10
+    }
+
+    private var _rowVerticalPadding: CGFloat {
+        _isLargeScreen ? 4 : 1
+    }
     
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: _rowSpacing) {
             Group {
                 if file.isDirectory {
                     if file.isAppDirectory {
@@ -67,7 +84,7 @@ struct FileRow: View {
                             .foregroundColor(.accentColor)
                     }
                 } else if file.isImageFile {
-                    ImageRow(file: file)
+                    ImageRow(file: file, size: _iconSize)
                 } else if file.isArchive {
                     Image(systemName: "doc.zipper")
                         .foregroundColor(.accentColor)
@@ -85,8 +102,8 @@ struct FileRow: View {
                         .foregroundColor(.accentColor)
                 }
             }
-            .font(.title3)
-            .frame(width: 28, height: 28)
+            .font(_isLargeScreen ? .title2 : .title3)
+            .frame(width: _iconSize, height: _iconSize)
             .contentShape(Rectangle())
             .animation(.spring(), value: file.isDirectory)
             
@@ -135,7 +152,7 @@ struct FileRow: View {
                 }
             }
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, _rowVerticalPadding)
         .contentShape(Rectangle())
         .onTapGesture {
             if viewModel.isEditMode == .active {

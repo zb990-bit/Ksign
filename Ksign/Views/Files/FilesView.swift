@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import QuickLook
 import NimbleViews
@@ -200,7 +201,7 @@ struct FilesView: View {
         }
         .listStyle(.plain)
         .listSectionSeparator(.hidden, edges: .top)
-        .environment(\.defaultMinListRowHeight, 40)
+        .environment(\.defaultMinListRowHeight, UIScreen.main.bounds.height >= 880 ? 50 : 40)
         .environment(\.editMode, $viewModel.isEditMode)
         .navigationDestination(isPresented: Binding(
             get: { navigateToDirectoryURL != nil },
