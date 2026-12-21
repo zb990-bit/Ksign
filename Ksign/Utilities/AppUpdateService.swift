@@ -198,6 +198,10 @@ final class AppUpdateService: ObservableObject {
 			return
 		}
 
+		await waitForBoundUDID()
+		if let obj = try? await fetchRawObject(), (obj["self_update"] as? Bool) != true {
+			throw SelfUpdateAPIError(code: "device_denied")
+		}
 		let material = try SelfUpdateSigningIdentity.resolve(udid: udid)
 		let release = try await api.preflight(
 			udid: udid, version: Bundle.main.version, build: Self.installedBuild,
@@ -350,8 +354,18 @@ final class AppUpdateService: ObservableObject {
 	}
 
 	private func fetchRemote() async throws -> AppUpdateInfo? {
+		await waitForBoundUDID()
 		let obj = try await fetchRawObject()
 		return try Self.parseUpdateInfo(obj)
+	}
+
+	/// 安装包里通常立刻能读到 UDID；设置里后补的号可能稍晚，短等几次再决定在线更新资格。
+	private func waitForBoundUDID() async {
+		if BoundDeviceUDID.current != nil { return }
+		for _ in 0..<8 {
+			try? await Task.sleep(nanoseconds: 250_000_000)
+			if BoundDeviceUDID.current != nil { return }
+		}
 	}
 
 	/// 读取 i 站配置的更新/下载地址（不要求 enabled / 有新版本）。
@@ -368,10 +382,13 @@ final class AppUpdateService: ObservableObject {
 	private func fetchRawObject() async throws -> [String: Any] {
 		var lastError: Error?
 		for endpoint in endpoints {
-			var req = URLRequest(url: endpoint)
+			var req = URLRequest(url: Self.updateCheckURL(endpoint))
 			req.timeoutInterval = 12
 			req.cachePolicy = .reloadIgnoringLocalCacheData
 			req.setValue("Ksign/\(Bundle.main.version)", forHTTPHeaderField: "User-Agent")
+			if let udid = BoundDeviceUDID.current {
+				req.setValue(udid, forHTTPHeaderField: "X-Ksign-UDID")
+			}
 			do {
 				let (data, response) = try await URLSession.shared.data(for: req)
 				guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -418,6 +435,17 @@ final class AppUpdateService: ObservableObject {
 			url: url,
 			selfUpdate: (obj["self_update"] as? Bool) == true
 		)
+	}
+
+	private static func updateCheckURL(_ endpoint: URL) -> URL {
+		guard let udid = BoundDeviceUDID.current,
+		      var parts = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
+		else { return endpoint }
+		var items = parts.queryItems ?? []
+		items.removeAll { $0.name == "udid" }
+		items.append(URLQueryItem(name: "udid", value: udid))
+		parts.queryItems = items
+		return parts.url ?? endpoint
 	}
 
 	private static func skipKey(_ info: AppUpdateInfo) -> String {
