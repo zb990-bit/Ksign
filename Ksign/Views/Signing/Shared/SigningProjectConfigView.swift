@@ -13,8 +13,6 @@ struct SigningProjectConfigView: View {
 	@Binding var options: Options
 	var app: AppInfoPresentable
 	var defaultOptions: Options
-	/// 仅当签名选项里已配置默认 Key-Value 时显示入口。
-	var showsKeyValue: Bool
 
 	@State private var _contentHeight: CGFloat = 420
 	@State private var _expanded = false
@@ -63,9 +61,9 @@ struct SigningProjectConfigView: View {
 							isOn: $options.gameMode
 						)
 						_chip(
-							title: .localized("iPad Fullscreen"),
-							systemImage: "ipad.landscape",
-							isOn: $options.ipadFullscreen
+							title: .localized("ProMotion"),
+							systemImage: "speedometer",
+							isOn: $options.proMotion
 						)
 						_chip(
 							title: .localized("Remove URL Scheme"),
@@ -91,18 +89,6 @@ struct SigningProjectConfigView: View {
 					}
 
 					VStack(spacing: 0) {
-						if showsKeyValue {
-							SigningInfoPlistChangesView(
-								changes: $options.infoPlistChangesDict,
-								onEditorVisibility: { _setExpanded($0) }
-							)
-								.padding(.horizontal, 14)
-								.padding(.vertical, 12)
-
-							Divider()
-								.padding(.leading, 14)
-						}
-
 						Button {
 							_setExpanded(true)
 							_showMoreSettings = true

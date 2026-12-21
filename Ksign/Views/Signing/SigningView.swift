@@ -107,8 +107,41 @@ struct SigningView: View {
 	}
 
 	private var _minimumRequirementText: String {
-		let value = _temporaryOptions.minimumAppRequirement
-		return value == "Default" ? .localized("Default") : value
+		let override = _temporaryOptions.minimumAppRequirement
+		let version = override == "Default" ? _appMinimumOSVersion : override
+		guard let version, !version.isEmpty else {
+			return .localized("Default")
+		}
+		return _formattedMinimumOSVersion(version)
+	}
+
+	private var _appMinimumOSVersion: String? {
+		guard
+			let appDirectory = Storage.shared.getAppDirectory(for: app),
+			let info = NSDictionary(contentsOf: appDirectory.appendingPathComponent("Info.plist"))
+		else {
+			return nil
+		}
+		if let value = info["MinimumOSVersion"] as? String {
+			let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+			return trimmed.isEmpty ? nil : trimmed
+		}
+		if let value = info["MinimumOSVersion"] as? NSNumber {
+			return value.stringValue
+		}
+		return nil
+	}
+
+	private func _formattedMinimumOSVersion(_ raw: String) -> String {
+		var version = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+		if version.lowercased().hasPrefix("ios") {
+			version = String(version.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+		}
+		if version.hasSuffix("+") {
+			version = String(version.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+		}
+		guard !version.isEmpty else { return .localized("Default") }
+		return "iOS \(version)+"
 	}
 
 	private var _showsDefaultKeyValue: Bool {
@@ -214,8 +247,7 @@ struct SigningView: View {
 				SigningProjectConfigView(
 					options: $_temporaryOptions,
 					app: app,
-					defaultOptions: _optionsManager.options,
-					showsKeyValue: _showsDefaultKeyValue
+					defaultOptions: _optionsManager.options
 				)
 			}
 			.sheet(isPresented: $_isEditingApp) {
@@ -297,7 +329,7 @@ struct SigningView: View {
 extension SigningView {
 	private var _appCard: some View {
 		VStack(alignment: .leading, spacing: _layout.appCardSpacing) {
-			HStack(spacing: 12) {
+			HStack(alignment: .center, spacing: 12) {
 				Menu {
 					Button(.localized("Select Alternative Icon")) { _isAltPickerPresenting = true }
 					Button(.localized("Choose from Files")) { _isFilePickerPresenting = true }
@@ -313,33 +345,41 @@ extension SigningView {
 					}
 				}
 
-				VStack(alignment: .leading, spacing: 3) {
-					Text(_displayName)
-						.font(.title3.weight(.semibold))
-						.lineLimit(1)
-					Text(_displayIdentifier)
-						.font(.footnote)
-						.foregroundStyle(.secondary)
-						.lineLimit(1)
-				}
+				VStack(alignment: .leading, spacing: 8) {
+					HStack(spacing: 12) {
+						VStack(alignment: .leading, spacing: 3) {
+							Text(_displayName)
+								.font(.title3.weight(.semibold))
+								.lineLimit(1)
+							Text(_displayIdentifier)
+								.font(.footnote)
+								.foregroundStyle(.secondary)
+								.lineLimit(1)
+						}
 
-				Spacer(minLength: 8)
+						Spacer(minLength: 8)
 
-				Button {
-					_isEditingApp = true
-				} label: {
-					Text(.localized("Edit"))
-						.font(.subheadline.weight(.semibold))
-						.foregroundStyle(Color.accentColor)
-						.padding(.horizontal, 12)
-						.frame(height: 32)
-						.background(
-							Color.accentColor.opacity(0.14),
-							in: Capsule()
-						)
+						Button {
+							_isEditingApp = true
+						} label: {
+							Text(.localized("Edit"))
+								.font(.subheadline.weight(.semibold))
+								.foregroundStyle(Color.accentColor)
+								.padding(.horizontal, 12)
+								.frame(height: 32)
+								.background(
+									Color.accentColor.opacity(0.14),
+									in: Capsule()
+								)
+						}
+						.buttonStyle(.plain)
+						.accessibilityLabel("编辑名称、标识符和版本")
+					}
+
+					Rectangle()
+						.fill(Color(.separator).opacity(0.55))
+						.frame(height: 1 / UIScreen.main.scale)
 				}
-				.buttonStyle(.plain)
-				.accessibilityLabel("编辑名称、标识符和版本")
 			}
 
 			HStack(spacing: 8) {
@@ -347,8 +387,12 @@ extension SigningView {
 					_isEditingApp = true
 				} label: {
 					Text("v\(_displayVersion)")
-						.font(.caption.weight(.medium))
+						.font(.caption.weight(.semibold))
 						.foregroundStyle(.secondary)
+						.lineLimit(1)
+						.padding(.horizontal, 10)
+						.padding(.vertical, 6)
+						.background(Color(.tertiarySystemFill), in: Capsule())
 				}
 				.buttonStyle(.plain)
 				.accessibilityLabel("编辑版本")

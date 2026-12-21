@@ -22,17 +22,21 @@ struct CertificatesInfoEntitlementCellView: View {
 		} else if let array = value as? [Any] {
 			_makeDisclosureGroup(items: array.enumerated().map { ("\($0)", $1) })
 		} else {
-			HStack(alignment: .firstTextBaseline, spacing: 8) {
+			HStack(alignment: .center, spacing: 8) {
 				Text(_title)
 					.font(.subheadline)
 					.lineLimit(1)
 				Spacer(minLength: 8)
-				Text(_formatted(value))
-					.font(.subheadline)
-					.foregroundStyle(.secondary)
-					.lineLimit(1)
-					.minimumScaleFactor(0.75)
-					.multilineTextAlignment(.trailing)
+				if let enabled = _boolValue(value) {
+					_statusIcon(enabled: enabled)
+				} else {
+					Text(_formatted(value))
+						.font(.subheadline)
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+						.minimumScaleFactor(0.75)
+						.multilineTextAlignment(.trailing)
+				}
 			}
 			.padding(.vertical, 1)
 		}
@@ -77,5 +81,25 @@ struct CertificatesInfoEntitlementCellView: View {
 		case let string as String: return string
 		default: return String(describing: value)
 		}
+	}
+
+	private func _boolValue(_ value: Any) -> Bool? {
+		if let bool = value as? Bool { return bool }
+		if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+			return number.boolValue
+		}
+		return nil
+	}
+
+	private func _statusIcon(enabled: Bool) -> some View {
+		ZStack {
+			Circle()
+				.fill(enabled ? Color.green : Color(.systemGray3))
+			Image(systemName: enabled ? "checkmark" : "xmark")
+				.font(.system(size: 9, weight: .bold))
+				.foregroundStyle(.white)
+		}
+		.frame(width: 18, height: 18)
+		.accessibilityLabel(enabled ? "已开启" : "未开启")
 	}
 }
