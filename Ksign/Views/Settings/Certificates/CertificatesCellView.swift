@@ -23,6 +23,7 @@ struct CertificatesCellView: View {
 	var cert: CertificatePair
 	var style: Style = .card
 	var isSelected: Bool = false
+	var onShowDetail: (() -> Void)? = nil
 	
 	private var _isNormal: Bool {
 		!cert.revoked && (cert.expiration.map { $0.timeIntervalSinceNow > 0 } ?? true)
@@ -75,10 +76,25 @@ struct CertificatesCellView: View {
 					}
 				}
 				
-				Text(_teamIdentifier)
-					.font(.subheadline)
-					.foregroundStyle(.secondary)
-					.lineLimit(1)
+				HStack(alignment: .center, spacing: 8) {
+					Text(_teamIdentifier)
+						.font(.subheadline)
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+					Spacer(minLength: 4)
+					if let onShowDetail {
+						Button(action: onShowDetail) {
+							Text("详情")
+								.font(.caption.weight(.semibold))
+								.foregroundStyle(Color.accentColor)
+								.padding(.vertical, 4)
+								.padding(.leading, 8)
+								.contentShape(Rectangle())
+						}
+						.buttonStyle(.plain)
+						.accessibilityLabel("查看证书详情")
+					}
+				}
 				
 				HStack(alignment: .center, spacing: 8) {
 					Text("\(_certTypeText) · \(_statusText)")

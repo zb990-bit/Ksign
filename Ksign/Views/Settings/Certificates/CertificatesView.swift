@@ -122,36 +122,40 @@ struct CertificatesView: View {
 extension CertificatesView {
 	@ViewBuilder
 	private func _cellButton(for cert: CertificatePair, at index: Int) -> some View {
-		Button {
+		CertificatesCellView(
+			cert: cert,
+			style: .card,
+			isSelected: _selectedCertBinding.wrappedValue == index,
+			onShowDetail: _bindingSelectedCert == nil ? { _isSelectedInfoPresenting = cert } : nil
+		)
+		.padding(.horizontal, 14)
+		.padding(.vertical, 12)
+		.background(
+			RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
+				.fill(Color(uiColor: .secondarySystemGroupedBackground))
+		)
+		.overlay(
+			RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
+				.strokeBorder(
+					_selectedCertBinding.wrappedValue == index ? Color.accentColor : Color.primary.opacity(0.06),
+					lineWidth: _selectedCertBinding.wrappedValue == index ? 2 : 1
+				)
+		)
+		.contentShape(Rectangle())
+		.onTapGesture {
 			_selectedCertBinding.wrappedValue = index
-		} label: {
-			CertificatesCellView(
-				cert: cert,
-				style: .card,
-				isSelected: _selectedCertBinding.wrappedValue == index
-			)
-			.padding(.horizontal, 14)
-			.padding(.vertical, 12)
-			.background(
-				RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
-					.fill(Color(uiColor: .secondarySystemGroupedBackground))
-			)
-			.overlay(
-				RoundedRectangle(cornerRadius: _cornerRadius, style: .continuous)
-					.strokeBorder(
-						_selectedCertBinding.wrappedValue == index ? Color.accentColor : Color.primary.opacity(0.06),
-						lineWidth: _selectedCertBinding.wrappedValue == index ? 2 : 1
-					)
-			)
-			// 长按菜单保持原逻辑（详情 / 删除）
-			.contextMenu {
-				_contextActions(for: cert)
-				Divider()
-				_actions(for: cert)
-			}
-			.animation(.default, value: _selectedCertBinding.wrappedValue)
 		}
-		.buttonStyle(.plain)
+		// 长按菜单保持原逻辑（详情 / 删除）
+		.contextMenu {
+			_contextActions(for: cert)
+			Divider()
+			_actions(for: cert)
+		}
+		.animation(.default, value: _selectedCertBinding.wrappedValue)
+		.accessibilityAddTraits(.isButton)
+		.accessibilityAction {
+			_selectedCertBinding.wrappedValue = index
+		}
 	}
     
     private var _cornerRadius: CGFloat {
