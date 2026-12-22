@@ -559,12 +559,6 @@ extension SigningView {
 						_isEditingApp = false
 					}
 				}
-				ToolbarItemGroup(placement: .keyboard) {
-					Spacer()
-					Button(.localized("Done")) {
-						_focusedField = nil
-					}
-				}
 			}
 		}
 		.presentationDetents([.medium])
