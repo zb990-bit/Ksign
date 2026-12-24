@@ -26,7 +26,9 @@ struct LibraryCellView: View {
 	@Binding var selectedAppDylibsPresenting: AnyApp?
 	@Binding var selectedApps: Set<String>
 	@Binding var actionMenuApp: AnyApp?
+	@Binding var actionMenuAnchor: CGRect
 	@State private var _suppressTapAfterLongPress = false
+	@State private var _rowGlobalFrame: CGRect = .zero
 	
 	private var _isSelected: Bool {
 		selectedApps.contains(app.uuid ?? "")
@@ -93,6 +95,13 @@ struct LibraryCellView: View {
 		.padding(.vertical, _rowVerticalPadding)
 		.scaleEffect(_isSelected ? 0.98 : 1.0)
 		.contentShape(Rectangle())
+		.background(
+			GeometryReader { geo in
+				Color.clear
+					.onAppear { _rowGlobalFrame = geo.frame(in: .global) }
+					.onChange(of: geo.frame(in: .global)) { _rowGlobalFrame = $0 }
+			}
+		)
 		.onTapGesture {
 			if _suppressTapAfterLongPress {
 				_suppressTapAfterLongPress = false
@@ -101,6 +110,7 @@ struct LibraryCellView: View {
 			if isEditing {
 				_toggleSelection()
 			} else if app.isSigned {
+				actionMenuAnchor = _rowGlobalFrame
 				actionMenuApp = AnyApp(base: app)
 			} else {
 				selectedSigningAppPresenting = AnyApp(base: app, signAndInstall: true)
@@ -110,6 +120,7 @@ struct LibraryCellView: View {
 			enabled: !isEditing && !app.isSigned,
 			suppressTapAfterLongPress: $_suppressTapAfterLongPress,
 			onLongPress: {
+				actionMenuAnchor = _rowGlobalFrame
 				actionMenuApp = AnyApp(base: app)
 			}
 		))
@@ -118,13 +129,6 @@ struct LibraryCellView: View {
 				_actions(for: app)
 			}
 		}
-		.modifier(LibrarySignedContextMenuModifier(
-			enabled: !isEditing && app.isSigned,
-			app: app,
-			selectedInfoAppPresenting: $selectedInfoAppPresenting,
-			selectedSigningAppPresenting: $selectedSigningAppPresenting,
-			selectedInstallAppPresenting: $selectedInstallAppPresenting
-		))
 	}
 	
 	private var _desc: String {
@@ -168,46 +172,6 @@ private struct LibraryDownloadedLongPressModifier: ViewModifier {
 				onLongPress()
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
 					suppressTapAfterLongPress = false
-				}
-			}
-		} else {
-			content
-		}
-	}
-}
-
-// MARK: - Signed context menu（已签名长按保持原样）
-private struct LibrarySignedContextMenuModifier: ViewModifier {
-	let enabled: Bool
-	let app: AppInfoPresentable
-	@Binding var selectedInfoAppPresenting: AnyApp?
-	@Binding var selectedSigningAppPresenting: AnyApp?
-	@Binding var selectedInstallAppPresenting: AnyApp?
-
-	func body(content: Content) -> some View {
-		if enabled {
-			content.contextMenu {
-				Button(.localized("Get Info"), systemImage: "info.circle") {
-					selectedInfoAppPresenting = AnyApp(base: app)
-				}
-				Divider()
-				if let id = app.identifier {
-					Button(.localized("Open"), systemImage: "app.badge.checkmark") {
-						UIApplication.openApp(with: id)
-					}
-				}
-				Button(.localized("Install"), systemImage: "square.and.arrow.down") {
-					selectedInstallAppPresenting = AnyApp(base: app)
-				}
-				Button(.localized("Re-sign"), systemImage: "signature") {
-					selectedSigningAppPresenting = AnyApp(base: app)
-				}
-				Button(.localized("Export"), systemImage: "square.and.arrow.up") {
-					selectedInstallAppPresenting = AnyApp(base: app, archive: true)
-				}
-				Divider()
-				Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-					Storage.shared.deleteApp(for: app)
 				}
 			}
 		} else {

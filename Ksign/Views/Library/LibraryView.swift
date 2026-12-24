@@ -19,6 +19,7 @@ struct LibraryView: View {
 	@State private var _selectedInstallAppPresenting: AnyApp?
 	@State private var _selectedAppDylibsPresenting: AnyApp?
 	@State private var _actionMenuApp: AnyApp?
+	@State private var _actionMenuAnchor: CGRect = .zero
 	@State private var _isBulkSigningPresenting = false
     @State private var _isBulkInstallingPresenting = false
 	@State private var _isImportingPresenting = false
@@ -82,7 +83,8 @@ struct LibraryView: View {
 							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps,
-							actionMenuApp: $_actionMenuApp
+							actionMenuApp: $_actionMenuApp,
+							actionMenuAnchor: $_actionMenuAnchor
 						)
 						.id("imp-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
 						.listDragSelectFrame(
@@ -102,7 +104,8 @@ struct LibraryView: View {
 							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
 							selectedApps: $_selectedApps,
-							actionMenuApp: $_actionMenuApp
+							actionMenuApp: $_actionMenuApp,
+							actionMenuAnchor: $_actionMenuAnchor
 						)
 						.id("sig-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
 						.listDragSelectFrame(
@@ -116,6 +119,7 @@ struct LibraryView: View {
 			}
 			.id("\(_listEpoch.uuidString)-\(_isEditing)")
 			.listStyle(.plain)
+			.scrollDisabled(_actionMenuApp != nil)
 			.listSectionSeparator(.hidden, edges: .top)
 			.environment(\.defaultMinListRowHeight, UIScreen.main.bounds.height >= 880 ? 64 : 52)
 			.listDragSelect(
@@ -324,6 +328,7 @@ struct LibraryView: View {
                 }
             } else {
 				_actionMenuApp = nil
+				_actionMenuAnchor = .zero
 			}
         }
 		.onChange(of: _selectedTab) { _ in
@@ -331,11 +336,13 @@ struct LibraryView: View {
 			_rowFrames.removeAll()
 			_selectedApps.removeAll()
 			_actionMenuApp = nil
+			_actionMenuAnchor = .zero
 		}
 		.overlay {
 				if let menuApp = _actionMenuApp {
 					LibraryActionMenuView(
 						app: menuApp.base,
+						anchor: _actionMenuAnchor,
 						onSignAndInstall: {
 							_dismissActionMenuThen {
 								_selectedSigningAppPresenting = AnyApp(base: menuApp.base, signAndInstall: true)
@@ -353,6 +360,7 @@ struct LibraryView: View {
 						},
 						onOpen: {
 							_actionMenuApp = nil
+							_actionMenuAnchor = .zero
 							if let id = menuApp.base.identifier {
 								UIApplication.openApp(with: id)
 							}
@@ -375,10 +383,12 @@ struct LibraryView: View {
 						onDelete: {
 							let app = menuApp.base
 							_actionMenuApp = nil
+							_actionMenuAnchor = .zero
 							Storage.shared.deleteApp(for: app)
 						},
 						onDismiss: {
 							_actionMenuApp = nil
+							_actionMenuAnchor = .zero
 						}
 					)
 				}
@@ -389,6 +399,7 @@ struct LibraryView: View {
 extension LibraryView {
 	private func _dismissActionMenuThen(_ action: @escaping () -> Void) {
 		_actionMenuApp = nil
+		_actionMenuAnchor = .zero
 		DispatchQueue.main.async(execute: action)
 	}
 
