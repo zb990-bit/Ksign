@@ -25,7 +25,8 @@ struct LibraryCellView: View {
 	@Binding var selectedInstallAppPresenting: AnyApp?
 	@Binding var selectedAppDylibsPresenting: AnyApp?
 	@Binding var selectedApps: Set<String>
-	@State private var _showActionSheet = false
+	@Binding var actionMenuApp: AnyApp?
+	@State private var _suppressTapAfterLongPress = false
 	
 	private var _isSelected: Bool {
 		selectedApps.contains(app.uuid ?? "")
@@ -93,35 +94,37 @@ struct LibraryCellView: View {
 		.scaleEffect(_isSelected ? 0.98 : 1.0)
 		.contentShape(Rectangle())
 		.onTapGesture {
+			if _suppressTapAfterLongPress {
+				_suppressTapAfterLongPress = false
+				return
+			}
 			if isEditing {
 				_toggleSelection()
+			} else if app.isSigned {
+				actionMenuApp = AnyApp(base: app)
 			} else {
-				_showActionSheet = true
+				selectedSigningAppPresenting = AnyApp(base: app, signAndInstall: true)
 			}
 		}
-		.confirmationDialog(
-			app.name ?? .localized("Unknown"),
-			isPresented: $_showActionSheet,
-			titleVisibility: .visible
-		) {
-			if !isEditing {
-				_actionSheetButtons(for: app)
+		.modifier(LibraryDownloadedLongPressModifier(
+			enabled: !isEditing && !app.isSigned,
+			suppressTapAfterLongPress: $_suppressTapAfterLongPress,
+			onLongPress: {
+				actionMenuApp = AnyApp(base: app)
 			}
-		}
+		))
 		.swipeActions {
 			if !isEditing {
 				_actions(for: app)
 			}
 		}
-		.contextMenu {
-			if !isEditing {
-				_contextActions(for: app)
-				Divider()
-				_contextActionsExtra(for: app)
-				Divider()
-				_actions(for: app)
-			}
-		}
+		.modifier(LibrarySignedContextMenuModifier(
+			enabled: !isEditing && app.isSigned,
+			app: app,
+			selectedInfoAppPresenting: $selectedInfoAppPresenting,
+			selectedSigningAppPresenting: $selectedSigningAppPresenting,
+			selectedInstallAppPresenting: $selectedInstallAppPresenting
+		))
 	}
 	
 	private var _desc: String {
@@ -151,89 +154,73 @@ struct LibraryCellView: View {
 	}
 }
 
+// MARK: - Downloaded long press（已下载长按弹出原菜单）
+private struct LibraryDownloadedLongPressModifier: ViewModifier {
+	let enabled: Bool
+	@Binding var suppressTapAfterLongPress: Bool
+	var onLongPress: () -> Void
+
+	func body(content: Content) -> some View {
+		if enabled {
+			content.onLongPressGesture(minimumDuration: 0.45) {
+				suppressTapAfterLongPress = true
+				UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+				onLongPress()
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+					suppressTapAfterLongPress = false
+				}
+			}
+		} else {
+			content
+		}
+	}
+}
+
+// MARK: - Signed context menu（已签名长按保持原样）
+private struct LibrarySignedContextMenuModifier: ViewModifier {
+	let enabled: Bool
+	let app: AppInfoPresentable
+	@Binding var selectedInfoAppPresenting: AnyApp?
+	@Binding var selectedSigningAppPresenting: AnyApp?
+	@Binding var selectedInstallAppPresenting: AnyApp?
+
+	func body(content: Content) -> some View {
+		if enabled {
+			content.contextMenu {
+				Button(.localized("Get Info"), systemImage: "info.circle") {
+					selectedInfoAppPresenting = AnyApp(base: app)
+				}
+				Divider()
+				if let id = app.identifier {
+					Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+						UIApplication.openApp(with: id)
+					}
+				}
+				Button(.localized("Install"), systemImage: "square.and.arrow.down") {
+					selectedInstallAppPresenting = AnyApp(base: app)
+				}
+				Button(.localized("Re-sign"), systemImage: "signature") {
+					selectedSigningAppPresenting = AnyApp(base: app)
+				}
+				Button(.localized("Export"), systemImage: "square.and.arrow.up") {
+					selectedInstallAppPresenting = AnyApp(base: app, archive: true)
+				}
+				Divider()
+				Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+					Storage.shared.deleteApp(for: app)
+				}
+			}
+		} else {
+			content
+		}
+	}
+}
+
 // MARK: - Extension: View
 extension LibraryCellView {
 	@ViewBuilder
 	private func _actions(for app: AppInfoPresentable) -> some View {
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			Storage.shared.deleteApp(for: app)
-		}
-	}
-	
-	@ViewBuilder
-	private func _contextActions(for app: AppInfoPresentable) -> some View {
-		Button(.localized("Get Info"), systemImage: "info.circle") {
-			selectedInfoAppPresenting = AnyApp(base: app)
-		}
-	}
-	
-	@ViewBuilder
-	private func _contextActionsExtra(for app: AppInfoPresentable) -> some View {
-		if app.isSigned {
-			if let id = app.identifier {
-				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
-					UIApplication.openApp(with: id)
-				}
-			}
-			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
-				selectedInstallAppPresenting = AnyApp(base: app)
-			}
-			Button(.localized("Re-sign"), systemImage: "signature") {
-				selectedSigningAppPresenting = AnyApp(base: app)
-			}
-			Button(.localized("Export"), systemImage: "square.and.arrow.up") {
-				selectedInstallAppPresenting = AnyApp(base: app, archive: true)
-			}
-		} else {
-			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
-				selectedInstallAppPresenting = AnyApp(base: app)
-			}
-		}
-	}
-	
-	@ViewBuilder
-	private func _actionSheetButtons(for app: AppInfoPresentable) -> some View {
-		if app.isSigned {
-			Button(.localized("Install")) {
-				selectedInstallAppPresenting = AnyApp(base: app)
-			}
-			
-			if let id = app.identifier {
-				Button(.localized("Open")) {
-					UIApplication.openApp(with: id)
-				}
-			}
-			
-			Button(.localized("Re-sign")) {
-				selectedSigningAppPresenting = AnyApp(base: app)
-			}
-			
-			Button(.localized("Export")) {
-				selectedInstallAppPresenting = AnyApp(base: app, archive: true)
-			}
-		} else {
-			Button(.localized("Sign & Install")) {
-				selectedSigningAppPresenting = AnyApp(base: app, signAndInstall: true)
-			}
-			
-			Button(.localized("Sign")) {
-				selectedSigningAppPresenting = AnyApp(base: app)
-			}
-			
-			Button(.localized("Export")) {
-				selectedInstallAppPresenting = AnyApp(base: app, archive: true)
-			}
-		}
-		
-		Button(.localized("Show Dylibs")) {
-			selectedAppDylibsPresenting = AnyApp(base: app)
-		}
-		
-		Button(.localized("Get Info")) {
-			selectedInfoAppPresenting = AnyApp(base: app)
-		}
-		
-		Button(.localized("Delete"), role: .destructive) {
 			Storage.shared.deleteApp(for: app)
 		}
 	}

@@ -18,6 +18,7 @@ struct LibraryView: View {
 	@State private var _selectedSigningAppPresenting: AnyApp?
 	@State private var _selectedInstallAppPresenting: AnyApp?
 	@State private var _selectedAppDylibsPresenting: AnyApp?
+	@State private var _actionMenuApp: AnyApp?
 	@State private var _isBulkSigningPresenting = false
     @State private var _isBulkInstallingPresenting = false
 	@State private var _isImportingPresenting = false
@@ -80,7 +81,8 @@ struct LibraryView: View {
 							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
 							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
-							selectedApps: $_selectedApps
+							selectedApps: $_selectedApps,
+							actionMenuApp: $_actionMenuApp
 						)
 						.id("imp-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
 						.listDragSelectFrame(
@@ -99,7 +101,8 @@ struct LibraryView: View {
 							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
 							selectedInstallAppPresenting: $_selectedInstallAppPresenting,
 							selectedAppDylibsPresenting: $_selectedAppDylibsPresenting,
-							selectedApps: $_selectedApps
+							selectedApps: $_selectedApps,
+							actionMenuApp: $_actionMenuApp
 						)
 						.id("sig-\(app.uuid ?? "")-\(app.objectID.uriRepresentation().absoluteString)-\(app.name ?? "")-\(app.icon ?? "")")
 						.listDragSelectFrame(
@@ -310,7 +313,7 @@ struct LibraryView: View {
 				}
 			}
         }
-        .onChange(of: _isEditing) { editing in
+		.onChange(of: _isEditing) { editing in
             if !editing {
 				_dragSelectMode = nil
 				_rowFrames.removeAll()
@@ -319,17 +322,76 @@ struct LibraryView: View {
                         _selectedApps.removeAll()
                     }
                 }
-            }
+            } else {
+				_actionMenuApp = nil
+			}
         }
 		.onChange(of: _selectedTab) { _ in
 			_dragSelectMode = nil
 			_rowFrames.removeAll()
 			_selectedApps.removeAll()
+			_actionMenuApp = nil
 		}
+		.overlay {
+				if let menuApp = _actionMenuApp {
+					LibraryActionMenuView(
+						app: menuApp.base,
+						onSignAndInstall: {
+							_dismissActionMenuThen {
+								_selectedSigningAppPresenting = AnyApp(base: menuApp.base, signAndInstall: true)
+							}
+						},
+						onSign: {
+							_dismissActionMenuThen {
+								_selectedSigningAppPresenting = AnyApp(base: menuApp.base)
+							}
+						},
+						onInstall: {
+							_dismissActionMenuThen {
+								_selectedInstallAppPresenting = AnyApp(base: menuApp.base)
+							}
+						},
+						onOpen: {
+							_actionMenuApp = nil
+							if let id = menuApp.base.identifier {
+								UIApplication.openApp(with: id)
+							}
+						},
+						onExport: {
+							_dismissActionMenuThen {
+								_selectedInstallAppPresenting = AnyApp(base: menuApp.base, archive: true)
+							}
+						},
+						onShowDylibs: {
+							_dismissActionMenuThen {
+								_selectedAppDylibsPresenting = AnyApp(base: menuApp.base)
+							}
+						},
+						onGetInfo: {
+							_dismissActionMenuThen {
+								_selectedInfoAppPresenting = AnyApp(base: menuApp.base)
+							}
+						},
+						onDelete: {
+							let app = menuApp.base
+							_actionMenuApp = nil
+							Storage.shared.deleteApp(for: app)
+						},
+						onDismiss: {
+							_actionMenuApp = nil
+						}
+					)
+				}
+			}
     }
 }
 
 extension LibraryView {
+	private func _dismissActionMenuThen(_ action: @escaping () -> Void) {
+		_actionMenuApp = nil
+		DispatchQueue.main.async(execute: action)
+	}
+
     @ViewBuilder
     private func _importActions() -> some View {
         Button(.localized("Import from Files"), systemImage: "folder") {
