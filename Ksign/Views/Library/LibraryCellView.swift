@@ -34,6 +34,15 @@ struct LibraryCellView: View {
 		selectedApps.contains(app.uuid ?? "")
 	}
 
+	private var _isActionMenuTarget: Bool {
+		guard let uuid = app.uuid, let menuUUID = actionMenuApp?.base.uuid else { return false }
+		return uuid == menuUUID && !isEditing
+	}
+
+	private let _highlightCorner: CGFloat = 16
+	private let _highlightPadH: CGFloat = 10
+	private let _highlightPadV: CGFloat = 6
+
 	private var _isLargeScreen: Bool {
 		UIScreen.main.bounds.height >= 880
 	}
@@ -93,15 +102,33 @@ struct LibraryCellView: View {
 			}
 		}
 		.padding(.vertical, _rowVerticalPadding)
+		.padding(.horizontal, _isActionMenuTarget ? _highlightPadH : 0)
+		.padding(.vertical, _isActionMenuTarget ? _highlightPadV : 0)
+		.background {
+			if _isActionMenuTarget {
+				RoundedRectangle(cornerRadius: _highlightCorner, style: .continuous)
+					.fill(Color(uiColor: .systemBackground))
+					.overlay(
+						RoundedRectangle(cornerRadius: _highlightCorner, style: .continuous)
+							.strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+					)
+					.shadow(color: Color.black.opacity(0.10), radius: 12, y: 3)
+			}
+		}
 		.scaleEffect(_isSelected ? 0.98 : 1.0)
-		.contentShape(Rectangle())
+		.contentShape(RoundedRectangle(cornerRadius: _isActionMenuTarget ? _highlightCorner : 0, style: .continuous))
 		.background(
 			GeometryReader { geo in
 				Color.clear
-					.onAppear { _rowGlobalFrame = geo.frame(in: .global) }
-					.onChange(of: geo.frame(in: .global)) { _rowGlobalFrame = $0 }
+					.onAppear { _publishRowFrame(geo.frame(in: .global)) }
+					.onChange(of: geo.frame(in: .global)) { _publishRowFrame($0) }
 			}
 		)
+		.onChange(of: actionMenuApp?.base.uuid) { _ in
+			if _isActionMenuTarget {
+				actionMenuAnchor = _rowGlobalFrame
+			}
+		}
 		.onTapGesture {
 			if _suppressTapAfterLongPress {
 				_suppressTapAfterLongPress = false
@@ -110,8 +137,7 @@ struct LibraryCellView: View {
 			if isEditing {
 				_toggleSelection()
 			} else if app.isSigned {
-				actionMenuAnchor = _rowGlobalFrame
-				actionMenuApp = AnyApp(base: app)
+				_presentActionMenu()
 			} else {
 				selectedSigningAppPresenting = AnyApp(base: app, signAndInstall: true)
 			}
@@ -120,8 +146,7 @@ struct LibraryCellView: View {
 			enabled: !isEditing && !app.isSigned,
 			suppressTapAfterLongPress: $_suppressTapAfterLongPress,
 			onLongPress: {
-				actionMenuAnchor = _rowGlobalFrame
-				actionMenuApp = AnyApp(base: app)
+				_presentActionMenu()
 			}
 		))
 		.swipeActions {
@@ -142,6 +167,18 @@ struct LibraryCellView: View {
 		}
 	}
 	
+	private func _publishRowFrame(_ frame: CGRect) {
+		_rowGlobalFrame = frame
+		if _isActionMenuTarget {
+			actionMenuAnchor = frame
+		}
+	}
+
+	private func _presentActionMenu() {
+		actionMenuAnchor = _rowGlobalFrame
+		actionMenuApp = AnyApp(base: app)
+	}
+
 	private func _toggleSelection() {
 		guard let uuid = app.uuid else { return }
 		

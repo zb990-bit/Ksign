@@ -91,7 +91,7 @@ struct LibraryView: View {
 							id: app.uuid ?? app.objectID.uriRepresentation().absoluteString,
 							frames: $_rowFrames
 						)
-						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+						.listRowSeparator(_hidesLibrarySeparator(index: index, app: app, previous: index > 0 ? _filteredImportedApps[index - 1] : nil), edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
 				} else {
@@ -112,7 +112,7 @@ struct LibraryView: View {
 							id: app.uuid ?? app.objectID.uriRepresentation().absoluteString,
 							frames: $_rowFrames
 						)
-						.listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+						.listRowSeparator(_hidesLibrarySeparator(index: index, app: app, previous: index > 0 ? _filteredSignedApps[index - 1] : nil), edges: .top)
 						.compatMatchedTransitionSource(id: app.uuid ?? app.objectID.uriRepresentation().absoluteString, ns: _namespace)
 					}
 				}
@@ -397,6 +397,13 @@ struct LibraryView: View {
 }
 
 extension LibraryView {
+	private func _hidesLibrarySeparator(index: Int, app: AppInfoPresentable, previous: AppInfoPresentable?) -> Visibility {
+		if index == 0 { return .hidden }
+		if _actionMenuApp?.base.uuid == app.uuid { return .hidden }
+		if let previous, _actionMenuApp?.base.uuid == previous.uuid { return .hidden }
+		return .automatic
+	}
+
 	private func _dismissActionMenuThen(_ action: @escaping () -> Void) {
 		_actionMenuApp = nil
 		_actionMenuAnchor = .zero
