@@ -42,7 +42,7 @@ final class DeviceGateService: ObservableObject {
 		// 冷启动先吃本地硬缓存，首帧就能盖住界面，避免网络回来才弹、看起来像闪退
 		if let cached = loadHardCache(), cached.status != .ok {
 			blockResult = cached
-			DeviceGateLockWindow.present(cached)
+			AppLockWindow.present(cached.lockNotice)
 		}
 	}
 
@@ -81,12 +81,12 @@ final class DeviceGateService: ObservableObject {
 		if result.status == .ok {
 			clearHardCache()
 			blockResult = nil
-			DeviceGateLockWindow.dismiss()
+			AppLockWindow.dismissGate()
 			return
 		}
 		persistHardCache(result)
 		blockResult = result
-		DeviceGateLockWindow.present(result)
+		AppLockWindow.present(result.lockNotice)
 	}
 
 	private func requestGate(udid: String) async throws -> DeviceGateResult {
@@ -127,7 +127,7 @@ final class DeviceGateService: ObservableObject {
 	private static func parse(_ data: Data) throws -> DeviceGateResult {
 		let obj = try APICrypto.openJSONObjectCompatible(data)
 		let statusRaw = (obj["status"] as? String ?? "ok").lowercased()
-		let status = DeviceGateStatus(rawValue: statusRaw) ?? .ok
+		let status = Self.normalizedStatus(statusRaw)
 		let exitAfter: Int = {
 			if let i = obj["exit_after"] as? Int { return i }
 			if let n = obj["exit_after"] as? NSNumber { return n.intValue }
@@ -166,7 +166,8 @@ final class DeviceGateService: ObservableObject {
 			return nil
 		}
 		let statusRaw = (payload["status"] as? String ?? "ok")
-		guard let status = DeviceGateStatus(rawValue: statusRaw), status != .ok else { return nil }
+		let status = Self.normalizedStatus(statusRaw)
+		guard status != .ok else { return nil }
 		return DeviceGateResult(
 			status: status,
 			title: payload["title"] as? String ?? "",
@@ -178,5 +179,17 @@ final class DeviceGateService: ObservableObject {
 
 	private func clearHardCache() {
 		UserDefaults.standard.removeObject(forKey: Self.cacheKey)
+	}
+
+	private static func normalizedStatus(_ raw: String) -> DeviceGateStatus {
+		switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+		case "blacklisted", "blacklist", "blocked", "block":
+			return .blacklisted
+		case "expired", "expire":
+			return .expired
+		default:
+			let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+			return DeviceGateStatus(rawValue: value) ?? .ok
+		}
 	}
 }

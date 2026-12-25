@@ -52,7 +52,7 @@ struct FeatherApp: App {
 						.zIndex(1)
 				}
 
-				// 门禁弹窗改由 DeviceGateLockWindow（独立 UIWindow）展示，避免被闪屏/导航层级盖住或 SwiftUI 取消任务
+				// 到期、拉黑、安全拦截都由 AppLockWindow 独立窗口展示
 
 				if deviceGate.blockResult == nil, let update = appUpdate.pending {
 					AppUpdatePromptView(
@@ -90,7 +90,7 @@ struct FeatherApp: App {
 				// Share Extension 写入 App Group 后，主 App 冷启动/回前台都扫一遍
 				_ = SharedInboxImporter.importPending(showAlert: true)
 				if let block = deviceGate.blockResult {
-					DeviceGateLockWindow.present(block)
+					AppLockWindow.present(block.lockNotice)
 				}
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
 					// 拦截时保留闪屏垫底；独立 Window 盖在最上层展示公告
@@ -105,10 +105,10 @@ struct FeatherApp: App {
 			}
 			.onChange(of: deviceGate.blockResult) { block in
 				if let block {
-					DeviceGateLockWindow.present(block)
+					AppLockWindow.present(block.lockNotice)
 				} else {
 					_showLaunchSplash = false
-					DeviceGateLockWindow.dismiss()
+					AppLockWindow.dismissGate()
 				}
 			}
 		}

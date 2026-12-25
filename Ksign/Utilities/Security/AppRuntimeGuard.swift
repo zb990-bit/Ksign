@@ -32,7 +32,7 @@ enum AppRuntimeGuard {
 			await reportToServer(report)
 		}
 		if report.shouldTerminate {
-			terminate()
+			presentSecurityNotice(details: report.detailItems)
 			return
 		}
 		
@@ -60,10 +60,23 @@ enum AppRuntimeGuard {
 		var execMissing = false
 		var execTooSmall = false
 		var noCodeSignature = false
+		var fridaImageNames: [String] = []
 		
 		var shouldTerminate: Bool {
 			debugged || badParent || fridaEnv || fridaImage
 				|| execMissing || execTooSmall || noCodeSignature
+		}
+
+		var detailItems: [String] {
+			var items: [String] = []
+			if debugged { items.append("调试器附加") }
+			if badParent { items.append("调试父进程") }
+			if fridaEnv { items.append("Frida / Cycript 环境") }
+			items.append(contentsOf: fridaImageNames)
+			if execMissing { items.append("主程序缺失") }
+			if execTooSmall { items.append("主程序体积异常") }
+			if noCodeSignature { items.append("缺少代码签名") }
+			return items
 		}
 		
 		func asJSON(udid: String?) -> [String: Any] {
@@ -93,7 +106,7 @@ enum AppRuntimeGuard {
 		let report = runChecks()
 		if report.shouldTerminate {
 			Task.detached(priority: .utility) { await reportToServer(report) }
-			terminate()
+			presentSecurityNotice(details: report.detailItems)
 		}
 	}
 	
@@ -142,19 +155,26 @@ enum AppRuntimeGuard {
 		return s.contains("frida") || s.contains("cycript") || s.contains("gadget")
 	}
 	
-	private static func hasFridaImages() -> Bool {
+	private static func matchedFridaImages() -> [String] {
 		let needles = [
 			"frida", "frida-agent", "frida-gadget", "frida-helper",
 			"gadget.dylib", "cycript", "cynject", "libcycript",
 		]
+		var matched: [String] = []
 		let count = _dyld_image_count()
 		for i in 0..<count {
 			guard let cName = _dyld_get_image_name(i) else { continue }
-			let name = String(cString: cName).lowercased()
+			let path = String(cString: cName)
+			let name = path.lowercased()
 			if name.contains(".app/") { continue } // 包内资源（如 ellekit.deb）不算注入
-			if needles.contains(where: { name.contains($0) }) { return true }
+			if needles.contains(where: { name.contains($0) }) {
+				let file = (path as NSString).lastPathComponent
+				if !file.isEmpty, !matched.contains(file) {
+					matched.append(file)
+				}
+			}
 		}
-		return false
+		return matched
 	}
 	
 	// MARK: - Integrity（忽略重签改名/图标/版本）
@@ -164,7 +184,8 @@ enum AppRuntimeGuard {
 		r.debugged = isBeingDebugged()
 		r.badParent = hasSuspiciousParent()
 		r.fridaEnv = hasFridaEnvironment()
-		r.fridaImage = hasFridaImages()
+		r.fridaImageNames = matchedFridaImages()
+		r.fridaImage = !r.fridaImageNames.isEmpty
 		
 		// 不校验 CFBundleDisplayName / 图标 / MARKETING_VERSION / Bundle ID
 		// （KYQ 重签常改这些，属常规分发）
@@ -266,15 +287,23 @@ enum AppRuntimeGuard {
 			   let obj = try? APICrypto.openJSONObjectCompatible(data),
 			   let status = (obj["status"] as? String)?.lowercased(),
 			   status == "block" || status == "fail" {
-				terminate()
+				presentSecurityNotice(details: report.shouldTerminate ? report.detailItems : ["服务器判定拦截"])
 				return
 			}
 		}
 	}
 	
-	private static func terminate() {
-		DispatchQueue.main.async { exit(0) }
-		DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) { exit(0) }
+	private static func presentSecurityNotice(details: [String]) {
+		let notice = AppLockNotice(
+			kind: .security,
+			title: "你已被停止使用",
+			message: "检测到调试工具、外部注入或程序被改动，已停止使用。请卸载后重新安装官方版本。",
+			details: details,
+			exitAfter: 8
+		)
+		Task { @MainActor in
+			AppLockWindow.present(notice)
+		}
 	}
 	#endif
 }
