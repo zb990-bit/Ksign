@@ -14,7 +14,11 @@ enum AppIconImage {
 		   let image = UIImage(named: alt) {
 			return image
 		}
+		return primary()
+	}
 
+	/// 主图标本身，不跟随备用图标。
+	static func primary() -> UIImage {
 		if let name = Bundle.main.iconFileName {
 			if let image = UIImage(named: name) {
 				return image

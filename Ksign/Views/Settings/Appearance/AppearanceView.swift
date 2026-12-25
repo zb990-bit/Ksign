@@ -101,7 +101,7 @@ struct AppearanceView: View {
 	@ViewBuilder
 	private func _libraryPreview() -> some View {
 		HStack(spacing: 9) {
-			Image(uiImage: UIImage(named: Bundle.main.iconFileName ?? "") ?? UIImage(systemName: "app.fill") ?? UIImage())
+			Image(uiImage: AppIconImage.current())
 				.appIconStyle(size: 57)
 			
 			NBTitleWithSubtitleView(
@@ -122,7 +122,7 @@ struct AppearanceView: View {
     private func _storePreview() -> some View {
         VStack {
             HStack(spacing: 9) {
-                Image(uiImage: UIImage(named: Bundle.main.iconFileName ?? "") ?? UIImage(systemName: "app.fill") ?? UIImage())
+                Image(uiImage: AppIconImage.current())
                     .appIconStyle(size: 57)
                 
                 NBTitleWithSubtitleView(

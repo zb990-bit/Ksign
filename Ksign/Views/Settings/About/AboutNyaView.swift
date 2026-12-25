@@ -20,7 +20,7 @@ struct AboutNyaView: View {
 		NBList(.localized("About")) {
             Section {
                 VStack {
-                    Image(uiImage: UIImage(named: Bundle.main.iconFileName ?? "") ?? UIImage(systemName: "app.fill") ?? UIImage())
+                    Image(uiImage: AppIconImage.current())
                         .appIconStyle(size: 72)
                     
                     Text(Bundle.main.exec)

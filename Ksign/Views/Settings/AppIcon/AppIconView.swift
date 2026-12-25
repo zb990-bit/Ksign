@@ -58,7 +58,7 @@ extension AppIconView {
             _changeAppIcon(to: iconOption)
         } label: {
             HStack(spacing: 12) {
-                if let image = UIImage(named: iconOption.iconName) ?? UIImage(named: Bundle.main.iconFileName ?? "") {
+                if let image = _iconImage(for: iconOption) {
                     Image(uiImage: image)
                         .appIconStyle(size: 60)
                 } else {
@@ -89,6 +89,13 @@ extension AppIconView {
         .buttonStyle(.plain)
     }
     
+    private func _iconImage(for iconOption: AppIconOption) -> UIImage? {
+        if iconOption.alternateIconName == nil {
+            return AppIconImage.primary()
+        }
+        return UIImage(named: iconOption.iconName)
+    }
+
     private func _changeAppIcon(to iconOption: AppIconOption) {
         guard selectedIcon != iconOption.alternateIconName else { return }
         
