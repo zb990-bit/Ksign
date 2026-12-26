@@ -7,6 +7,7 @@
 
 import SwiftUI
 import NimbleViews
+import NimbleExtensions
 
 struct AppearanceView: View {
     @AppStorage("Feather.userInterfaceStyle") private var _userIntefacerStyle: Int = UIUserInterfaceStyle.unspecified.rawValue
@@ -125,11 +126,31 @@ struct AppearanceView: View {
                 Image(uiImage: AppIconImage.current())
                     .appIconStyle(size: 57)
                 
-                NBTitleWithSubtitleView(
-                    title: Bundle.main.name,
-                    subtitle: "\(Bundle.main.version) • " + .localized("An awesome application"),
-                    linelimit: 0
-                )
+                if _storeCellAppearance == 0 {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(Bundle.main.name)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(_storePreviewVersionLine)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(.localized("An awesome application"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(height: 57, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    NBTitleWithSubtitleView(
+                        title: Bundle.main.name,
+                        subtitle: _storePreviewVersionLine,
+                        linelimit: 0
+                    )
+                }
             }
             
             if _storeCellAppearance != 0 {
@@ -144,6 +165,37 @@ struct AppearanceView: View {
         .animation(.spring, value: _storeCellAppearance)
     }
 	
+	private var _storePreviewVersionLine: String {
+		"\(Bundle.main.version) • \(_previewAppSizeText)"
+	}
+
+	private var _previewAppSizeText: String {
+		Self._cachedPreviewAppSizeText
+	}
+
+	private static let _cachedPreviewAppSizeText: String = {
+		let root = Bundle.main.bundleURL
+		guard let enumerator = FileManager.default.enumerator(
+			at: root,
+			includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
+			options: [.skipsHiddenFiles]
+		) else {
+			return Int64(0).formattedByteCount
+		}
+		var total: Int64 = 0
+		for case let url as URL in enumerator {
+			guard
+				let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+				values.isRegularFile == true,
+				let size = values.fileSize
+			else {
+				continue
+			}
+			total += Int64(size)
+		}
+		return total.formattedByteCount
+	}()
+
 	@ViewBuilder
 	private func _accentColorPreview() -> some View {
 		HStack(spacing: 9) {

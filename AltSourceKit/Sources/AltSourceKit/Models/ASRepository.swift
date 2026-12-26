@@ -412,10 +412,7 @@ extension ASRepository {
                 self.tintColor = try? container.decodeIfPresent(Color.self, forKey: .tintColor)
             }
 
-            self.size =
-                (try? container.decodeIfPresent(Int64.self, forKey: .size))
-                ?? (try? container.decodeIfPresent(String.self, forKey: .size))
-                .flatMap { Int64($0) }
+            self.size = Self._decodeFlexibleByteSize(container, forKey: .size)
 
             let rawCategory = try container.decodeIfPresent(
                 String.self,
@@ -541,6 +538,31 @@ extension ASRepository {
             case screenshots, screenshotURLs
             case marketplaceID
             case lock, isLanZouCloud
+        }
+
+        /// 后台 `size` 可能是整数、小数，或 `"1887436.8"` 这类字符串。
+        fileprivate static func _decodeFlexibleByteSize(
+            _ container: KeyedDecodingContainer<CodingKeys>,
+            forKey key: CodingKeys
+        ) -> Int64? {
+            if let value = try? container.decodeIfPresent(Int64.self, forKey: key) {
+                return value
+            }
+            if let value = try? container.decodeIfPresent(Double.self, forKey: key) {
+                return Int64(value.rounded())
+            }
+            guard let raw = try? container.decodeIfPresent(String.self, forKey: key) else {
+                return nil
+            }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            if let value = Int64(trimmed) {
+                return value
+            }
+            if let value = Double(trimmed) {
+                return Int64(value.rounded())
+            }
+            return nil
         }
 
         fileprivate static func _decodeFlexibleAppIcon(

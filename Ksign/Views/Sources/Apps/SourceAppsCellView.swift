@@ -8,6 +8,7 @@
 import SwiftUI
 import AltSourceKit
 import NimbleViews
+import NimbleExtensions
 import Combine
 import NukeUI
 
@@ -23,7 +24,8 @@ struct SourceAppsCellView: View {
             HStack(alignment: .center, spacing: 10) {
                 FRIconCellView(
                     title: app.currentName,
-                    subtitle: Self.appDescription(app: app),
+                    subtitle: Self.appVersionText(app: app),
+                    detail: _storeCellAppearance == 0 ? Self.appIntroText(app: app) : nil,
                     // 优先应用图标；失败/缺失时用软件源后台配置的图标
                     iconUrl: ASFlexibleURL.preferHTTPS(app.iconURL),
                     fallbackIconUrl: ASFlexibleURL.preferHTTPS(source.iconURL ?? source.currentIconURL)
@@ -65,23 +67,29 @@ struct SourceAppsCellView: View {
         }
     }
     
-    static func appDescription(app: ASRepository.App) -> String {
-        let optionalComponents: [String?] = [
-            app.currentVersion,
-            app.currentDescription ?? .localized("An awesome application")
-        ]
-        
-        let components: [String] = optionalComponents.compactMap { value in
-            guard
-                let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-                !trimmed.isEmpty
-            else {
-                return nil
-            }
-            
-            return trimmed
+    static func appVersionText(app: ASRepository.App) -> String {
+        let version = app.currentVersion?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sizeText = appSizeText(app: app)
+        switch (version.isEmpty, sizeText.isEmpty) {
+        case (false, false):
+            return "\(version) • \(sizeText)"
+        case (false, true):
+            return version
+        case (true, false):
+            return sizeText
+        case (true, true):
+            return ""
         }
-        
-        return components.joined(separator: " • ")
+    }
+
+    static func appSizeText(app: ASRepository.App) -> String {
+        // 与介绍页「大小」同一字段、同一格式
+        guard let size = app.size else { return "" }
+        return size.formattedByteCount
+    }
+
+    static func appIntroText(app: ASRepository.App) -> String {
+        let raw = app.currentDescription ?? .localized("An awesome application")
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
